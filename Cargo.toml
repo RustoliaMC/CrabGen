@@ -1,0 +1,12 @@
+[package]
+name = "crabgen"
+version = "0.1.0"
+edition = "2024"
+description = "Offline Minecraft Java Edition world generator and planning tools"
+publish = false
+
+[workspace]
+resolver = "3"
+
+[lints.rust]
+unsafe_code = "forbid"

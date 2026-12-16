@@ -1,0 +1,294 @@
+{
+  "biomes_per_save": 100663296,
+  "blocks_per_save": 100663296,
+  "comparisons": {
+    "01-frozen vs 02-frozen": {
+      "biomes": 0,
+      "blocks": 20605,
+      "different_chunks": {
+        "BlockLight": 16,
+        "Heightmaps": 44,
+        "SkyLight": 98,
+        "block_ticks": 50,
+        "blocks": 165,
+        "entities_raw": 54,
+        "entities_without_uuid": 6,
+        "fluid_ticks": 9
+      },
+      "examples": [
+        [
+          16228,
+          33,
+          16128,
+          "minecraft:andesite",
+          "minecraft:granite"
+        ],
+        [
+          16229,
+          33,
+          16128,
+          "minecraft:andesite",
+          "minecraft:granite"
+        ],
+        [
+          16230,
+          33,
+          16128,
+          "minecraft:andesite",
+          "minecraft:granite"
+        ],
+        [
+          16231,
+          33,
+          16128,
+          "minecraft:andesite",
+          "minecraft:granite"
+        ],
+        [
+          16232,
+          33,
+          16128,
+          "minecraft:andesite",
+          "minecraft:granite"
+        ],
+        [
+          16230,
+          33,
+          16129,
+          "minecraft:andesite",
+          "minecraft:granite"
+        ],
+        [
+          16231,
+          33,
+          16129,
+          "minecraft:andesite",
+          "minecraft:granite"
+        ],
+        [
+          16232,
+          33,
+          16129,
+          "minecraft:andesite",
+          "minecraft:granite"
+        ],
+        [
+          16228,
+          34,
+          16128,
+          "minecraft:andesite",
+          "minecraft:granite"
+        ],
+        [
+          16229,
+          34,
+          16128,
+          "minecraft:andesite",
+          "minecraft:granite"
+        ]
+      ],
+      "transitions_top_10": [
+        [
+          "minecraft:air -> minecraft:snow",
+          1976
+        ],
+        [
+          "minecraft:snow -> minecraft:air",
+          1920
+        ],
+        [
+          "minecraft:air -> minecraft:spruce_leaves[distance=2,persistent=false,waterlogged=false]",
+          1136
+        ],
+        [
+          "minecraft:air -> minecraft:spruce_leaves[distance=3,persistent=false,waterlogged=false]",
+          1034
+        ],
+        [
+          "minecraft:air -> minecraft:spruce_leaves[distance=1,persistent=false,waterlogged=false]",
+          939
+        ],
+        [
+          "minecraft:air -> minecraft:packed_ice",
+          926
+        ],
+        [
+          "minecraft:grass_block[snowy=true] -> minecraft:grass_block",
+          829
+        ],
+        [
+          "minecraft:spruce_leaves[distance=2,persistent=false,waterlogged=false] -> minecraft:air",
+          809
+        ],
+        [
+          "minecraft:spruce_leaves[distance=1,persistent=false,waterlogged=false] -> minecraft:air",
+          712
+        ],
+        [
+          "minecraft:andesite -> minecraft:diorite",
+          688
+        ]
+      ]
+    }
+  },
+  "runs": {
+    "01-frozen": {
+      "after": 1,
+      "batch_seconds": 31.844,
+      "batches": [
+        {
+          "chunks": [
+            1008,
+            1008,
+            1023,
+            1023
+          ],
+          "gametime": 1,
+          "seconds": 13.281
+        },
+        {
+          "chunks": [
+            1024,
+            1008,
+            1039,
+            1023
+          ],
+          "gametime": 1,
+          "seconds": 6.64
+        },
+        {
+          "chunks": [
+            1008,
+            1024,
+            1023,
+            1039
+          ],
+          "gametime": 1,
+          "seconds": 7.656
+        },
+        {
+          "chunks": [
+            1024,
+            1024,
+            1039,
+            1039
+          ],
+          "gametime": 1,
+          "seconds": 4.172
+        }
+      ],
+      "before": 1,
+      "elapsed_ticks": 0,
+      "entities": {
+        "minecraft:chest_minecart": 21,
+        "minecraft:chicken": 15,
+        "minecraft:cow": 4,
+        "minecraft:drowned": 1,
+        "minecraft:elder_guardian": 6,
+        "minecraft:fox": 5,
+        "minecraft:pig": 19,
+        "minecraft:polar_bear": 19,
+        "minecraft:rabbit": 10,
+        "minecraft:sheep": 4,
+        "minecraft:wolf": 16
+      },
+      "frozen": true,
+      "full_chunks": 1024,
+      "total_seconds": 50.078
+    },
+    "02-frozen": {
+      "after": 1,
+      "batch_seconds": 28.75,
+      "batches": [
+        {
+          "chunks": [
+            1008,
+            1008,
+            1023,
+            1023
+          ],
+          "gametime": 1,
+          "seconds": 13.078
+        },
+        {
+          "chunks": [
+            1024,
+            1008,
+            1039,
+            1023
+          ],
+          "gametime": 1,
+          "seconds": 5.969
+        },
+        {
+          "chunks": [
+            1008,
+            1024,
+            1023,
+            1039
+          ],
+          "gametime": 1,
+          "seconds": 6.453
+        },
+        {
+          "chunks": [
+            1024,
+            1024,
+            1039,
+            1039
+          ],
+          "gametime": 1,
+          "seconds": 3.11
+        }
+      ],
+      "before": 1,
+      "elapsed_ticks": 0,
+      "entities": {
+        "minecraft:chest_minecart": 21,
+        "minecraft:chicken": 15,
+        "minecraft:cow": 4,
+        "minecraft:drowned": 1,
+        "minecraft:elder_guardian": 6,
+        "minecraft:fox": 5,
+        "minecraft:pig": 19,
+        "minecraft:polar_bear": 19,
+        "minecraft:rabbit": 10,
+        "minecraft:sheep": 4,
+        "minecraft:wolf": 16
+      },
+      "frozen": true,
+      "full_chunks": 1024,
+      "total_seconds": 45.828
+    }
+  },
+  "plan": {
+    "area": [
+      [
+        1008,
+        1039
+      ],
+      [
+        1008,
+        1039
+      ]
+    ],
+    "center": [
+      16384,
+      16384
+    ],
+    "data_version": 5136,
+    "java": "openjdk version \"25.0.1\" 2025-10-21\nOpenJDK Runtime Environment (build 25.0.1+8-27)\nOpenJDK 64-Bit Server VM (build 25.0.1+8-27, mixed mode, sharing)",
+    "seed": 12345,
+    "sha256": "1b7108022d738aa558ae4834cc361f9fc0082f63b9d4962f21b191866e62465d",
+    "side": 512,
+    "trials": [
+      "01-frozen",
+      "02-frozen"
+    ],
+    "version": "26.4",
+    "flags": [
+      "-XX:ActiveProcessorCount=1",
+      "-Xmx3G"
+    ]
+  }
+}

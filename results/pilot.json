@@ -1,0 +1,1127 @@
+{
+  "biomes_per_save": 100663296,
+  "blocks_per_save": 100663296,
+  "comparisons": {
+    "01-normal vs 02-frozen": {
+      "biomes": 0,
+      "blocks": 39430,
+      "different_chunks": {
+        "BlockLight": 247,
+        "Heightmaps": 118,
+        "LastUpdate": 1024,
+        "SkyLight": 282,
+        "block_entities": 24,
+        "block_ticks": 526,
+        "blocks": 576,
+        "entities_raw": 63,
+        "entities_without_uuid": 63,
+        "entity_types": 14,
+        "fluid_ticks": 601
+      },
+      "examples": [
+        [
+          16131,
+          7,
+          16131,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ],
+        [
+          16132,
+          8,
+          16129,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ],
+        [
+          16131,
+          8,
+          16130,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ],
+        [
+          16132,
+          8,
+          16130,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ],
+        [
+          16133,
+          8,
+          16130,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ],
+        [
+          16130,
+          8,
+          16131,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ],
+        [
+          16131,
+          8,
+          16131,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ],
+        [
+          16132,
+          8,
+          16131,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ],
+        [
+          16133,
+          8,
+          16131,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ],
+        [
+          16129,
+          8,
+          16132,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ]
+      ],
+      "transitions_top_10": [
+        [
+          "minecraft:snow -> minecraft:air",
+          2953
+        ],
+        [
+          "minecraft:air -> minecraft:snow",
+          2926
+        ],
+        [
+          "minecraft:packed_ice -> minecraft:air",
+          2449
+        ],
+        [
+          "minecraft:air -> minecraft:packed_ice",
+          2270
+        ],
+        [
+          "minecraft:diorite -> minecraft:granite",
+          1671
+        ],
+        [
+          "minecraft:spruce_leaves[distance=2,persistent=false,waterlogged=false] -> minecraft:air",
+          1596
+        ],
+        [
+          "minecraft:spruce_leaves[distance=3,persistent=false,waterlogged=false] -> minecraft:air",
+          1358
+        ],
+        [
+          "minecraft:spruce_leaves[distance=1,persistent=false,waterlogged=false] -> minecraft:air",
+          1264
+        ],
+        [
+          "minecraft:air -> minecraft:spruce_leaves[distance=2,persistent=false,waterlogged=false]",
+          1261
+        ],
+        [
+          "minecraft:diorite -> minecraft:andesite",
+          1236
+        ]
+      ]
+    },
+    "01-normal vs 03-frozen": {
+      "biomes": 0,
+      "blocks": 39594,
+      "different_chunks": {
+        "BlockLight": 252,
+        "Heightmaps": 129,
+        "LastUpdate": 1024,
+        "SkyLight": 281,
+        "block_entities": 22,
+        "block_ticks": 525,
+        "blocks": 564,
+        "entities_raw": 62,
+        "entities_without_uuid": 62,
+        "entity_types": 13,
+        "fluid_ticks": 601
+      },
+      "examples": [
+        [
+          16131,
+          7,
+          16131,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ],
+        [
+          16132,
+          8,
+          16129,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ],
+        [
+          16131,
+          8,
+          16130,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ],
+        [
+          16132,
+          8,
+          16130,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ],
+        [
+          16133,
+          8,
+          16130,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ],
+        [
+          16130,
+          8,
+          16131,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ],
+        [
+          16131,
+          8,
+          16131,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ],
+        [
+          16132,
+          8,
+          16131,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ],
+        [
+          16133,
+          8,
+          16131,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ],
+        [
+          16129,
+          8,
+          16132,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ]
+      ],
+      "transitions_top_10": [
+        [
+          "minecraft:packed_ice -> minecraft:air",
+          3343
+        ],
+        [
+          "minecraft:air -> minecraft:snow",
+          2989
+        ],
+        [
+          "minecraft:snow -> minecraft:air",
+          2958
+        ],
+        [
+          "minecraft:air -> minecraft:packed_ice",
+          2150
+        ],
+        [
+          "minecraft:diorite -> minecraft:granite",
+          1520
+        ],
+        [
+          "minecraft:air -> minecraft:spruce_leaves[distance=2,persistent=false,waterlogged=false]",
+          1420
+        ],
+        [
+          "minecraft:spruce_leaves[distance=2,persistent=false,waterlogged=false] -> minecraft:air",
+          1374
+        ],
+        [
+          "minecraft:air -> minecraft:spruce_leaves[distance=3,persistent=false,waterlogged=false]",
+          1240
+        ],
+        [
+          "minecraft:air -> minecraft:spruce_leaves[distance=1,persistent=false,waterlogged=false]",
+          1231
+        ],
+        [
+          "minecraft:spruce_leaves[distance=1,persistent=false,waterlogged=false] -> minecraft:air",
+          1178
+        ]
+      ]
+    },
+    "01-normal vs 04-normal": {
+      "biomes": 0,
+      "blocks": 30201,
+      "different_chunks": {
+        "BlockLight": 46,
+        "Heightmaps": 74,
+        "LastUpdate": 1011,
+        "SkyLight": 137,
+        "block_entities": 18,
+        "block_ticks": 5,
+        "blocks": 382,
+        "entities_raw": 63,
+        "entities_without_uuid": 32,
+        "entity_types": 11,
+        "fluid_ticks": 195
+      },
+      "examples": [
+        [
+          16131,
+          7,
+          16131,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ],
+        [
+          16132,
+          8,
+          16129,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ],
+        [
+          16131,
+          8,
+          16130,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ],
+        [
+          16132,
+          8,
+          16130,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ],
+        [
+          16133,
+          8,
+          16130,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ],
+        [
+          16130,
+          8,
+          16131,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ],
+        [
+          16131,
+          8,
+          16131,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ],
+        [
+          16132,
+          8,
+          16131,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ],
+        [
+          16133,
+          8,
+          16131,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ],
+        [
+          16129,
+          8,
+          16132,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ]
+      ],
+      "transitions_top_10": [
+        [
+          "minecraft:packed_ice -> minecraft:air",
+          3635
+        ],
+        [
+          "minecraft:air -> minecraft:packed_ice",
+          2353
+        ],
+        [
+          "minecraft:snow -> minecraft:air",
+          1737
+        ],
+        [
+          "minecraft:air -> minecraft:snow",
+          1624
+        ],
+        [
+          "minecraft:diorite -> minecraft:granite",
+          1605
+        ],
+        [
+          "minecraft:andesite -> minecraft:diorite",
+          1117
+        ],
+        [
+          "minecraft:granite -> minecraft:diorite",
+          974
+        ],
+        [
+          "minecraft:spruce_leaves[distance=2,persistent=false,waterlogged=false] -> minecraft:air",
+          909
+        ],
+        [
+          "minecraft:granite -> minecraft:andesite",
+          762
+        ],
+        [
+          "minecraft:spruce_leaves[distance=3,persistent=false,waterlogged=false] -> minecraft:air",
+          759
+        ]
+      ]
+    },
+    "02-frozen vs 03-frozen": {
+      "biomes": 0,
+      "blocks": 37417,
+      "different_chunks": {
+        "BlockLight": 43,
+        "Heightmaps": 102,
+        "SkyLight": 119,
+        "block_entities": 6,
+        "block_ticks": 109,
+        "blocks": 307,
+        "entities_raw": 55,
+        "entities_without_uuid": 8,
+        "entity_types": 2,
+        "fluid_ticks": 20
+      },
+      "examples": [
+        [
+          16143,
+          16,
+          16143,
+          "minecraft:andesite",
+          "minecraft:diorite"
+        ],
+        [
+          16143,
+          17,
+          16143,
+          "minecraft:andesite",
+          "minecraft:diorite"
+        ],
+        [
+          16143,
+          21,
+          16134,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ],
+        [
+          16143,
+          21,
+          16135,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ],
+        [
+          16143,
+          22,
+          16135,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ],
+        [
+          16143,
+          22,
+          16136,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ],
+        [
+          16143,
+          36,
+          16131,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ],
+        [
+          16143,
+          36,
+          16132,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ],
+        [
+          16141,
+          37,
+          16130,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ],
+        [
+          16142,
+          37,
+          16130,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ]
+      ],
+      "transitions_top_10": [
+        [
+          "minecraft:air -> minecraft:snow",
+          3748
+        ],
+        [
+          "minecraft:snow -> minecraft:air",
+          3679
+        ],
+        [
+          "minecraft:air -> minecraft:spruce_leaves[distance=2,persistent=false,waterlogged=false]",
+          1970
+        ],
+        [
+          "minecraft:packed_ice -> minecraft:air",
+          1940
+        ],
+        [
+          "minecraft:air -> minecraft:spruce_leaves[distance=3,persistent=false,waterlogged=false]",
+          1821
+        ],
+        [
+          "minecraft:spruce_leaves[distance=2,persistent=false,waterlogged=false] -> minecraft:air",
+          1616
+        ],
+        [
+          "minecraft:air -> minecraft:spruce_leaves[distance=1,persistent=false,waterlogged=false]",
+          1595
+        ],
+        [
+          "minecraft:grass_block[snowy=true] -> minecraft:grass_block",
+          1520
+        ],
+        [
+          "minecraft:spruce_leaves[distance=1,persistent=false,waterlogged=false] -> minecraft:air",
+          1418
+        ],
+        [
+          "minecraft:spruce_leaves[distance=3,persistent=false,waterlogged=false] -> minecraft:air",
+          1411
+        ]
+      ]
+    },
+    "02-frozen vs 04-normal": {
+      "biomes": 0,
+      "blocks": 43519,
+      "different_chunks": {
+        "BlockLight": 264,
+        "Heightmaps": 121,
+        "LastUpdate": 1024,
+        "SkyLight": 288,
+        "block_entities": 24,
+        "block_ticks": 526,
+        "blocks": 556,
+        "entities_raw": 62,
+        "entities_without_uuid": 62,
+        "entity_types": 8,
+        "fluid_ticks": 605
+      },
+      "examples": [
+        [
+          16143,
+          16,
+          16143,
+          "minecraft:andesite",
+          "minecraft:diorite"
+        ],
+        [
+          16143,
+          17,
+          16143,
+          "minecraft:andesite",
+          "minecraft:diorite"
+        ],
+        [
+          16143,
+          21,
+          16134,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ],
+        [
+          16143,
+          21,
+          16135,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ],
+        [
+          16143,
+          22,
+          16135,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ],
+        [
+          16143,
+          22,
+          16136,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ],
+        [
+          16143,
+          36,
+          16131,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ],
+        [
+          16143,
+          36,
+          16132,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ],
+        [
+          16141,
+          37,
+          16130,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ],
+        [
+          16142,
+          37,
+          16130,
+          "minecraft:diorite",
+          "minecraft:andesite"
+        ]
+      ],
+      "transitions_top_10": [
+        [
+          "minecraft:snow -> minecraft:air",
+          3489
+        ],
+        [
+          "minecraft:air -> minecraft:snow",
+          3406
+        ],
+        [
+          "minecraft:packed_ice -> minecraft:air",
+          2430
+        ],
+        [
+          "minecraft:air -> minecraft:spruce_leaves[distance=2,persistent=false,waterlogged=false]",
+          1804
+        ],
+        [
+          "minecraft:spruce_leaves[distance=2,persistent=false,waterlogged=false] -> minecraft:air",
+          1643
+        ],
+        [
+          "minecraft:air -> minecraft:spruce_leaves[distance=3,persistent=false,waterlogged=false]",
+          1524
+        ],
+        [
+          "minecraft:air -> minecraft:spruce_leaves[distance=1,persistent=false,waterlogged=false]",
+          1489
+        ],
+        [
+          "minecraft:spruce_leaves[distance=1,persistent=false,waterlogged=false] -> minecraft:air",
+          1401
+        ],
+        [
+          "minecraft:spruce_leaves[distance=3,persistent=false,waterlogged=false] -> minecraft:air",
+          1397
+        ],
+        [
+          "minecraft:grass_block[snowy=true] -> minecraft:grass_block",
+          1353
+        ]
+      ]
+    },
+    "03-frozen vs 04-normal": {
+      "biomes": 0,
+      "blocks": 39315,
+      "different_chunks": {
+        "BlockLight": 261,
+        "Heightmaps": 132,
+        "LastUpdate": 1024,
+        "SkyLight": 294,
+        "block_entities": 22,
+        "block_ticks": 525,
+        "blocks": 542,
+        "entities_raw": 61,
+        "entities_without_uuid": 61,
+        "entity_types": 8,
+        "fluid_ticks": 605
+      },
+      "examples": [
+        [
+          16141,
+          63,
+          16129,
+          "minecraft:grass_block[snowy=true]",
+          "minecraft:grass_block"
+        ],
+        [
+          16142,
+          63,
+          16129,
+          "minecraft:grass_block[snowy=true]",
+          "minecraft:grass_block"
+        ],
+        [
+          16143,
+          63,
+          16129,
+          "minecraft:grass_block[snowy=true]",
+          "minecraft:grass_block"
+        ],
+        [
+          16140,
+          63,
+          16130,
+          "minecraft:grass_block[snowy=true]",
+          "minecraft:grass_block"
+        ],
+        [
+          16141,
+          63,
+          16130,
+          "minecraft:grass_block[snowy=true]",
+          "minecraft:grass_block"
+        ],
+        [
+          16142,
+          63,
+          16130,
+          "minecraft:grass_block[snowy=true]",
+          "minecraft:grass_block"
+        ],
+        [
+          16143,
+          63,
+          16130,
+          "minecraft:grass_block[snowy=true]",
+          "minecraft:grass_block"
+        ],
+        [
+          16140,
+          63,
+          16131,
+          "minecraft:grass_block[snowy=true]",
+          "minecraft:grass_block"
+        ],
+        [
+          16141,
+          63,
+          16131,
+          "minecraft:grass_block[snowy=true]",
+          "minecraft:grass_block"
+        ],
+        [
+          16142,
+          63,
+          16131,
+          "minecraft:grass_block[snowy=true]",
+          "minecraft:dirt"
+        ]
+      ],
+      "transitions_top_10": [
+        [
+          "minecraft:snow -> minecraft:air",
+          3456
+        ],
+        [
+          "minecraft:air -> minecraft:snow",
+          3306
+        ],
+        [
+          "minecraft:spruce_leaves[distance=2,persistent=false,waterlogged=false] -> minecraft:air",
+          1759
+        ],
+        [
+          "minecraft:spruce_leaves[distance=3,persistent=false,waterlogged=false] -> minecraft:air",
+          1549
+        ],
+        [
+          "minecraft:air -> minecraft:spruce_leaves[distance=2,persistent=false,waterlogged=false]",
+          1542
+        ],
+        [
+          "minecraft:spruce_leaves[distance=1,persistent=false,waterlogged=false] -> minecraft:air",
+          1444
+        ],
+        [
+          "minecraft:grass_block -> minecraft:grass_block[snowy=true]",
+          1356
+        ],
+        [
+          "minecraft:air -> minecraft:spruce_leaves[distance=1,persistent=false,waterlogged=false]",
+          1331
+        ],
+        [
+          "minecraft:air -> minecraft:spruce_leaves[distance=3,persistent=false,waterlogged=false]",
+          1291
+        ],
+        [
+          "minecraft:grass_block[snowy=true] -> minecraft:grass_block",
+          1199
+        ]
+      ]
+    }
+  },
+  "runs": {
+    "01-normal": {
+      "after": 135,
+      "batch_seconds": 10.203,
+      "batches": [
+        {
+          "chunks": [
+            1008,
+            1008,
+            1023,
+            1023
+          ],
+          "gametime": 19,
+          "seconds": 4.453
+        },
+        {
+          "chunks": [
+            1024,
+            1008,
+            1039,
+            1023
+          ],
+          "gametime": 57,
+          "seconds": 1.782
+        },
+        {
+          "chunks": [
+            1008,
+            1024,
+            1023,
+            1039
+          ],
+          "gametime": 107,
+          "seconds": 2.422
+        },
+        {
+          "chunks": [
+            1024,
+            1024,
+            1039,
+            1039
+          ],
+          "gametime": 133,
+          "seconds": 1.234
+        }
+      ],
+      "before": 1,
+      "elapsed_ticks": 134,
+      "entities": {
+        "minecraft:chest_minecart": 21,
+        "minecraft:chicken": 15,
+        "minecraft:cow": 4,
+        "minecraft:drowned": 1,
+        "minecraft:elder_guardian": 6,
+        "minecraft:falling_block": 29,
+        "minecraft:fox": 5,
+        "minecraft:item": 6,
+        "minecraft:pig": 19,
+        "minecraft:polar_bear": 19,
+        "minecraft:rabbit": 10,
+        "minecraft:sheep": 4,
+        "minecraft:wolf": 16
+      },
+      "frozen": false,
+      "full_chunks": 1024,
+      "total_seconds": 23.75
+    },
+    "02-frozen": {
+      "after": 1,
+      "batch_seconds": 9.797,
+      "batches": [
+        {
+          "chunks": [
+            1008,
+            1008,
+            1023,
+            1023
+          ],
+          "gametime": 1,
+          "seconds": 4.563
+        },
+        {
+          "chunks": [
+            1024,
+            1008,
+            1039,
+            1023
+          ],
+          "gametime": 1,
+          "seconds": 2.0
+        },
+        {
+          "chunks": [
+            1008,
+            1024,
+            1023,
+            1039
+          ],
+          "gametime": 1,
+          "seconds": 2.016
+        },
+        {
+          "chunks": [
+            1024,
+            1024,
+            1039,
+            1039
+          ],
+          "gametime": 1,
+          "seconds": 1.047
+        }
+      ],
+      "before": 1,
+      "elapsed_ticks": 0,
+      "entities": {
+        "minecraft:chest_minecart": 22,
+        "minecraft:chicken": 15,
+        "minecraft:cow": 4,
+        "minecraft:drowned": 1,
+        "minecraft:elder_guardian": 6,
+        "minecraft:fox": 5,
+        "minecraft:pig": 19,
+        "minecraft:polar_bear": 19,
+        "minecraft:rabbit": 10,
+        "minecraft:sheep": 4,
+        "minecraft:wolf": 16
+      },
+      "frozen": true,
+      "full_chunks": 1024,
+      "total_seconds": 24.547
+    },
+    "03-frozen": {
+      "after": 1,
+      "batch_seconds": 9.64,
+      "batches": [
+        {
+          "chunks": [
+            1008,
+            1008,
+            1023,
+            1023
+          ],
+          "gametime": 1,
+          "seconds": 4.515
+        },
+        {
+          "chunks": [
+            1024,
+            1008,
+            1039,
+            1023
+          ],
+          "gametime": 1,
+          "seconds": 1.907
+        },
+        {
+          "chunks": [
+            1008,
+            1024,
+            1023,
+            1039
+          ],
+          "gametime": 1,
+          "seconds": 1.969
+        },
+        {
+          "chunks": [
+            1024,
+            1024,
+            1039,
+            1039
+          ],
+          "gametime": 1,
+          "seconds": 1.109
+        }
+      ],
+      "before": 1,
+      "elapsed_ticks": 0,
+      "entities": {
+        "minecraft:chest_minecart": 21,
+        "minecraft:chicken": 15,
+        "minecraft:cow": 4,
+        "minecraft:drowned": 1,
+        "minecraft:elder_guardian": 6,
+        "minecraft:fox": 2,
+        "minecraft:pig": 15,
+        "minecraft:polar_bear": 19,
+        "minecraft:rabbit": 10,
+        "minecraft:sheep": 4,
+        "minecraft:wolf": 16
+      },
+      "frozen": true,
+      "full_chunks": 1024,
+      "total_seconds": 24.391
+    },
+    "04-normal": {
+      "after": 134,
+      "batch_seconds": 10.171,
+      "batches": [
+        {
+          "chunks": [
+            1008,
+            1008,
+            1023,
+            1023
+          ],
+          "gametime": 19,
+          "seconds": 4.453
+        },
+        {
+          "chunks": [
+            1024,
+            1008,
+            1039,
+            1023
+          ],
+          "gametime": 60,
+          "seconds": 1.938
+        },
+        {
+          "chunks": [
+            1008,
+            1024,
+            1023,
+            1039
+          ],
+          "gametime": 104,
+          "seconds": 2.078
+        },
+        {
+          "chunks": [
+            1024,
+            1024,
+            1039,
+            1039
+          ],
+          "gametime": 132,
+          "seconds": 1.297
+        }
+      ],
+      "before": 1,
+      "elapsed_ticks": 133,
+      "entities": {
+        "minecraft:chest_minecart": 21,
+        "minecraft:chicken": 15,
+        "minecraft:cow": 4,
+        "minecraft:drowned": 1,
+        "minecraft:elder_guardian": 6,
+        "minecraft:falling_block": 32,
+        "minecraft:fox": 5,
+        "minecraft:item": 6,
+        "minecraft:pig": 19,
+        "minecraft:polar_bear": 19,
+        "minecraft:rabbit": 10,
+        "minecraft:sheep": 4,
+        "minecraft:wolf": 16
+      },
+      "frozen": false,
+      "full_chunks": 1024,
+      "total_seconds": 22.891
+    }
+  },
+  "plan": {
+    "area": [
+      [
+        1008,
+        1039
+      ],
+      [
+        1008,
+        1039
+      ]
+    ],
+    "center": [
+      16384,
+      16384
+    ],
+    "data_version": 5136,
+    "java": "openjdk version \"25.0.1\" 2025-10-21\nOpenJDK Runtime Environment (build 25.0.1+8-27)\nOpenJDK 64-Bit Server VM (build 25.0.1+8-27, mixed mode, sharing)",
+    "seed": 12345,
+    "sha256": "1b7108022d738aa558ae4834cc361f9fc0082f63b9d4962f21b191866e62465d",
+    "side": 512,
+    "trials": [
+      "01-normal",
+      "02-frozen",
+      "03-frozen",
+      "04-normal"
+    ],
+    "version": "26.4",
+    "flags": [
+      "-Xmx3G"
+    ]
+  },
+  "consistent_frozen_to_normal_count": 8829,
+  "consistent_frozen_to_normal_top_10": [
+    [
+      "minecraft:air -> minecraft:water[level=8]",
+      740
+    ],
+    [
+      "minecraft:snow -> minecraft:air",
+      596
+    ],
+    [
+      "minecraft:air -> minecraft:snow",
+      565
+    ],
+    [
+      "minecraft:spruce_leaves[distance=3,persistent=false,waterlogged=false] -> minecraft:spruce_leaves[distance=2,persistent=false,waterlogged=false]",
+      454
+    ],
+    [
+      "minecraft:spruce_leaves[distance=3,persistent=false,waterlogged=false] -> minecraft:spruce_leaves[distance=1,persistent=false,waterlogged=false]",
+      322
+    ],
+    [
+      "minecraft:air -> minecraft:water[level=1]",
+      304
+    ],
+    [
+      "minecraft:spruce_leaves[distance=2,persistent=false,waterlogged=false] -> minecraft:air",
+      301
+    ],
+    [
+      "minecraft:grass_block -> minecraft:grass_block[snowy=true]",
+      259
+    ],
+    [
+      "minecraft:spruce_leaves[distance=3,persistent=false,waterlogged=false] -> minecraft:air",
+      245
+    ],
+    [
+      "minecraft:air -> minecraft:spruce_leaves[distance=2,persistent=false,waterlogged=false]",
+      232
+    ]
+  ]
+}

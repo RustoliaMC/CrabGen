@@ -1,0 +1,6 @@
+*.jar
+.venv/
+__pycache__/
+runs/
+*.pyc
+/target/

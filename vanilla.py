@@ -1,0 +1,195 @@
+"""CrabGen black-box Minecraft Java 26.4 generation pilot."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import queue
+import re
+import subprocess
+import threading
+import time
+
+ROOT = Path(__file__).resolve().parent
+SHA256 = "1b7108022d738aa558ae4834cc361f9fc0082f63b9d4962f21b191866e62465d"
+
+
+def bounds(center, side):
+    left = center - side // 2
+    if side <= 0 or left < -29999984 or left + side > 29999984:
+        raise ValueError("Invalid world bounds")
+    return left // 16, (left + side - 1) // 16
+
+
+def batches(area):
+    (west, east), (north, south) = area
+    for z in range(north, south + 1, 16):
+        for x in range(west, east + 1, 16):
+            yield x, z, min(east, x + 15), min(south, z + 15)
+
+
+class Console:
+    def __init__(self, folder, args):
+        self.lines = queue.Queue()
+        self.path = folder / 'console.log'
+        self.proc = subprocess.Popen(args, cwd=folder, stdin=subprocess.PIPE,
+                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                     text=True, encoding='utf8', errors='replace')
+        self.reader = threading.Thread(target=self.drain, daemon=True)
+        self.reader.start()
+
+    def drain(self):
+        try:
+            with self.path.open('w', encoding='utf8', buffering=1) as log:
+                for line in self.proc.stdout:
+                    log.write(line)
+                    self.lines.put(line.rstrip())
+        finally:
+            self.lines.put(None)
+
+    def send(self, command):
+        self.proc.stdin.write(command + '\n')
+        self.proc.stdin.flush()
+
+    def wait(self, pattern, timeout=60):
+        deadline = time.monotonic() + timeout
+        while True:
+            remaining = deadline - time.monotonic()
+            try:
+                line = self.lines.get(timeout=max(0, remaining))
+            except queue.Empty:
+                raise TimeoutError(f"Expected {pattern} in {self.path}") from None
+            if line is None or re.search(
+                r"Unknown or incomplete command|Incorrect argument for command|"
+                r"Unable to save the game|Failed to start the minecraft server|"
+                r"Encountered an unexpected exception|<--\[HERE\]", line
+            ):
+                raise RuntimeError(f"{line} (see {self.path})")
+            if match := re.search(pattern, line):
+                return match
+
+    def clock(self):
+        self.send('time query gametime')
+        return int(self.wait(r'The game time is (\d+)', 15)[1])
+
+    def load(self, idx, x, z, x2, z2):
+        rect = f'{16*x} {16*z} {16*x2+15} {16*z2+15}'
+        self.send('forceload add ' + rect)
+        self.wait(r'Marked .* to be force loaded')
+        pending = set(range(z, z2 + 1))
+        deadline = time.monotonic() + 180
+        # Chain all checks for a row. A single marker confirms every chunk in it.
+        while pending:
+            if time.monotonic() > deadline:
+                raise TimeoutError(f'Batch {idx}, rows still pending {pending}')
+            for row in sorted(pending):
+                checks = ' '.join(f'if loaded {16*i+8} 64 {16*row+8}'
+                                  for i in range(x, x2+1))
+                self.send(f'execute {checks} run say CG_ROW_{idx}_{row}')
+            self.send(f'say CG_END_{idx}')
+            while True:
+                msg = self.wait(rf'\[Server\] CG_(?:ROW_{idx}_(-?\d+)|END_{idx})$')
+                if msg[1] is None:
+                    break
+                pending.discard(int(msg[1]))
+            if pending:
+                time.sleep(.25)
+        self.send('forceload remove ' + rect)
+        self.wait(r'Unmarked .* for force loading')
+
+    def close(self):
+        try:
+            if self.proc.poll() is None:
+                self.send('stop')
+                self.proc.wait(timeout=120)
+        finally:
+            if self.proc.poll() is None:
+                self.proc.kill()
+                self.proc.wait()
+            self.reader.join()
+        if self.proc.returncode:
+            raise RuntimeError(f'Java exited {self.proc.returncode}, see {self.path}')
+
+
+def trial(folder, config, frozen):
+    folder.mkdir()
+    (folder / 'eula.txt').write_text('eula=true\n')
+    (folder / 'server.properties').write_text(
+        'server-ip=127.0.0.1\nserver-port=0\nwhite-list=true\n'
+        'pause-when-empty-seconds=-1\nlevel-type=minecraft:normal\n'
+        f'generate-structures=true\nlevel-seed={config["seed"]}\n')
+    start = time.monotonic()
+    print('Launching', folder.name, flush=True)
+    srv = Console(folder, config['command'])
+    stats = dict(frozen=frozen, batches=[])
+    try:
+        srv.wait(r'Done \(', 180)
+        if frozen:
+            srv.send('tick freeze')
+            srv.wait('The game is frozen', 15)
+        stats['before'] = srv.clock()
+        run = time.monotonic()
+        for i, batch in enumerate(batches(config['area'])):
+            t = time.monotonic()
+            srv.load(i, *batch)
+            row = dict(chunks=batch, seconds=round(time.monotonic()-t, 3),
+                       gametime=srv.clock())
+            print(folder.name, row, flush=True)
+            stats['batches'].append(row)
+        stats['batch_seconds'] = round(time.monotonic() - run, 3)
+        srv.send('save-all flush')
+        srv.wait('Saved the game', 120)
+        stats['after'] = srv.clock()
+    finally:
+        srv.close()
+    stats['total_seconds'] = round(time.monotonic()-start, 3)
+    stats['elapsed_ticks'] = stats['after'] - stats['before']
+    (folder / 'run.json').write_text(json.dumps(stats, indent=2))
+    if (stats['elapsed_ticks'] == 0) != frozen:
+        raise RuntimeError(f'Unexpected gametime in {folder}')
+    print(folder.name, 'ticks', stats['elapsed_ticks'], flush=True)
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--jar', type=Path, default=ROOT/'vanilla26.4server.jar')
+    p.add_argument('--java', default=str(Path(os.environ['JAVA_HOME'])/'bin/java')
+                   if 'JAVA_HOME' in os.environ else 'java')
+    p.add_argument('--seed', type=int, default=12345)
+    p.add_argument('--side', type=int, default=512)
+    p.add_argument('--processors', type=int, help='Override the JVM active processor count')
+    p.add_argument('--center', nargs=2, type=int, default=[16384, 16384])
+    p.add_argument('--out', type=Path, required=True)
+    p.add_argument('--compare', action='store_true', help='Audit saves and write comparison.json')
+    p.add_argument('--accept-eula', action='store_true', required=True,
+                   help='Confirm acceptance of https://www.minecraft.net/eula for these trials')
+    p.add_argument('--modes', nargs='+', choices=['frozen', 'normal'],
+                   default=['normal', 'frozen', 'frozen', 'normal'])
+    a = p.parse_args()
+    if a.compare:
+        from compare import compare
+    if not a.seed or not -(2**63) <= a.seed < 2**63:
+        p.error('Use a nonzero signed 64-bit numeric seed')
+    if hashlib.sha256(a.jar.read_bytes()).hexdigest() != SHA256:
+        p.error('Expected the unmodified Mojang server JAR for 26.4')
+    flags = []
+    if a.processors is not None:
+        if a.processors < 1:
+            p.error('Use a positive processor count')
+        flags.append(f'-XX:ActiveProcessorCount={a.processors}')
+    config = dict(version='26.4', data_version=5136, sha256=SHA256, seed=a.seed,
+                  center=a.center, side=a.side, area=[bounds(i, a.side) for i in a.center],
+                  java=subprocess.check_output([a.java,'-version'], stderr=subprocess.STDOUT,
+                                               text=True).strip(),
+                  command=[a.java, *flags, '-Xmx3G', '-jar', str(a.jar.resolve()), 'nogui'],
+                  trials=[f'{i:02d}-{mode}' for i,mode in enumerate(a.modes, 1)])
+    a.out.mkdir(parents=True, exist_ok=False)
+    (a.out/'plan.json').write_text(json.dumps(config, indent=2))
+    for name in config['trials']:
+        trial(a.out/name, config, name.endswith('-frozen'))
+    if a.compare:
+        compare(a.out)
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CrabGen · Square planner</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f5ee;color:#203e33;font:15px/1.5 'Segoe UI',system-ui,sans-serif}
+main{max-width:1050px;margin:auto;padding:30px 28px}
+header,.flex,.bar{display:flex;align-items:center;justify-content:space-between;gap:14px}
+header{padding-bottom:20px;border-bottom:1px solid #cfd9cd}
+strong{font-size:20px;letter-spacing:-.6px}
+header span,.eyebrow{font:600 12px/1.5 Consolas,monospace;letter-spacing:1.4px;text-transform:uppercase}
+header span{color:#527063}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.16;letter-spacing:-1.6px;margin:26px 0 6px}
+p{color:#576c62;margin:0 0 22px}
+form,.pair{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.panel{padding:24px;background:white;border:1px solid #d7dfd4;border-radius:16px;min-width:0}
+label{display:block;font-size:14px;font-weight:600}
+input,textarea,button{font:inherit;color:inherit;border:1px solid #c4d2c8;border-radius:7px;background:#fff}
+input{font-weight:400;min-width:0;width:100%;margin:6px 0 14px;padding:9px 11px;font-variant-numeric:tabular-nums}
+input:focus-visible,button:focus-visible,textarea:focus-visible{outline:3px solid #de9957;outline-offset:2px}
+button{font-weight:600;cursor:pointer;padding:8px 14px}
+button:hover{background:#e4f3e7}
+.sizes{display:flex;gap:6px;margin:0 0 14px;flex-wrap:wrap}
+.sizes button{flex:auto;padding:6px 8px;font-size:13px}
+button[aria-pressed=true]{background:#21543f;color:white;border-color:#21543f}
+.pair{gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.right{background:#e6eee1;border-color:#d3dfcd}
+.number{font-size:clamp(33px,4vw,49px);font-weight:600;line-height:1.25;letter-spacing:-2px}
+svg{display:block;width:100%;height:212px;margin:8px auto}
+.bar{padding:9px 0;border-top:1px solid #c7d8c6;font-size:14px;flex-wrap:wrap;gap:4px}
+output{font-weight:600;font-variant-numeric:tabular-nums}
+.command{grid-column:1/-1;background:#163b30;color:#f7fff7;border-radius:15px;padding:18px 22px}
+.command button{color:#174834;background:#ceeeac;border:0}
+button:disabled{opacity:.55;cursor:default}
+textarea{resize:vertical;width:100%;font:14px/1.6 Consolas,monospace;background:none;border:0;color:#e3f4df;margin-top:12px;display:block}
+#status{color:#f9d49f;font-size:14px}
+small{font-size:13px;color:#50675b;display:block}
+@media(max-width:760px){main{padding:16px}form{grid-template-columns:1fr}.panel{padding:18px}header span{font-size:10px}.flex{flex-wrap:wrap}}
+</style>
+<main>
+<header><strong>◩ &nbsp;CrabGen</strong><span>Java 26.4 · Overworld · CPU</span></header>
+<h1>Plan a square world</h1>
+<p>Try the proposed controls and copy the command. This preview runs locally and does not generate a save.</p>
+<form id="planner" autocomplete="off">
+<section class="panel">
+<label>World seed<input id="seed" value="-123456789" required></label>
+<label>Side length in blocks<input id="side" type="number" min="1" max="59999968" value="10000" required></label>
+<div class="sizes" aria-label="Side length presets">
+<button type="button" data-size="512">512</button><button type="button" data-size="2048">2,048</button><button type="button" data-size="5000">5,000</button><button type="button" data-size="10000">10,000</button><button type="button" data-size="20000">20,000</button>
+</div>
+<div class="pair">
+<label>Center X<input id="cx" type="number" value="0" required></label>
+<label>Center Z<input id="cz" type="number" value="0" required></label>
+<label>CPU threads<input id="cpu" type="number" min="1" max="1024" value="8" required></label>
+<label>Memory in GiB<input id="mem" type="number" min="1" max="65536" value="8" required></label>
+</div>
+<label>Output folder<input id="folder" value="./world" required></label>
+<small>Normal terrain · Structures enabled · Fresh save</small>
+</section>
+<section class="panel right" aria-live="polite">
+<div class="eyebrow">Requested full chunks</div>
+<div id="total" class="number"></div>
+<div id="dims"></div>
+<svg viewBox="0 0 370 220" aria-label="Schematic of the square selection with its center marked" role="img">
+<defs><pattern id="grid" width="14" height="14" patternUnits="userSpaceOnUse" x="101" y="32"><path d="M0 14V0H14" fill="none" stroke="#76a590"/></pattern></defs>
+<rect x="101" y="32" width="168" height="168" fill="#c7e0bc" stroke="#21543f" stroke-width="2"/>
+<rect x="101" y="32" width="168" height="168" fill="url(#grid)"/>
+<path d="M101 23V17H135 M235 17H269V23 M101 116H269 M185 32V200" stroke="#2b6952" fill="none" stroke-dasharray="4 3"/>
+<circle cx="185" cy="116" r="6" fill="#faaf50" stroke="#203e33" stroke-width="2"/>
+<text id="widthText" x="185" y="21" text-anchor="middle" font-size="13" fill="#203e33"></text>
+<text x="282" y="120" fill="#345a46" font-size="13">+X</text><text x="185" y="218" text-anchor="middle" fill="#345a46" font-size="13">+Z</text>
+</svg>
+<div class="bar">Chunk X range<output id="rx"></output></div>
+<div class="bar">Chunk Z range<output id="rz"></output></div>
+<div class="bar">Blocks covered<output id="covered"></output></div>
+<small>Every intersecting chunk is included. The diagram is schematic. The in-game world border stays unchanged.</small>
+</section>
+<section class="command">
+<div class="flex"><div class="eyebrow">PowerShell command preview</div><button type="button" id="copy">Copy command</button></div>
+<textarea id="cmd" rows="3" aria-label="Proposed PowerShell command" readonly></textarea>
+<div id="status" role="status"></div>
+</section>
+</form>
+</main>
+<script>
+const el=id=>document.getElementById(id), fmt=n=>n.toLocaleString('en-US');
+const presets=document.querySelectorAll('[data-size]');
+function axis(c,w){
+  const start=c-Math.floor(w/2), end=start+w;
+  if(start < -29999984 || end > 29999984) throw Error('Keep the square inside the supported world bounds of ±29,999,984 blocks.');
+  const lo=Math.floor(start/16), hi=Math.floor((end-1)/16);
+  return {lo,hi,n:hi-lo+1};
+}
+function update(){
+  el('status').textContent='';
+  for(const b of presets)b.setAttribute('aria-pressed',Number(b.dataset.size)===Number(el('side').value));
+  try{
+    if(!el('planner').checkValidity())throw Error('Complete all fields using whole numbers within the indicated limits.');
+    const seed=el('seed').value.trim(), folder=el('folder').value.trim();
+    if(!/^-?\d{1,20}$/.test(seed)||BigInt(seed)<-(2n**63n)||BigInt(seed)>=2n**63n)throw Error('Use a signed 64-bit integer for the seed.');
+    if(!folder || /[\r\n\0]/.test(folder))throw Error('Enter an output folder.');
+    const [w,cx,cz,cpu,mem]=['side','cx','cz','cpu','mem'].map(id=>Number(el(id).value));
+    const x=axis(cx,w),z=axis(cz,w);
+    el('total').textContent=fmt(x.n*z.n);
+    el('dims').textContent=fmt(x.n)+' × '+fmt(z.n)+' chunks';
+    el('widthText').textContent=fmt(w)+' blocks';
+    el('rx').textContent=fmt(x.lo)+' to '+fmt(x.hi);
+    el('rz').textContent=fmt(z.lo)+' to '+fmt(z.hi);
+    el('covered').textContent=fmt(x.n*16)+' × '+fmt(z.n*16);
+    el('cmd').value='crabgen generate --version 26.4 --dimension overworld --seed='+BigInt(seed)+' --shape square --side '+w+' --center-x='+cx+' --center-z='+cz+' --threads '+cpu+' --memory '+mem+"GiB --output '"+folder.replaceAll("'","''")+"'";
+    el('copy').disabled=false;
+  }catch(e){
+    for(const id of ['total','dims','widthText','rx','rz','covered'])el(id).textContent='—';
+    el('status').textContent=e.message;
+    el('cmd').value='';
+    el('copy').disabled=true;
+  }
+}
+el('planner').addEventListener('input',update);
+el('planner').onsubmit=e=>e.preventDefault();
+for(const b of presets)b.onclick=()=>{el('side').value=b.dataset.size;update()};
+el('copy').onclick=async()=>{
+  try{await navigator.clipboard.writeText(el('cmd').value);el('status').textContent='Copied to clipboard.'}
+  catch{el('cmd').select();el('status').textContent='Command selected. Press Ctrl+C to copy.'}
+};
+update();
+</script>
+</html>
