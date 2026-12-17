@@ -29,6 +29,7 @@ use crabgen_worldgen::random::{WorldgenRandom, Xoroshiro};
 
 mod dispatch;
 mod pending;
+mod springs;
 mod structures;
 use pending::Pending;
 pub use pending::{BlockTick, FluidTick};
@@ -71,6 +72,20 @@ pub enum Error {
         tile: i64,
         /// Seed used for the terrain.
         terrain: i64,
+    },
+    /// Ocean monument placement failed.
+    #[error(transparent)]
+    Monument(#[from] crate::monument_blocks::Error),
+    /// A sulfur spring template failed.
+    #[error(transparent)]
+    Template(#[from] crate::template_blocks::Error),
+    /// A selected feature has no implementation in this version.
+    #[error("unsupported feature {id} in chunk {chunk:?}")]
+    Unsupported {
+        /// Configured feature name.
+        id: String,
+        /// Target chunk X, Z.
+        chunk: [i32; 2],
     },
     /// Structure target or lookup failure.
     #[error(transparent)]
@@ -196,6 +211,7 @@ pub struct Features<'a> {
     columns: Columns,
     icebergs: Icebergs,
     rooms: Rooms,
+    springs: springs::Springs,
     caves: IceCaves,
     lush: Lush,
     trees: Trees,
@@ -211,7 +227,7 @@ pub struct Features<'a> {
 
 /// Reproducible feature subsets for individual parity tests.
 /// Each pass adds to the previous selection. Always start with fresh
-/// carved chunks and omit structure writes.
+/// carved chunks. Structure slots have a separate selection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 #[non_exhaustive]
 pub enum Pass {
@@ -233,6 +249,9 @@ pub enum Pass {
     Vegetation,
     /// Add crevasses, speleothems, hanging vines and lush cave patches and roots.
     Caves,
+    /// Run every selected feature. Reject the first missing implementation.
+    /// This still requires separate structure, population and lighting work.
+    AllFeatures,
 }
 
 impl<'a> Features<'a> {
@@ -252,6 +271,7 @@ impl<'a> Features<'a> {
             modifiers,
             icebergs: Icebergs::load(data, blocks)?,
             rooms: Rooms::load(data, blocks)?,
+            springs: springs::Springs::load(data, blocks, &branches)?,
             caves: IceCaves::load(data, blocks)?,
             lush: Lush::load(data, blocks, &branches)?,
             trees: Trees::load(data, blocks, &branches)?,
@@ -449,6 +469,12 @@ impl<'a> Features<'a> {
                 .configured_id(entry.id)
                 .ok_or(Error::Registry("placed feature"))?;
             let Some(handler) = self.handler(id, pass) else {
+                if pass == Pass::AllFeatures {
+                    return Err(Error::Unsupported {
+                        id: id.to_owned(),
+                        chunk: center,
+                    });
+                }
                 continue;
             };
             let before = random.count();

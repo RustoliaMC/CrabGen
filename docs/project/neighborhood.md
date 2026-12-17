@@ -10,9 +10,9 @@ adds [top-layer freezing](freeze.md). The fourth adds [lava lakes](lake.md) and
 [geodes](geode.md), [magma](magma.md) and direct [simple blocks](simple-blocks.md).
 The first square trial adds direct [block columns](columns.md), blue ice and
 [icebergs](icebergs.md). The second adds [monster rooms](rooms.md).
-The mineshaft trial also places structures. Each trial excludes
-other feature families. These inputs and resulting
-chunks cannot be marked complete or compared directly to a finished save.
+Later trials add structures, vegetation, caves and the full set of features
+selected by the pilot biomes. The results are intermediate chunks. They
+cannot be marked complete or compared directly to a finished save.
 
 ## Lifetime and ordering
 
@@ -265,6 +265,61 @@ against the corresponding Java record.
 | Block ticks | 72,738 | 227,525 |
 | Water and lava ticks | 545 and 108 | 296 and 142 |
 
+## Unfiltered biome feature replay
+
+Use `Pass::AllFeatures` to require a handler for every selected feature.
+An unsupported root reports its configured name and target chunk. A
+missing nested handler identifies its exact inline path. Discard mutated
+chunks on any failure. Pick the structure families separately.
+`StructurePass::new(&pack, &terrain, &tile)?.with_monuments(&pack, &terrain)?`
+selects mineshafts and monuments. It retains the mineshaft flags and
+queues water updates, carts and elder guardian requests in the receiving
+chunks. A structure slot succeeds when the target references a start.
+
+The `--pilot` and `--pilot-zero` reference runs remove the feature filter,
+including the [sulfur pool](lake.md) sequence and rooted sulfur springs.
+The stock generator and Rust both use carved terrain without structure
+density adjustments, and the same order as the cave trials. All 1,156
+centers in each run matched. Each comparison also covers every block state
+and all six heightmaps of the 1,296 input chunks after all neighboring
+placements, the ordered postprocessing and tick queues, block entity NBT
+by position and the two types of entity spawn request.
+
+| Quantity | Seed 12345 | Seed 0 |
+| --- | ---: | ---: |
+| Distinct feature slots | 96 | 67 |
+| Distinct structure slots | 3 | 3 |
+| Slots executed | 81,164 | 61,928 |
+| True results | 29,057 | 26,828 |
+| Counted draws | 14,358,938 | 11,664,789 |
+| Ordered marks | 133,783 | 77,200 |
+| Block ticks | 72,738 | 228,358 |
+| Water and lava ticks | 35,721 and 108 | 296 and 142 |
+| Block entity records | 65 | 108 |
+| Chest minecarts | 22 | 20 |
+| Elder guardians | 6 | 0 |
+
+The second square includes five potent sulfur records and six nests with
+16 bees. Neither square establishes coverage of all Overworld features.
+Other structures, their terrain adjustments, population, lighting and
+full save promotion require separate checks.
+
+### Sulfur spring selection
+
+The root system delegates its selected child to the nested feature
+graph. Each sequence places its tuff scatter before choosing one of the
+[ten templates](template-blocks.md) and its rotation. Rotate the negative
+half-width and half-depth offsets about the zero pivot to center the
+template. Submit shape and tick effects immediately.
+
+`--springs` forces 256 calls to the configured sulfur spring selector
+using streams 0 through 255 at the four corners of chunk (−1, −1), with
+heights −40 to 260. The nine chunks remain live across calls. All four
+weight groups were reached. Success and draw count for each invocation,
+final states, heightmaps, marks, ticks and block entity records matched.
+The stream starts with 256 boolean and int pairs, followed by nine chunks
+in the mineshaft format with empty cart lists.
+
 ## Reproduction
 
 Use the [verified cache with reports](version-data.md) and the local
@@ -290,13 +345,13 @@ try {
     if ($LASTEXITCODE) { throw "Stock lake placement failed" }
     & "$env:JAVA_HOME/bin/java" -XX:ActiveProcessorCount=3 -Xmx2G -cp ".;$cp" NeighborhoodVectors plants.bin --plants
     if ($LASTEXITCODE) { throw "Stock plant placement failed" }
-    & "$env:JAVA_HOME/bin/java" -XX:ActiveProcessorCount=3 -Xmx2G -cp ".;$cp" NeighborhoodVectors pilot.bin --square
+    & "$env:JAVA_HOME/bin/java" -XX:ActiveProcessorCount=3 -Xmx2G -cp ".;$cp" NeighborhoodVectors ocean.bin --square
     if ($LASTEXITCODE) { throw "Stock square failed" }
     & "$env:JAVA_HOME/bin/java" -XX:ActiveProcessorCount=3 -Xmx2G -cp ".;$cp" NeighborhoodVectors rooms.bin --rooms
     if ($LASTEXITCODE) { throw "Stock room square failed" }
     & "$env:JAVA_HOME/bin/java" -XX:ActiveProcessorCount=3 -Xmx2G -cp ".;$cp" NeighborhoodVectors mines.bin --mines
     if ($LASTEXITCODE) { throw "Stock mineshaft square failed" }
-    foreach ($name in 'vegetation','vegetation-zero','caves','caves-zero') {
+    foreach ($name in 'vegetation','vegetation-zero','caves','caves-zero','pilot','pilot-zero','springs') {
         & "$env:JAVA_HOME/bin/java" -XX:ActiveProcessorCount=3 -Xmx2G -cp ".;$cp" NeighborhoodVectors "$name.bin" "--$name"
         if ($LASTEXITCODE) { throw "Stock $name square failed" }
     }
@@ -309,13 +364,16 @@ $env:CRABGEN_DEPOSIT_NEIGHBORHOODS = Join-Path $run.FullName deposits.bin
 $env:CRABGEN_FREEZE_NEIGHBORHOODS = Join-Path $run.FullName freeze.bin
 $env:CRABGEN_LAKE_NEIGHBORHOODS = Join-Path $run.FullName lakes.bin
 $env:CRABGEN_PLANT_NEIGHBORHOODS = Join-Path $run.FullName plants.bin
-$env:CRABGEN_FEATURE_SQUARE = Join-Path $run.FullName pilot.bin
+$env:CRABGEN_FEATURE_SQUARE = Join-Path $run.FullName ocean.bin
 $env:CRABGEN_ROOM_SQUARE = Join-Path $run.FullName rooms.bin
 $env:CRABGEN_MINE_SQUARE = Join-Path $run.FullName mines.bin
 $env:CRABGEN_VEGETATION_SQUARE = Join-Path $run.FullName vegetation.bin
 $env:CRABGEN_VEGETATION_ZERO = Join-Path $run.FullName vegetation-zero.bin
 $env:CRABGEN_CAVE_SQUARE = Join-Path $run.FullName caves.bin
 $env:CRABGEN_CAVE_ZERO = Join-Path $run.FullName caves-zero.bin
+$env:CRABGEN_PILOT_SQUARE = Join-Path $run.FullName pilot.bin
+$env:CRABGEN_PILOT_ZERO = Join-Path $run.FullName pilot-zero.bin
+$env:CRABGEN_SPRINGS = Join-Path $run.FullName springs.bin
 cargo test -p crabgen-java-26-4 --locked --release --lib neighborhood:: -- --include-ignored --nocapture --test-threads=2
 ```
 

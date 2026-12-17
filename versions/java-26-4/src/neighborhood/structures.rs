@@ -4,6 +4,7 @@ use super::{DecorationChunk, Error, Slot, Window};
 use crate::{
     decoration::Entry,
     mineshaft_blocks::{self, Effect, MineshaftBlocks, Progress},
+    monument_blocks::{self, MonumentBlocks},
     rooms,
     structures::Tile,
     terrain::Terrain,
@@ -21,6 +22,13 @@ pub struct ChestMinecart {
 }
 
 impl DecorationChunk {
+    /// Elder guardian spawn requests in generation order. X and Z
+    /// refer to the center of the block. Y is the integer base height.
+    #[must_use]
+    pub fn elder_guardians(&self) -> &[[i32; 3]] {
+        &self.pending.guardians
+    }
+
     /// All loot cart spawn requests in placement order, without ticking.
     #[must_use]
     pub fn chest_minecarts(&self) -> &[ChestMinecart] {
@@ -29,12 +37,13 @@ impl DecorationChunk {
 }
 
 /// A structure tile with per-traversal piece state. This diagnostic pass
-/// currently places normal and mesa mineshafts. Other slots are skipped.
+/// places normal and mesa mineshafts, with optional ocean monuments.
 /// Keep this object alive across successive center rows of the same tile.
 #[derive(Debug)]
 pub struct StructurePass<'a> {
     tile: &'a Tile,
     mines: MineshaftBlocks,
+    monuments: Option<MonumentBlocks>,
     progress: Progress,
 }
 
@@ -54,8 +63,29 @@ impl<'a> StructurePass<'a> {
         Ok(Self {
             tile,
             mines: MineshaftBlocks::overworld(data, terrain.blocks())?,
+            monuments: None,
             progress: Progress::default(),
         })
+    }
+
+    /// Include both ocean monument wings and their internal room graph.
+    ///
+    /// # Errors
+    ///
+    /// Rejects mismatched terrain and unavailable monument material rules.
+    pub fn with_monuments(mut self, data: &DataPack, terrain: &Terrain) -> Result<Self, Error> {
+        if self.tile.seed() != terrain.seed() {
+            return Err(Error::Seed {
+                tile: self.tile.seed(),
+                terrain: terrain.seed(),
+            });
+        }
+        self.monuments = Some(MonumentBlocks::overworld(
+            data,
+            terrain.blocks(),
+            self.tile.seed(),
+        )?);
+        Ok(self)
     }
 
     /// Spawner flags to apply to owner tags after processing all dependents.
@@ -70,9 +100,11 @@ impl<'a> StructurePass<'a> {
         entry: Entry<'_>,
         random: &mut WorldgenRandom<Xoroshiro>,
     ) -> Result<Option<Slot>, Error> {
-        if !matches!(entry.id, "minecraft:mineshaft" | "minecraft:mineshaft_mesa") {
-            return Ok(None);
-        }
+        let monument = match entry.id {
+            "minecraft:mineshaft" | "minecraft:mineshaft_mesa" => None,
+            "minecraft:monument" if self.monuments.is_some() => self.monuments.as_ref(),
+            _ => return Ok(None),
+        };
         let terrain = world.features.source.seed();
         if terrain != self.tile.seed() {
             return Err(Error::Seed {
@@ -85,8 +117,18 @@ impl<'a> StructurePass<'a> {
         random.set_seed(entry.seed);
         let before = random.count();
         for start in &starts {
-            self.mines
-                .place_with(world, chunk, start, &mut self.progress, random, mine_effect)?;
+            if let Some(building) = monument {
+                building.place_with(world, chunk, start, random, monument_effect)?;
+            } else {
+                self.mines.place_with(
+                    world,
+                    chunk,
+                    start,
+                    &mut self.progress,
+                    random,
+                    mine_effect,
+                )?;
+            }
         }
         Ok(Some(Slot {
             kind: entry.kind,
@@ -95,6 +137,24 @@ impl<'a> StructurePass<'a> {
             success: !starts.is_empty(),
             draws: random.count().wrapping_sub(before),
         }))
+    }
+}
+
+fn monument_effect(
+    world: &mut Window<'_>,
+    effect: monument_blocks::Effect,
+) -> Result<(), monument_blocks::Error> {
+    use crate::deposits::{DepositWorld, Fluid};
+    use monument_blocks::{Effect, Error};
+    match effect {
+        Effect::WaterTick(at) => world
+            .schedule_fluid_tick(at, Fluid::Water, 0)
+            .map_err(|_| Error::Effect(at)),
+        Effect::ElderGuardian(at) => {
+            let index = world.index(at[0], at[2]).ok_or(Error::Effect(at))?;
+            world.chunks[index].pending.guardians.push(at);
+            Ok(())
+        }
     }
 }
 

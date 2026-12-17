@@ -43,6 +43,8 @@ and [lava and sulfur pool writes and block ticks](lake.md) independently. Check
 and the regional stream for [simple blocks](simple-blocks.md). Check [ore callbacks and ordered writes](ores.md)
 with controlled materials, then [overlapping real terrain](neighborhood.md)
 including ordered marks and pending fluid ticks in the combined pass.
+Run the [unfiltered pilot schedules](neighborhood.md#unfiltered-biome-feature-replay)
+and [forced spring selector](neighborhood.md#sulfur-spring-selection) separately.
 Check the [disk and spring](deposits.md) effects independently of generic
 [postprocessing marks](postprocess.md). Exercise [ice and snow](freeze.md)
 in isolation and after the combined pass. Compare [initial lighting](light.md) against

@@ -35,6 +35,8 @@ pub(super) enum Handler {
     Ice,
     Room,
     Lake,
+    Sulfur,
+    Spring,
     Deposit,
     Freeze,
 }
@@ -72,6 +74,8 @@ impl Features<'_> {
             {
                 Handler::Lush
             }
+            "minecraft:sulfur_pool" if pass == Pass::AllFeatures => Handler::Branch,
+            "minecraft:rooted_sulfur_spring" if pass == Pass::AllFeatures => Handler::Lush,
             _ => return None,
         })
     }
@@ -120,13 +124,15 @@ impl Features<'_> {
             Handler::Magma => self.magma.place(world, at, stream)?,
             Handler::Simple => self.simple.place(world, id, at, stream)?,
             Handler::Lake => self.lake.place(world, at, stream)?,
+            Handler::Sulfur => self.lake.place_sulfur(world, at, stream, &self.freeze)?,
+            Handler::Spring => self.springs.place(world, id, at, stream)?,
             Handler::Ore => self.ores.place(world, id, at, stream)?,
             Handler::Deposit => self.deposits.place(world, id, at, stream)?,
             Handler::Freeze => self.freeze.place(world, at)?,
         })
     }
 
-    fn terminal(
+    pub(super) fn terminal(
         &self,
         world: &mut Window<'_>,
         id: &str,
@@ -135,6 +141,10 @@ impl Features<'_> {
     ) -> Result<bool, Error> {
         let handler = if self.trees.supports(id) {
             Handler::Tree
+        } else if id == "minecraft:sulfur_pool#/features/0/feature" {
+            Handler::Sulfur
+        } else if self.springs.supports(id) {
+            Handler::Spring
         } else if self.lush.supports(id) {
             Handler::Lush
         } else if self.caves.supports(id) {

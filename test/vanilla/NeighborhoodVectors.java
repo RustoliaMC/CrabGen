@@ -1,5 +1,5 @@
 // Java 26.4 integration probe. See docs/project/neighborhood.md.
-// Generate overlapping selected feature slots in carved terrain with structures off.
+// Replay features over shared carved terrain with optional structure placements.
 import java.io.BufferedOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
@@ -67,7 +67,7 @@ class NeighborhoodVectors {
     private final NoiseBasedChunkGenerator generator;
     private final long seed;
     private final WorldGenLevel level;
-    enum Pass { ORES, DEPOSITS, FREEZE, LAKES, PLANTS, OCEAN, ROOMS, VEGETATION, CAVES }
+    enum Pass { ORES, DEPOSITS, FREEZE, LAKES, PLANTS, OCEAN, ROOMS, VEGETATION, CAVES, PILOT, SPRINGS }
     private static final java.util.Set<String> VEGETATION = java.util.Set.of(
             "trees_snowy", "trees_taiga", "trees_water", "trees_birch", "trees_birch_and_oak_leaf_litter",
             "trees_plains", "trees_savanna", "forest_flowers", "seagrass_short", "seagrass_slightly_less_short",
@@ -116,6 +116,17 @@ class NeighborhoodVectors {
                     case "getMaxY" -> 319;
                     case "getLevel" -> structures.server.overworld();
                     case "addFreshEntity" -> structures.capture(args[0]);
+                    case "getCurrentDifficultyAt" -> structures.server.overworld().getCurrentDifficultyAt((BlockPos)args[0]);
+                    case "addFreshEntityWithPassengers" -> {
+                        structures.guardian(args[0]);
+                        yield null;
+                    }
+                    case "environmentAttributes" -> structures.server.overworld().environmentAttributes();
+                    case "getServer" -> structures.server;
+                    case "isClientSide" -> false;
+                    case "registryAccess" -> registry;
+                    case "enabledFeatures" -> structures.server.overworld().enabledFeatures();
+                    case "updateNeighborsAt" -> null;
                     case "getRandom" -> regionRandom;
                     case "isStateAtPosition" -> testState((BlockPos)args[0], args[1]);
                     case "isFluidAtPosition" -> testFluid((BlockPos)args[0], args[1]);
@@ -155,6 +166,11 @@ class NeighborhoodVectors {
                         target.setBlockState(pos, block, flags);
                         if (before.hasBlockEntity() && before.getBlock() != block.getBlock()) {
                             target.removeBlockEntity(pos);
+                        }
+                        if (block.is(net.minecraft.world.level.block.Blocks.POTENT_SULFUR)
+                                && target.getBlockEntity(pos) == null) {
+                            var factory = (EntityBlock)block.getBlock();
+                            target.setBlockEntity(factory.newBlockEntity(pos.immutable(), block));
                         }
                         if ((flags & 16) == 0) {
                             var mark = block.getPostProcessPos((WorldGenLevel)proxy, pos);
@@ -230,7 +246,7 @@ class NeighborhoodVectors {
                         || feature instanceof SimpleBlockFeature;
                 boolean ocean = feature instanceof IcebergFeature || feature instanceof BlueIceFeature
                         || feature instanceof BlockColumnFeature;
-                boolean enabled = ore
+                boolean enabled = pass == Pass.PILOT || ore
                         || extra && pass.compareTo(Pass.DEPOSITS) >= 0
                         || frost && pass.compareTo(Pass.FREEZE) >= 0
                         || underground && pass.compareTo(Pass.LAKES) >= 0
@@ -320,13 +336,40 @@ class NeighborhoodVectors {
 
     static void square(Path output, net.minecraft.gametest.framework.GameTestServer server,
             Pass pass, boolean zero) throws Exception {
+        if (pass == Pass.SPRINGS) {
+            var region = new NeighborhoodVectors(server.registryAccess(), 0L, -1, -1, pass, 1);
+            region.structures = new NeighborhoodStructures(server, region.generator, region.state,
+                    LevelHeightAccessor.create(-64,384), 0L, -1, 1, false);
+            region.springTrials(output);
+            return;
+        }
         int first = zero ? -17 : 1007, side = 34;
         var region = new NeighborhoodVectors(server.registryAccess(), zero ? 0L : 12345L, first, first, pass, side);
         region.structures = new NeighborhoodStructures(server, region.generator, region.state,
-                LevelHeightAccessor.create(-64,384), region.seed, first, side);
+                LevelHeightAccessor.create(-64,384), region.seed, first, side, pass == Pass.PILOT);
         try (var out = new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(
                 output, StandardOpenOption.CREATE_NEW)))) {
             region.dumpSquare(out, first, side);
+        }
+    }
+
+    // Force a configured selector at multiple heights and chunk edges.
+    // Reuse the same neighborhood to check overwrites and tick deduplication.
+    private void springTrials(Path output) throws Exception {
+        var key = net.minecraft.resources.ResourceKey.create(Registries.FEATURE,
+                Identifier.withDefaultNamespace("sulfur_spring"));
+        var feature = registry.lookupOrThrow(Registries.FEATURE).getOrThrow(key).value();
+        regionRandom = state.getOrCreateRandomFactory(Identifier.withDefaultNamespace("worldgen_region_random"))
+                .at(new ChunkPos(-1, -1).getWorldPosition());
+        try (var out = new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(
+                output, StandardOpenOption.CREATE_NEW)))) {
+            for (int i = 0; i < 256; ++i) {
+                var at = new BlockPos(-16 + 15 * ((i >> 4) & 1), 20 * (i % 16) - 40, -1 - 15 * ((i >> 5) & 1));
+                var random = new WorldgenRandom(new XoroshiroRandomSource(i));
+                out.writeBoolean(feature.place(level, generator, random, at));
+                out.writeInt(random.getCount());
+            }
+            for (int z = -2; z <= 0; ++z) dumpRow(out, -1, z, 1);
         }
     }
 
@@ -341,7 +384,7 @@ class NeighborhoodVectors {
 
     public static void main(String[] args) throws Exception {
         if (args.length < 1 || args.length > 2) {
-            throw new IllegalArgumentException("Expected new file [--deposits|--freeze|--lakes|--plants|--square|--rooms|--mines|--vegetation|--vegetation-zero|--caves|--caves-zero]");
+            throw new IllegalArgumentException("Expected new file [--deposits|--freeze|--lakes|--plants|--square|--rooms|--mines|--vegetation|--vegetation-zero|--caves|--caves-zero|--pilot|--pilot-zero|--springs]");
         }
         var pass = args.length == 1 ? Pass.ORES : switch (args[1]) {
             case "--deposits" -> Pass.DEPOSITS;
@@ -352,6 +395,8 @@ class NeighborhoodVectors {
             case "--rooms", "--mines" -> Pass.ROOMS;
             case "--vegetation", "--vegetation-zero" -> Pass.VEGETATION;
             case "--caves", "--caves-zero" -> Pass.CAVES;
+            case "--pilot", "--pilot-zero" -> Pass.PILOT;
+            case "--springs" -> Pass.SPRINGS;
             default -> throw new IllegalArgumentException(args[1]);
         };
         SharedConstants.tryDetectVersion();

@@ -39,7 +39,9 @@ final class NeighborhoodStructures {
     final GameTestServer server;
     private final List<Slot> slots = new ArrayList<>();
     private final Map<ChunkPos, List<Cart>> carts = new HashMap<>();
-    private final Map<Long,StructureStart> starts = new HashMap<>();
+    private final Map<String,Map<Long,StructureStart>> starts = new HashMap<>();
+    private final Map<ChunkPos,List<BlockPos>> guardians = new HashMap<>();
+    private final boolean monuments;
     private final NoiseBasedChunkGenerator generator;
     private final java.lang.reflect.Method writable;
 
@@ -64,7 +66,8 @@ final class NeighborhoodStructures {
     }
 
     NeighborhoodStructures(GameTestServer server, NoiseBasedChunkGenerator generator, RandomState state,
-            LevelHeightAccessor height, long seed, int first, int side) throws Exception {
+            LevelHeightAccessor height, long seed, int first, int side, boolean monuments) throws Exception {
+        this.monuments = monuments;
         this.server = server;
         this.generator = generator;
         writable = ChunkGenerator.class.getDeclaredMethod("getWritableArea", ChunkAccess.class);
@@ -76,26 +79,43 @@ final class NeighborhoodStructures {
             int step = structure.step().ordinal();
             int index = indexes.merge(step, 1, Integer::sum) - 1;
             String id = structures.getKey(structure).toString();
-            if (id.equals("minecraft:mineshaft") || id.equals("minecraft:mineshaft_mesa")) {
+            if (id.equals("minecraft:mineshaft") || id.equals("minecraft:mineshaft_mesa")
+                    || monuments && id.equals("minecraft:monument")) {
                 slots.add(new Slot(step, index, id));
+                starts.put(id, new HashMap<>());
             }
         }
-        if (slots.size() != 2) throw new AssertionError(slots);
+        if (slots.size() != (monuments ? 3 : 2)) throw new AssertionError(slots);
         var sets = registry.lookupOrThrow(Registries.STRUCTURE_SET);
-        var set = sets.getOrThrow(ResourceKey.create(Registries.STRUCTURE_SET,
-                Identifier.parse("minecraft:mineshafts"))).value();
+        var selected = monuments ? List.of("mineshafts", "ocean_monuments") : List.of("mineshafts");
         var source = generator.getBiomeSource();
         var context = ChunkGeneratorStructureState.createForNormal(state, seed, new ChunkPos(0, 0), source, sets);
         for (int x = first - 8; x < first + side + 8; ++x) {
             for (int z = first - 8; z < first + side + 8; ++z) {
-                if (!set.placement().isStructureChunk(context, x, z)) continue;
-                var owner = new ChunkPos(x, z);
-                var climate = state.createClimateSampler(SamplerContext.builder().enableCaches().build());
-                var start = set.tryGenerateStartInChunk(generator, registry, context, owner, height,
-                        server.getStructureTemplateManager(), Level.OVERWORLD, climate);
-                if (start != null && !start.getPieces().isEmpty()) starts.put(owner.pack(), start);
+                for (String family : selected) {
+                    var set = sets.getOrThrow(ResourceKey.create(Registries.STRUCTURE_SET,
+                            Identifier.withDefaultNamespace(family))).value();
+                    if (!set.placement().isStructureChunk(context, x, z)) continue;
+                    var owner = new ChunkPos(x, z);
+                    var climate = state.createClimateSampler(SamplerContext.builder().enableCaches().build());
+                    var start = set.tryGenerateStartInChunk(generator, registry, context, owner, height,
+                            server.getStructureTemplateManager(), Level.OVERWORLD, climate);
+                    if (start != null && !start.getPieces().isEmpty()) {
+                        starts.get(structures.getKey(start.getStructure()).toString()).put(owner.pack(), start);
+                    }
+                }
             }
         }
+    }
+
+    void guardian(Object entity) {
+        var elder = (net.minecraft.world.entity.monster.ElderGuardian)entity;
+        var pos = elder.blockPosition();
+        if (elder.getX() != pos.getX() + 0.5 || elder.getY() != pos.getY()
+                || elder.getZ() != pos.getZ() + 0.5 || elder.getHealth() != elder.getMaxHealth()) {
+            throw new AssertionError("Unexpected guardian");
+        }
+        guardians.computeIfAbsent(ChunkPos.containing(pos), k -> new ArrayList<>()).add(pos);
     }
 
     boolean capture(Object entity) {
@@ -120,6 +140,15 @@ final class NeighborhoodStructures {
             out.writeInt(entry.at().getZ());
             out.writeLong(entry.loot());
         }
+        if (monuments) {
+            var elders = guardians.getOrDefault(chunk, List.of());
+            out.writeInt(elders.size());
+            for (var pos : elders) {
+                out.writeInt(pos.getX());
+                out.writeInt(pos.getY());
+                out.writeInt(pos.getZ());
+            }
+        }
     }
 
     void place(DataOutputStream out, WorldGenLevel level, ChunkAccess chunk, int step,
@@ -133,7 +162,7 @@ final class NeighborhoodStructures {
             for (int x = pos.x() - 8; x <= pos.x() + 8; ++x) {
                 for (int z = pos.z() - 8; z <= pos.z() + 8; ++z) {
                     long key = new ChunkPos(x, z).pack();
-                    var start = starts.get(key);
+                    var start = starts.get(slot.id()).get(key);
                     if (start != null && registry.getKey(start.getStructure()).toString().equals(slot.id())
                             && start.getBoundingBox().intersects(clip.minX(),clip.minZ(),clip.maxX(),clip.maxZ())) {
                         sources.add(key);
@@ -143,7 +172,7 @@ final class NeighborhoodStructures {
             random.setFeatureSeed(decoration, slot.index(), step);
             int before = random.getCount();
             for (long key : sources) {
-                starts.get(key).placeInChunk(level, null, generator, random, clip, pos);
+                starts.get(slot.id()).get(key).placeInChunk(level, null, generator, random, clip, pos);
             }
             out.writeByte(128 | step);
             out.writeShort(slot.index());
