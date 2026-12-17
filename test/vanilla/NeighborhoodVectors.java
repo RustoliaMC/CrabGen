@@ -73,6 +73,7 @@ class NeighborhoodVectors {
     private RandomSource regionRandom;
     private final Pass pass;
     private long order;
+    private NeighborhoodStructures structures;
 
     NeighborhoodVectors(RegistryAccess.Frozen registry, long seed, int cx, int cz, Pass pass, int side) throws Exception {
         this.registry = registry;
@@ -104,6 +105,9 @@ class NeighborhoodVectors {
                 new Class<?>[]{WorldGenLevel.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "getMinY" -> -64;
                     case "getSeed" -> seed;
+                    case "getMaxY" -> 319;
+                    case "getLevel" -> structures.server.overworld();
+                    case "addFreshEntity" -> structures.capture(args[0]);
                     case "getRandom" -> regionRandom;
                     case "isStateAtPosition" -> testState((BlockPos)args[0], args[1]);
                     case "getSeaLevel" -> 63;
@@ -181,7 +185,7 @@ class NeighborhoodVectors {
         return 1 + chunk(x >> 4, z >> 4).getHeight(type, x, z);
     }
 
-    private void decorate(DataOutputStream out, int cx, int cz) throws IOException {
+    private void decorate(DataOutputStream out, int cx, int cz) throws Exception {
         regionRandom = state.getOrCreateRandomFactory(Identifier.withDefaultNamespace("worldgen_region_random"))
                 .at(new ChunkPos(cx, cz).getWorldPosition());
         var biomes = new HashSet<Holder<Biome>>();
@@ -196,6 +200,7 @@ class NeighborhoodVectors {
         var random = new WorldgenRandom(new XoroshiroRandomSource(0L));
         long decoration = random.setDecorationSeed(seed, origin.getX(), origin.getZ());
         for (int step = 0; step < table.size(); ++step) {
+            if (structures != null) structures.place(out, level, chunk(cx, cz), step, decoration, random);
             var group = table.get(step);
             for (var slot : group.features()) {
                 var feature = slot.feature().value();
@@ -259,6 +264,7 @@ class NeighborhoodVectors {
                     bytes.writeTo(out);
                 }
             }
+            if (structures != null) structures.dump(out, chunk.getPos());
         }
     }
 
@@ -291,9 +297,29 @@ class NeighborhoodVectors {
         }
     }
 
+    static void square(Path output, net.minecraft.gametest.framework.GameTestServer server) throws Exception {
+        int first = 1007, side = 34;
+        var region = new NeighborhoodVectors(server.registryAccess(), 12345L, first, first, Pass.ROOMS, side);
+        region.structures = new NeighborhoodStructures(server, region.generator, region.state,
+                LevelHeightAccessor.create(-64,384), region.seed, first, side);
+        try (var out = new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(
+                output, StandardOpenOption.CREATE_NEW)))) {
+            region.dumpSquare(out, first, side);
+        }
+    }
+
+    private void dumpSquare(DataOutputStream out, int first, int side) throws Exception {
+        for (int z = first; z < first + side; ++z) {
+            for (int x = first; x < first + side; ++x) decorate(out, x, z);
+            dumpRow(out, first, z - 1, side);
+        }
+        dumpRow(out, first, first + side - 1, side);
+        dumpRow(out, first, first + side, side);
+    }
+
     public static void main(String[] args) throws Exception {
         if (args.length < 1 || args.length > 2) {
-            throw new IllegalArgumentException("Expected new file [--deposits|--freeze|--lakes|--plants|--square|--rooms]");
+            throw new IllegalArgumentException("Expected new file [--deposits|--freeze|--lakes|--plants|--square|--rooms|--mines]");
         }
         var pass = args.length == 1 ? Pass.ORES : switch (args[1]) {
             case "--deposits" -> Pass.DEPOSITS;
@@ -301,12 +327,16 @@ class NeighborhoodVectors {
             case "--lakes" -> Pass.LAKES;
             case "--plants" -> Pass.PLANTS;
             case "--square" -> Pass.OCEAN;
-            case "--rooms" -> Pass.ROOMS;
+            case "--rooms", "--mines" -> Pass.ROOMS;
             default -> throw new IllegalArgumentException(args[1]);
         };
         SharedConstants.tryDetectVersion();
         if (!"26.4".equals(SharedConstants.getCurrentVersion().id())) throw new AssertionError("Wrong version");
         Bootstrap.bootStrap();
+        if (args.length == 2 && args[1].equals("--mines")) {
+            NeighborhoodStructures.run(Path.of(args[0]));
+            return;
+        }
         var registry = DecorationVectors.loadRegistries();
         try (var out = new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(
                 Path.of(args[0]), StandardOpenOption.CREATE_NEW)))) {
@@ -315,12 +345,7 @@ class NeighborhoodVectors {
                 // border plus another one-chunk halo of carved terrain.
                 int first = 1007, side = 34;
                 var region = new NeighborhoodVectors(registry, 12345L, first, first, pass, side);
-                for (int z = first; z < first + side; ++z) {
-                    for (int x = first; x < first + side; ++x) region.decorate(out, x, z);
-                    region.dumpRow(out, first, z - 1, side);
-                }
-                region.dumpRow(out, first, first + side - 1, side);
-                region.dumpRow(out, first, first + side, side);
+                region.dumpSquare(out, first, side);
                 return;
             }
             var points = new java.util.ArrayList<>(List.of(new long[][] {

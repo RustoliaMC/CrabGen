@@ -177,6 +177,17 @@ impl Tile {
         Ok(())
     }
 
+    /// Starts for one structure slot at a target, in packed reference order.
+    /// Each returned start belongs to this same tile and seed.
+    ///
+    /// # Errors
+    ///
+    /// Rejects targets outside the prepared tile.
+    pub fn linked(&self, at: [i32; 2], id: &str) -> Result<Vec<&Generated>, Error> {
+        self.check(at)?;
+        Ok(pieces::linked(at, &self.starts, id))
+    }
+
     /// Initial local starts and ordered references, before structure placement.
     ///
     /// # Errors

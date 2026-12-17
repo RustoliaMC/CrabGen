@@ -10,8 +10,8 @@ adds [top-layer freezing](freeze.md). The fourth adds [lava lakes](lake.md) and
 [geodes](geode.md), [magma](magma.md) and direct [simple blocks](simple-blocks.md).
 The first square trial adds direct [block columns](columns.md), blue ice and
 [icebergs](icebergs.md). The second adds [monster rooms](rooms.md).
-All trials skip structure placement and other
-feature types. These inputs and resulting
+The mineshaft trial also places structures. Each trial excludes
+other feature families. These inputs and resulting
 chunks cannot be marked complete or compared directly to a finished save.
 
 ## Lifetime and ordering
@@ -175,6 +175,40 @@ the full-chunk `keepPacked` flag. Each save also had two more rooms, four
 additional records total. Both rooms are near corridors owned by the
 mineshaft at chunk (1036, 1016). This trial has structures disabled.
 
+## Interleaving mineshafts
+
+For `--mines`, retain the room selection and add only normal and mesa
+[mineshaft placement](mineshaft-blocks.md). Build a [structure tile](structure-inputs.md)
+for the 34 × 34 centers and their eight-chunk owner halo. The Java probe
+generates the mineshaft set directly. Rust uses the ordinary full tile and
+queries only the corresponding linked starts. Both runs retain the initial
+carved terrain without other structure density influences.
+
+Construct one `StructurePass` and reuse it in `Features::row_with_structures`
+across the tile. Visit each structure before placed features of the same
+step. Keep the ordered owner references from `Tile::linked`, a shared slot
+stream and corridor spawner flags. Each structure record sets bit 7 of the
+step byte. Its boolean reports whether any starts intersected the target.
+After the block entity payloads, the transcript adds a cart count (int)
+and, per cart, three ints for its rail position and one signed long for
+the loot seed. The [Java adapter](../../test/vanilla/NeighborhoodStructures.java)
+uses an isolated game test level to construct minecarts without game ticks.
+
+The native comparison matched all 74,087 slots including 2,312 structure
+slots, 337 with a linked start. The combined trial had 27,321 true results
+and 12,306,283 draws. All states, heights, 131,139 marks, 2,173 block ticks,
+525 water ticks, 108 lava ticks, 65 block entity records and 22 carts
+agreed under this traversal.
+
+In the 32 × 32 interior, adding mineshafts reproduces all four previously
+missing dungeon records. All 47 dungeon records agree with both frozen
+saves. Including the five cave spider spawners, 50 of 52 records agree
+with trial 02 and 51 of 52 with trial 03. The fixed order places spawners
+at different positions within some corridors. The frozen trials disagree
+with each other for all three affected corridors. Preserve each discrepancy.
+Cart comparison here covers positions and loot seeds, excluding UUIDs and
+other fields outside the generation request.
+
 ## Reproduction
 
 Use the [verified cache with reports](version-data.md) and the local
@@ -185,7 +219,7 @@ root run
 $ref = (Resolve-Path test/runs/pilot/02-frozen).Path
 $cp = (Get-ChildItem "$ref/versions","$ref/libraries" -Recurse -Filter *.jar).FullName -join [IO.Path]::PathSeparator
 $run = New-Item -ItemType Directory -Path "test/runs/neighborhood-dev/$(New-Guid)"
-$probes = @("test/vanilla/NeighborhoodVectors.java", "test/vanilla/TerrainVectors.java", "test/vanilla/DecorationVectors.java")
+$probes = @("test/vanilla/NeighborhoodVectors.java", "test/vanilla/NeighborhoodStructures.java", "test/vanilla/TerrainVectors.java", "test/vanilla/DecorationVectors.java")
 & "$env:JAVA_HOME/bin/javac" -proc:none -encoding UTF-8 -cp $cp -d $run.FullName @probes
 if ($LASTEXITCODE) { throw "Probe compilation failed" }
 Push-Location $run.FullName
@@ -204,6 +238,8 @@ try {
     if ($LASTEXITCODE) { throw "Stock square failed" }
     & "$env:JAVA_HOME/bin/java" -XX:ActiveProcessorCount=3 -Xmx2G -cp ".;$cp" NeighborhoodVectors rooms.bin --rooms
     if ($LASTEXITCODE) { throw "Stock room square failed" }
+    & "$env:JAVA_HOME/bin/java" -XX:ActiveProcessorCount=3 -Xmx2G -cp ".;$cp" NeighborhoodVectors mines.bin --mines
+    if ($LASTEXITCODE) { throw "Stock mineshaft square failed" }
 } finally {
     Pop-Location
 }
@@ -215,7 +251,20 @@ $env:CRABGEN_LAKE_NEIGHBORHOODS = Join-Path $run.FullName lakes.bin
 $env:CRABGEN_PLANT_NEIGHBORHOODS = Join-Path $run.FullName plants.bin
 $env:CRABGEN_FEATURE_SQUARE = Join-Path $run.FullName pilot.bin
 $env:CRABGEN_ROOM_SQUARE = Join-Path $run.FullName rooms.bin
+$env:CRABGEN_MINE_SQUARE = Join-Path $run.FullName mines.bin
 cargo test -p crabgen-java-26-4 --locked --release --lib neighborhood:: -- --include-ignored --nocapture
+```
+
+For a separate comparison with both stopped full saves, run
+[check_rooms.py](../../test/vanilla/check_rooms.py) in the same session.
+This diagnostic lists all differences and verifies that full-chunk block
+entities have a zero byte for `keepPacked`. It compares the remaining
+typed fields by position. It requires the local Python test environment.
+
+```powershell
+$worlds = @('test/runs/pilot/02-frozen/world', 'test/runs/pilot/03-frozen/world')
+.\.venv\Scripts\python.exe test/vanilla/check_rooms.py $env:CRABGEN_ROOM_SQUARE @worlds
+.\.venv\Scripts\python.exe test/vanilla/check_rooms.py $env:CRABGEN_MINE_SQUARE --mines @worlds
 ```
 
 The binary transcript uses Java big-endian values. Each small case starts with the
@@ -226,7 +275,7 @@ unsigned state shorts in X, Z, Y order followed by six arrays of 256 signed
 height shorts. Both horizontal traversals use X fastest.
 With any optional pass, each chunk continues with 24 lists from bottom to top.
 Each list has an int count followed by packed position shorts (local X, Y,
-Z in the low, middle and high nibbles). With `--lakes`, `--plants` or either square,
+Z in the low, middle and high nibbles). With `--lakes`, `--plants` or a square trial,
 an int block count precedes block tick
 records, each an unsigned default state short and five ints for X, Y, Z,
 delay and priority. An int fluid count precedes the

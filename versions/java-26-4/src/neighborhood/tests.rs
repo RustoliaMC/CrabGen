@@ -224,12 +224,7 @@ fn compare(path: &str, pass: Pass) {
                 _ => rules.diagnostic(chunks, pass),
             };
             for slot in placed.unwrap() {
-                let expected = Slot {
-                    step: take::<1>(&mut input)[0],
-                    index: u16::from_be_bytes(take(&mut input)),
-                    success: take::<1>(&mut input)[0] != 0,
-                    draws: i32::from_be_bytes(take(&mut input)),
-                };
+                let expected = read_slot(&mut input);
                 assert_eq!(slot, expected, "{point:?}, offset {offset}");
                 slots += 1;
                 successes += u32::from(slot.success);
@@ -256,6 +251,7 @@ fn real_square() {
     compare_square(
         "CRABGEN_FEATURE_SQUARE",
         Pass::Ocean,
+        false,
         (69_463, 26_950, 12_176_652),
     );
 }
@@ -266,14 +262,71 @@ fn real_rooms() {
     compare_square(
         "CRABGEN_ROOM_SQUARE",
         Pass::Rooms,
+        false,
         (71_775, 26_969, 12_259_085),
     );
 }
 
-fn compare_square(path: &str, pass: Pass, totals: (i32, u32, i64)) {
+#[test]
+#[ignore = "needs local 26.4 cache and NeighborhoodVectors --mines"]
+fn real_mines() {
+    compare_square(
+        "CRABGEN_MINE_SQUARE",
+        Pass::Rooms,
+        true,
+        (74_087, 27_321, 12_306_283),
+    );
+}
+
+fn read_slot(input: &mut impl Read) -> Slot {
+    let code = take::<1>(input)[0];
+    Slot {
+        kind: if code & 128 == 0 {
+            decoration::Kind::Feature
+        } else {
+            decoration::Kind::Structure
+        },
+        step: code & 127,
+        index: u16::from_be_bytes(take(input)),
+        success: take::<1>(input)[0] != 0,
+        draws: i32::from_be_bytes(take(input)),
+    }
+}
+
+fn check_square_chunk(
+    chunk: &DecorationChunk,
+    input: &mut impl Read,
+    features: &Features<'_>,
+    pass: Pass,
+    mines: bool,
+) {
+    check_chunk(chunk, input, &features.heights);
+    check_pending(chunk, input, pass);
+    if mines {
+        let count = usize::try_from(u32::from_be_bytes(take(input))).unwrap();
+        assert_eq!(chunk.chest_minecarts().len(), count);
+        for cart in chunk.chest_minecarts() {
+            let at = std::array::from_fn(|_| i32::from_be_bytes(take(input)));
+            let loot_seed = i64::from_be_bytes(take(input));
+            assert_eq!(cart, &ChestMinecart { at, loot_seed });
+        }
+    }
+}
+
+fn compare_square(path: &str, pass: Pass, mines: bool, totals: (i32, u32, i64)) {
     let data = DataPack::open(std::env::var_os("CRABGEN_DATA").unwrap()).unwrap();
     let terrain = Terrain::overworld(&data, 12345).unwrap();
     let features = Features::new(&data, &terrain).unwrap();
+    let tile = mines.then(|| {
+        let placements = crate::placement::Placements::overworld(&data).unwrap();
+        crate::structures::Structures::overworld(&data, &terrain, &placements)
+            .unwrap()
+            .tile([1007; 2], [1040; 2])
+            .unwrap()
+    });
+    let mut structures = tile
+        .as_ref()
+        .map(|tile| StructurePass::new(&data, &terrain, tile).unwrap());
     let mut worker = terrain.worker();
     assert!(matches!(
         features.diagnostic_row(&mut [], pass),
@@ -294,16 +347,13 @@ fn compare_square(path: &str, pass: Pass, totals: (i32, u32, i64)) {
         if z < 1008 {
             continue;
         }
-        let results = features.diagnostic_row(&mut rows, pass).unwrap();
+        let results = features
+            .row_with_structures(&mut rows, pass, structures.as_mut())
+            .unwrap();
         assert_eq!(results.len(), 34);
         for (x, placements) in (1007..).zip(results) {
             for slot in placements {
-                let expected = Slot {
-                    step: take::<1>(&mut input)[0],
-                    index: u16::from_be_bytes(take(&mut input)),
-                    success: take::<1>(&mut input)[0] != 0,
-                    draws: i32::from_be_bytes(take(&mut input)),
-                };
+                let expected = read_slot(&mut input);
                 assert_eq!(slot, expected, "center ({x},{})", z - 1);
                 slots += 1;
                 successes += u32::from(slot.success);
@@ -312,13 +362,11 @@ fn compare_square(path: &str, pass: Pass, totals: (i32, u32, i64)) {
             assert_eq!(take::<1>(&mut input), [255], "center ({x},{})", z - 1);
         }
         for chunk in rows.drain(..36) {
-            check_chunk(&chunk, &mut input, &features.heights);
-            check_pending(&chunk, &mut input, pass);
+            check_square_chunk(&chunk, &mut input, &features, pass, mines);
         }
     }
     for chunk in &rows {
-        check_chunk(chunk, &mut input, &features.heights);
-        check_pending(chunk, &mut input, pass);
+        check_square_chunk(chunk, &mut input, &features, pass, mines);
     }
     assert_eq!(input.read(&mut [0]).unwrap(), 0);
     assert_eq!((slots, successes, draws), totals);

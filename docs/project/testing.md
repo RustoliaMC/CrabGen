@@ -25,6 +25,8 @@ against stock structure decisions over both pilot squares and their neighbors.
 Compare [mineshaft child tags and packed references](mineshafts.md) before
 interpreting spawner changes in stopped saves. Replay the
 [mineshaft writes and effects](mineshaft-blocks.md) on clipped targets.
+Check [mineshafts with monster rooms](neighborhood.md#interleaving-mineshafts)
+before attributing a saved dungeon difference to the monster room algorithm.
 Check the [saved structure input replay](structure-inputs.md) for the
 frozen pilot neighbors. Check [template geometry](templates.md) against the
 stock block state and structure transforms. [Decoration scheduling](decoration.md)

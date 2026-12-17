@@ -17,6 +17,7 @@ use crate::{
 use crabgen_data::{DataPack, blocks::BlockRegistry};
 use crabgen_nbt::{Compound, Tag, TagType};
 use crabgen_worldgen::random::{InvalidBound, LegacyRandom, RandomSource, WorldgenRandom};
+pub(crate) use references::linked;
 pub use references::structures;
 use ruins::Ruin;
 use std::collections::BTreeMap;
