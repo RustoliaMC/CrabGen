@@ -9,7 +9,7 @@ publish = false
 
 [workspace]
 resolver = "3"
-members = ["crates/*"]
+members = ["crates/*", "versions/java-26-4"]
 
 [workspace.package]
 license = "GPL-3.0-only"
@@ -23,6 +23,8 @@ getrandom = { version = "0.4", features = ["std"] }
 thiserror = "2"
 
 [dev-dependencies]
+crabgen-data = { path = "crates/crabgen-data" }
+crabgen-java-26-4 = { path = "versions/java-26-4" }
 tempfile = { version = "3", default-features = false }
 
 [lints]

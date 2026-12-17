@@ -146,6 +146,8 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "crabgen-anvil",
+ "crabgen-data",
+ "crabgen-java-26-4",
  "crabgen-nbt",
  "crabgen-worldgen",
  "getrandom",
@@ -174,6 +176,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "crabgen-java-26-4"
+version = "0.1.0"
+dependencies = [
+ "crabgen-data",
+ "crabgen-worldgen",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "crabgen-nbt"
 version = "0.1.0"
 dependencies = [
@@ -185,6 +197,7 @@ name = "crabgen-worldgen"
 version = "0.1.0"
 dependencies = [
  "md5",
+ "sha2",
 ]
 
 [[package]]

@@ -1,12 +1,20 @@
+import argparse
 import unittest
 
 import numpy as np
 
 from compare import state, unpack
-from vanilla import bounds, batches
+from vanilla import bounds, batches, signed_seed
 
 
 class PilotTests(unittest.TestCase):
+    def test_signed_seeds(self):
+        for seed in (0, -1, -(2**63), 2**63-1):
+            self.assertEqual(signed_seed(str(seed)), seed)
+        for seed in (-(2**63)-1, 2**63):
+            with self.assertRaises(argparse.ArgumentTypeError):
+                signed_seed(str(seed))
+
     def test_area_and_batches(self):
         area = [bounds(16384, 512)] * 2
         self.assertEqual(area[0], (1008, 1039))

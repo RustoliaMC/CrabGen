@@ -1,0 +1,170 @@
+//! Java 26.4 density functions for fresh terrain without nearby structures.
+//!
+//! Compile once per seed and share the immutable [`Router`] across workers.
+//! Each worker owns a [`Sampler`] with independent caches.
+
+mod compile;
+mod sample;
+#[cfg(test)]
+mod tests;
+
+use crabgen_data::DataPack;
+use crabgen_worldgen::{
+    noise::{BlendedNoise, NoiseError, NormalNoise},
+    spline::Point,
+    upscale::Grid,
+};
+use std::collections::BTreeMap;
+
+pub use sample::Sampler;
+
+/// Inputs to the normal Overworld's local fluid picker.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AquiferField {
+    /// Resistance between dissimilar neighboring fluid levels.
+    Barrier,
+    /// Terrain where local fluid pockets are excluded.
+    Exclusion,
+    /// Degree of saturation.
+    Floodedness,
+    /// Displacement of the fluid level.
+    Spread,
+    /// Local lava choice.
+    Lava,
+    /// Preliminary surface before full terrain sampling.
+    Surface,
+}
+
+/// Failures during graph construction, before processing any chunks.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// Pinned resource not available in this snapshot.
+    #[error(transparent)]
+    Data(#[from] crabgen_data::Error),
+    /// Noise parameters do not match the codec.
+    #[error(transparent)]
+    Noise(#[from] NoiseError),
+    /// Missing parameter or wrong format.
+    #[error("Invalid density parameter {0}")]
+    Field(&'static str),
+    /// Cannot compile this operator yet.
+    #[error("Unsupported density operator {0}")]
+    Unsupported(String),
+    /// A named density refers to itself through its dependencies.
+    #[error("Cyclic density function reference {0}")]
+    Cycle(String),
+}
+
+/// Compiled, seeded normal Overworld expression graph.
+#[derive(Debug)]
+pub struct Router {
+    nodes: Vec<Node>,
+    names: BTreeMap<String, Id>,
+    climate: [Id; 6],
+    aquifer: [Id; 6],
+    final_density: Id,
+    surface: Id,
+}
+
+impl Router {
+    /// Prepare the normal Overworld for a signed world seed.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the snapshot lacks required definitions or the graph contains
+    /// unsupported operators, cycles or invalid parameters.
+    pub fn overworld(data: &DataPack, seed: i64) -> Result<Self, Error> {
+        compile::overworld(data, seed)
+    }
+
+    /// Allocate private memoization state for scalar block lookups.
+    #[must_use]
+    pub fn sampler(&self) -> Sampler<'_> {
+        Sampler::new(self, sample::Mode::Scalar)
+    }
+
+    /// Sample as part of a complete chunk volume. Vanilla changes rounding
+    /// order on the innermost interpolation axis when filling a volume.
+    #[must_use]
+    pub fn volume_sampler(&self) -> Sampler<'_> {
+        Sampler::new(self, sample::Mode::Volume)
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Id(usize);
+
+#[derive(Debug)]
+enum Unary {
+    Abs,
+    Negate,
+    Square,
+    Cube,
+    HalfNegative,
+    QuarterNegative,
+    Squeeze,
+}
+
+#[derive(Debug)]
+enum Binary {
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Min,
+    Max,
+}
+
+#[derive(Debug)]
+enum Node {
+    Constant(f32),
+    Unary(Unary, Id),
+    Binary(Binary, Id, Id),
+    Clamp {
+        input: Id,
+        min: f32,
+        max: f32,
+    },
+    Gradient {
+        from: i32,
+        to: i32,
+        base: f32,
+        slope: f32,
+    },
+    Lerp {
+        alpha: Id,
+        first: Id,
+        second: Id,
+    },
+    Range {
+        input: Id,
+        min: f32,
+        max: f32,
+        inside: Id,
+        outside: Id,
+    },
+    Interval {
+        input: Id,
+        thresholds: Vec<f32>,
+        choices: Vec<Id>,
+    },
+    Spline {
+        coordinate: Id,
+        points: Vec<Point<Id>>,
+    },
+    Noise {
+        sampler: NormalNoise,
+        scale: [f64; 3],
+        shift: [Option<Id>; 3],
+    },
+    ShiftA(NormalNoise),
+    ShiftB(NormalNoise),
+    Blended(Box<BlendedNoise>),
+    Upscale(Grid, Id),
+    Surface {
+        density: Id,
+        upper: Id,
+        lower: i32,
+        step: i32,
+    },
+}

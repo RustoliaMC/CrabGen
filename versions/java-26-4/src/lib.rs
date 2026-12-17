@@ -1,0 +1,4 @@
+//! Vanilla Java Edition 26.4 generation from verified local data.
+
+pub mod biomes;
+pub mod density;
