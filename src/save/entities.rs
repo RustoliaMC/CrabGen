@@ -25,6 +25,7 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 
 mod hut;
+mod mansion;
 mod settlement;
 mod templates;
 #[cfg(test)]

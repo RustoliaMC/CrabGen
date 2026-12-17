@@ -1,5 +1,6 @@
-//! Stock 26.4 settlement, igloo, marine and trial chamber payloads at placement time.
+//! Stock 26.4 template entity payloads at placement time.
 
+mod mansion;
 mod settlement;
 #[cfg(test)]
 mod tests;
@@ -55,13 +56,18 @@ pub fn empty_listener() -> Tag {
     ]))
 }
 
+/// Whether an ordinary write of this type creates a fresh template block entity.
+pub(crate) fn has_default(name: &str) -> bool {
+    mansion::id(name).is_some() || settlement::id(name).is_some()
+}
+
 /// Materialize a block entity from the oriented state and local NBT of
 /// [`crate::template_blocks::Effect::BlockEntity`]. Use `None` to check
 /// for an implicit ocean ruin chest or fresh settlement defaults. The red
 /// bed has no block entity. Apply [`loot`] for subsequent chest markers.
 ///
 /// The result contains full metadata except the full-chunk packing flag.
-/// Handles stock igloo, shipwreck, ocean ruin and jigsaw template payloads.
+/// Handles stock igloo, shipwreck, ocean ruin, mansion and jigsaw template payloads.
 /// Keep the result through property changes and discard it on replacement.
 ///
 /// # Errors
@@ -74,6 +80,9 @@ pub fn block(
     nbt: Option<Compound>,
 ) -> Result<Option<Compound>, Error> {
     let name = blocks.state(state).ok_or(Error::State(state))?.name();
+    if let Some(id) = mansion::id(name) {
+        return mansion::block(at, id, nbt).map(Some);
+    }
     let Some(mut input) = nbt else {
         return Ok(settlement::fresh(at, name));
     };
@@ -83,7 +92,6 @@ pub fn block(
         | "minecraft:decorated_pot"
         | "minecraft:trial_spawner"
         | "minecraft:vault" => name,
-
         _ => settlement::id(name).ok_or(Error::State(state))?,
     };
     if let Some(value) = input.remove("id")

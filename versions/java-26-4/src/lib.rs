@@ -24,6 +24,7 @@ pub mod lake;
 pub mod light;
 pub mod lush;
 pub mod magma;
+pub mod mansion_blocks;
 pub mod mansions;
 pub mod marine_blocks;
 pub mod material;

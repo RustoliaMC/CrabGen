@@ -4,6 +4,7 @@ use super::{DecorationChunk, Window, springs};
 use crate::{
     decoration::PlacementContext,
     igloo_blocks::{self, IglooBlocks},
+    mansion_blocks::{self, MansionBlocks},
     marine_blocks::{self, MarineBlocks},
     pieces::Generated,
     relic_blocks::RelicBlocks,
@@ -46,6 +47,13 @@ pub enum TemplateMob {
         /// Persistent resident and generated traits.
         profile: HutMob,
     },
+    /// An evoker, vindicator or allay spawned by a mansion marker.
+    Mansion {
+        /// Position of the marker.
+        at: [i32; 3],
+        /// Region-scoped finalization results.
+        profile: mansion_blocks::Resident,
+    },
     /// A persistent drowned from an ocean ruin marker.
     Drowned {
         /// Position of the marker.
@@ -73,6 +81,7 @@ pub(super) struct Templates {
     trials: TrialBlocks,
     settlements: SettlementBlocks,
     relics: RelicBlocks,
+    mansions: MansionBlocks,
     village: template_entities::VillageRules,
     portals: RuinedPortalBlocks,
 }
@@ -89,6 +98,7 @@ impl Templates {
             trials: TrialBlocks::overworld(data, blocks)?,
             settlements: SettlementBlocks::overworld(data, blocks)?,
             relics: RelicBlocks::overworld(data, blocks, source.seed())?,
+            mansions: MansionBlocks::overworld(data, blocks)?,
             village: template_entities::VillageRules::load(data)?,
             portals: RuinedPortalBlocks::overworld(data, blocks)?,
         })
@@ -104,6 +114,7 @@ impl Templates {
                 | "minecraft:ocean_ruin_warm"
                 | "minecraft:trial_chambers"
                 | "minecraft:ancient_city"
+                | "minecraft:mansion"
                 | "minecraft:trail_ruins"
                 | "minecraft:pillager_outpost"
         ) || scattered(id)
@@ -174,6 +185,10 @@ impl Templates {
             | "minecraft:ocean_ruin_warm" => {
                 self.marine
                     .place_with(world, chunk, start, &mut self.sea_progress, random, effect)
+            }
+            "minecraft:mansion" => {
+                self.mansions
+                    .place_with(world, chunk, start, random, |w| &mut w.region, effect)
             }
             "minecraft:trial_chambers" => {
                 self.trials.place_with(world, chunk, start, random, effect)
@@ -305,6 +320,13 @@ pub(super) fn effect(world: &mut Window<'_>, effect: Effect) -> Result<(), Error
                 .pending
                 .residents
                 .push(TemplateMob::Igloo { anchor, nbt: *nbt });
+        }
+        Effect::Mansion { at, profile } => {
+            let i = index(world, at)?;
+            world.chunks[i]
+                .pending
+                .residents
+                .push(TemplateMob::Mansion { at, profile });
         }
         Effect::Drowned(at) => {
             let i = index(world, at)?;

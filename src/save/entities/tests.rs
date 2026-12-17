@@ -16,6 +16,7 @@ fn stable_uuid_has_a_fixed_hash_encoding() {
     );
 }
 
+mod mansion;
 mod placed;
 mod reference;
 mod settlement;
