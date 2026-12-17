@@ -1,16 +1,17 @@
 # Tree growth in Java Edition 26.4
 
-[Trees](../../versions/java-26-4/src/trees.rs) handles 28 of 36 standing
-tree definitions, five of six fallen tree definitions and both huge
+[Trees](../../versions/java-26-4/src/trees.rs) handles all 36 standing
+tree definitions, all six fallen tree definitions and both huge
 mushroom definitions reachable through
 Overworld biome decoration. The [profile list](../../versions/java-26-4/src/trees/config.rs)
 covers spruce, pine, oak, dark oak, fancy oak, swamp oak, birch, super birch,
-acacia, azalea, jungle trees and bushes, giant spruce, giant pine,
-giant jungle trees and related fallen trees. The seven pilot placements
+acacia, azalea, cherry, jungle trees and bushes, giant spruce, giant pine,
+giant jungle trees, poplars, pale oak, mangroves and related fallen trees.
+The seven pilot placements
 are `trees_snowy`, `trees_taiga`, `trees_water`, `trees_birch`,
 `trees_birch_and_oak_leaf_litter`, `trees_plains` and `trees_savanna`.
 The optional [settlement graph](branches.md#settlement-placements)
-adds a 29th supported standing definition, the undecorated birch used
+adds a 37th supported standing definition, the undecorated birch used
 by the `minecraft:birch_checked` placement.
 
 ## Integration
@@ -29,16 +30,14 @@ through bamboo vegetation. The other terminals use `Trees::place`.
 
 | Group | Configured IDs |
 | --- | --- |
-| Forest and mushrooms | `birch_tall`, `dark_forest_vegetation`, `mushroom_island_vegetation`, `trees_flower_forest` |
-| Hills and dry biomes | `trees_badlands`, `trees_grove`, `meadow_trees`, `trees_windswept_hills` |
-| Swamp and jungle | `swamp_oak`, `trees_sparse_jungle`, `trees_jungle`, `bamboo_vegetation` |
+| Forest and mushrooms | `birch_tall`, `dark_forest_vegetation`, `mushroom_island_vegetation`, `trees_flower_forest`, `trees_dappled_forest`, `pale_garden_vegetation` |
+| Hills and dry biomes | `trees_badlands`, `trees_grove`, `meadow_trees`, `trees_windswept_hills`, `cherry_bees_005` |
+| Swamp and jungle | `swamp_oak`, `trees_sparse_jungle`, `trees_jungle`, `bamboo_vegetation`, `mangrove_vegetation` |
 | Old growth | `trees_old_growth_pine_taiga`, `trees_old_growth_spruce_taiga` |
 
 The placed slot `trees_meadow` points to `meadow_trees`.
 `trees_windswept_forest` shares `trees_windswept_hills` and
-`trees_windswept_savanna` shares `trees_savanna`. The remaining
-configured roots are `cherry_bees_005`, `pale_garden_vegetation`,
-`trees_dappled_forest` and `mangrove_vegetation`.
+`trees_windswept_savanna` shares `trees_savanna`.
 
 `TreeWorld` extends [SimpleWorld](simple-blocks.md) and
 [DepositWorld](deposits.md). It records the original write flags
@@ -113,6 +112,50 @@ lowest trunk position contributes four guaranteed patches of podzol,
 then five trials for perimeter patches. These use live block tags,
 so overlapping patches can write the same block more than once.
 
+## Cherry groves
+
+Cherry trees choose one to three foliage attachments. The third uses a
+full-height central trunk. The second branch draws its start from a
+one-value interval before adjusting for collisions with the first.
+Each branch advances toward a fixed endpoint with the chance of a
+vertical step determined by remaining vertical and total distance.
+Two lower canopy rows can extend downward from previously placed
+leaves. Their perimeter tests follow north, east, south, west order.
+
+## Dappled forest
+
+Each poplar trunk level shuffles all six directions before checking
+whether branches belong there. Two opposite corners give the canopy
+its asymmetric shape. Horizontal logs replacing leaves inside the
+crown count as foliage placements during distance propagation. Shelf
+mushrooms use the ordered trunk positions. A fallen poplar can place
+shelves on both sides of its horizontal section but none on its stump.
+
+## Pale garden
+
+The moss decorator shuffles the trunk before choosing a lowest
+position. Implement `TreeWorld::pale_patch` by running the configured
+[`pale_moss_patch`](lush.md) at the supplied position on the same stream.
+Its nested vegetation uses `Branches::visit_placed` and the simple
+block engine. The decorator then tries hanging moss beneath logs and
+leaves. Exposed faces can change carpet sides and hanging moss tips.
+
+A creaking heart needs logs on all six sides. The stock decorator
+places a natural dormant heart. A fresh block entity from the probe
+contained only the ID, coordinates and an empty components compound.
+Exposed heart faces request a block tick with delay one.
+
+## Mangrove swamp
+
+Both mangrove profiles raise the trunk above the placement origin.
+All four root arms must fit before the first write. Each arm has its
+own recursion and position budget. Muddy roots, waterlogged roots and
+the moss carpet above dry roots affect subsequent growth. Branches
+can add foliage attachments even when the log itself cannot replace
+the target. Hanging propagules need two free cells below a leaf.
+The exclusion area prevents other propagules on the same level in
+the surrounding three-by-three square.
+
 ## Reproduce the comparison
 
 Use PowerShell 7, JDK 25 and the [cache with reports](version-data.md#prepare-a-cache).
@@ -128,8 +171,10 @@ try {
     & "$env:JAVA_HOME/bin/javac" -J-Xmx2g -J-XX:ActiveProcessorCount=3 -d . -cp $cp $graph $probe
     if ($LASTEXITCODE -ne 0) { throw "Tree probe compilation failed" }
     $classes = "." + [IO.Path]::PathSeparator + $cp
-    $direct = 'core','pilot','related','azalea','birch','dark','tropical','giant'
-    $chains = 'chains','forest','wet','tall','bamboo'
+    $direct = 'core','pilot','related','azalea','birch','dark','tropical','giant','cherry','poplar'
+    $chains = 'chains','forest','wet','tall','bamboo','grove','dappled'
+    $direct += 'pale','mangrove'
+    $chains += 'garden','swamp'
     foreach ($group in ($direct + $chains)) {
         $file = if ($group -eq 'azalea') { 'azalea-trees.txt' } else { "$group.txt" }
         & "$env:JAVA_HOME/bin/java" -Xmx2g -XX:ActiveProcessorCount=3 -cp $classes TreeVectors $file $group
@@ -150,6 +195,10 @@ features against a controlled mutable view. The
 write position, state ID and flags, every scheduled tick and delay,
 each bee and elapsed stay, each mark, success, counted feature draws
 and the next signed long from both feature and region streams.
+The `pale` and `garden` runs initialize a local `GameTestServer` for
+the registry and level generator requested by the moss decorator.
+They use fresh directories under the probe output directory and
+close the temporary world without entering the tick loop.
 
 | Trial | Calls | True | Writes | Block ticks | Water ticks | Bees | Marks |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -161,15 +210,25 @@ and the next signed long from both feature and region streams.
 | Dark oak and huge mushrooms | 384 | 247 | 46,146 | 21,043 | 83 | 0 | 0 |
 | Swamp oak, jungle trees and bushes | 384 | 306 | 56,673 | 30,635 | 970 | 0 | 0 |
 | Giant trees | 384 | 273 | 262,773 | 109,014 | 2,383 | 0 | 0 |
+| Cherry | 192 | 181 | 103,369 | 65,727 | 18 | 40 | 0 |
+| Poplars | 512 | 422 | 155,549 | 100,326 | 131 | 0 | 0 |
+| Pale oak | 256 | 201 | 88,188 | 39,945 | 169 | 0 | 0 |
+| Mangroves | 384 | 282 | 292,211 | 75,649 | 3,424 | 5 | 0 |
 | Chains | 448 | 267 | 273,028 | 330,708 | 0 | 2 | 6 |
 | Forest chains | 640 | 392 | 478,585 | 503,758 | 0 | 10 | 18 |
 | Swamp and sparse jungle chains | 128 | 124 | 52,693 | 28,462 | 0 | 0 | 0 |
 | Jungle and old growth taiga chains | 192 | 192 | 559,762 | 600,441 | 0 | 0 | 13 |
 | Bamboo vegetation | 64 | 64 | 227,842 | 122,719 | 0 | 0 | 0 |
+| Cherry grove chains | 64 | 64 | 352,728 | 278,319 | 0 | 72 | 0 |
+| Dappled forest chains | 64 | 64 | 162,186 | 119,862 | 0 | 0 | 6 |
+| Pale garden chains | 64 | 64 | 183,662 | 98,892 | 0 | 0 | 0 |
+| Mangrove swamp chains | 64 | 64 | 1,901,659 | 798,912 | 0 | 3 | 0 |
 
 Direct trials reset the world for each attempt and include obstacles,
 height boundaries, shallow water, existing trees and unsupported logs.
-Azalea adds vines and persistent leaves. The chain trials use the seven
+Azalea adds vines and persistent leaves. Mangrove trials add mud,
+muddy roots, existing mangrove roots, deeper water, moss carpet and
+a drop deep enough to exceed the root budget. The chain trials use the seven
 pilot slots in stock order over 64 synthetic layouts, with seeds 12345
 and 0 and chunk pairs (−16, 15) through (15, −16). Each slot receives
 a compatible biome. Each layout shares writes between slots and uses
@@ -200,11 +259,19 @@ b637dcfdf54f27d8a88ff7df9bf7fa8c951440ee5cf82b1dbdf8255b79034b39  birch.txt
 4cb30c00d387eded7fd1129357449687139dad4d99eb62019a7d1907a42a187a  dark.txt
 e3c87f9d333b3ed5b89fff5c92f793cb1bbea21d4b08fcda9d1ce9593ee93adb  tropical.txt
 29b5027506f8e44639028296f73bd396d6451700a340d627aac0b20edccc1988  giant.txt
+483e36aaa9a0070b57503efd2c7b39824e789d0f65c35eec86353fb4f7b35a86  cherry.txt
+f7a03c406f0b21b3b5cacce3d69bda38f9a5dad2d5126dec0a424752dc7c9021  poplar.txt
+6d39b334baf3a49de57d855eec6a5290c0c04900fc9a548fde0eef28919ac87f  pale.txt
+c81e4f30129a53fbe666f2bad5ce43b58791efca24f5af13971ed7f52b9df2c8  mangrove.txt
 a0860bdb7e4a7b2b80187694b7874d5f9c44fe2ab2f8b22524cda23f66bbfdaf  chains.txt
 abaaa7587541a887079077667c113b2f4efd321f42d0666e6c39025876846c72  forest.txt
 4744c4250ee2be87d5b5bf65e189898ce070bd48971aeec330bdec9afed62537  wet.txt
 1cc888c9c806839b4e9767e9f4c8d05288d161566a695a5109c96e2d7b4e6e9f  tall.txt
 9bc4380c5d0b7fff4d2c463b17e79b26fde376c8007f5bbc31873292a773941d  bamboo.txt
+e726cd07f7b78a9241404bd924d934161b22fa3a9e870895e9b7b9a3e3c7745a  grove.txt
+abfce2cee6fe8a5f0e970114b11ce3ebca36d333bb5abedb950c9e86dfd81d68  dappled.txt
+dbe0c82533d4940b5590cba0d7102ee571e1745a05667ef05fdd72e91f507776  garden.txt
+bba0e723c1dfd755c0fdddfe61c56e343ee5e4fc099cb0f4f055edce262c522f  swamp.txt
 ```
 
 ## Limits of the evidence
@@ -216,6 +283,5 @@ single-block plants, still need independent coverage. Log and leaf
 sets assume Java's linked bucket iteration. A bucket dense enough
 to switch to a tree could change iteration order. Fancy oak branch
 angles use platform sine and cosine before rounding, so other targets
-and seeds need comparisons. The remaining profiles include mangroves,
-cherry, pale oak and poplar.
+and seeds need comparisons.
 Full neighborhood and saved-world parity are separate checks.
