@@ -14,9 +14,9 @@ pub(super) const SET: &str = "minecraft:strongholds";
 pub(super) const ID: &str = "minecraft:stronghold";
 
 #[derive(Debug)]
-pub(super) struct Strongholds<'a> {
+pub(super) struct Strongholds {
     seed: i64,
-    biomes: &'a Biomes,
+    biomes: Biomes,
     preferred: BTreeSet<BiomeId>,
     eligible: BTreeSet<BiomeId>,
     searches: Vec<Search>,
@@ -28,8 +28,8 @@ struct Search {
     accepted: OnceLock<Result<Option<[i32; 2]>, InvalidBound>>,
 }
 
-impl<'a> Strongholds<'a> {
-    pub(super) fn new(data: &DataPack, terrain: &'a Terrain) -> Result<Self, Error> {
+impl Strongholds {
+    pub(super) fn new(data: &DataPack, terrain: &Terrain) -> Result<Self, Error> {
         let descriptor = data.worldgen("structure_set", SET)?;
         let placement = &descriptor["placement"];
         let rule = data.worldgen("structure", ID)?;
@@ -69,7 +69,7 @@ impl<'a> Strongholds<'a> {
                 .collect();
         Ok(Self {
             seed,
-            biomes,
+            biomes: biomes.clone(),
             preferred: resolve(placement["preferred_biomes"].as_str())?,
             eligible: resolve(rule["biomes"].as_str())?,
             searches,

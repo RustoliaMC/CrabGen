@@ -30,6 +30,64 @@ fn affecting(id: &str) -> bool {
         )
 }
 
+#[test]
+fn compiled_structure_tables_are_owned_and_thread_safe() {
+    fn require_owned<T: Send + Sync + 'static>() {}
+    require_owned::<Structures>();
+}
+
+#[test]
+#[ignore = "requires CRABGEN_DATA_263 for alternate noise presets"]
+fn normal_structure_profile_rejects_other_noise_presets() {
+    use crabgen_worldgen::{density::NoisePreset, terrain::Terrain};
+
+    let pack = DataPack::open_for(input("CRABGEN_DATA_263"), "26.3").unwrap();
+    for preset in [NoisePreset::LargeBiomes, NoisePreset::Amplified] {
+        let terrain = Terrain::with_preset(&pack, 12345, preset).unwrap();
+        assert!(matches!(
+            Structures::new(&pack, &terrain),
+            Err(Error::Profile)
+        ));
+    }
+}
+
+#[test]
+#[ignore = "requires CRABGEN_DATA_263 for an owned concurrent structure query"]
+fn detached_queries_share_the_compiled_climate_graph() {
+    use std::sync::{Arc, Barrier};
+
+    let provider = {
+        let pack = DataPack::open_for(input("CRABGEN_DATA_263"), "26.3").unwrap();
+        let terrain = overworld(&pack, 12345).unwrap();
+        let biomes = terrain.biomes().clone();
+        assert!(std::ptr::eq(biomes.router(), terrain.biomes().router()));
+        Arc::new(Structures::new(&pack, &terrain).unwrap())
+    };
+    // Both the cache binding and Terrain have dropped. Query in opposing
+    // orders with separate cursors, racing the same lazy ring search.
+    let ready = Arc::new(Barrier::new(2));
+    let query = move |reverse: bool| {
+        ready.wait();
+        let mut positions = [[-105, 124], [1007, 1045], [1022, 1029], [1029, 1017]];
+        if reverse {
+            positions[1..].reverse();
+        }
+        let mut tags = positions.map(|pos| {
+            let starts = provider.in_chunk(pos).unwrap();
+            assert!(!starts.is_empty(), "{pos:?}");
+            starts.into_iter().map(|s| s.tag()).collect::<Vec<_>>()
+        });
+        if reverse {
+            tags[1..].reverse();
+        }
+        tags
+    };
+    let other = query.clone();
+    let worker = std::thread::spawn(move || other(true));
+    let here = query(false);
+    assert_eq!(here, worker.join().unwrap());
+}
+
 fn area(targets: &[[i32; 2]], radius: i32) -> BTreeSet<[i32; 2]> {
     let mut chunks = BTreeSet::new();
     for &[x, z] in targets {
@@ -42,7 +100,7 @@ fn area(targets: &[[i32; 2]], radius: i32) -> BTreeSet<[i32; 2]> {
     chunks
 }
 
-fn generate(provider: &Structures<'_>, targets: &[[i32; 2]]) -> Vec<Start> {
+fn generate(provider: &Structures, targets: &[[i32; 2]]) -> Vec<Start> {
     let mut starts = Vec::new();
     for pos in area(targets, 9) {
         starts.extend(provider.in_chunk(pos).unwrap());
@@ -84,12 +142,7 @@ fn compare_owner(pos: [i32; 2], expected: &Compound, starts: &[Start]) {
     }
 }
 
-fn links(
-    provider: &Structures<'_>,
-    pos: [i32; 2],
-    expected: &Compound,
-    starts: &[Start],
-) -> Linked {
+fn links(provider: &Structures, pos: [i32; 2], expected: &Compound, starts: &[Start]) -> Linked {
     let mut order = Vec::new();
     for row in rows(expected, "traversal") {
         let id = row["id"].as_str().unwrap();
@@ -106,7 +159,7 @@ fn links(
     }
 }
 
-fn compare_links(provider: &Structures<'_>, pos: [i32; 2], expected: &Compound, starts: &[Start]) {
+fn compare_links(provider: &Structures, pos: [i32; 2], expected: &Compound, starts: &[Start]) {
     let saved = expected["structures"].as_compound().unwrap();
     let actual = links(provider, pos, expected, starts).references;
     let references = actual
@@ -127,7 +180,7 @@ fn compare_links(provider: &Structures<'_>, pos: [i32; 2], expected: &Compound, 
     }
 }
 
-fn halo(provider: &Structures<'_>, targets: &[[i32; 2]], starts: &[Start], owners: &Owners<'_>) {
+fn halo(provider: &Structures, targets: &[[i32; 2]], starts: &[Start], owners: &Owners<'_>) {
     let linked = area(targets, 1);
     assert_eq!(
         owners.keys().copied().collect::<BTreeSet<_>>(),

@@ -18,5 +18,8 @@ crabgen-java-26-3 = { path = "../../versions/java-26-3", optional = true }
 crabgen-java-26-4 = { path = "../../versions/java-26-4", optional = true }
 thiserror = "2"
 
+[dev-dependencies]
+crabgen-nbt = { path = "../crabgen-nbt" }
+
 [lints]
 workspace = true

@@ -30,6 +30,10 @@ const SPREAD: [Pos; 5] = [DOWN, NORTH, EAST, SOUTH, WEST];
 pub enum Kind {
     /// A scheduled gravel block tick.
     Gravel,
+    /// A scheduled sand block tick.
+    Sand,
+    /// A bubble column update after a repeated visit.
+    BubbleColumn,
     /// A scheduled source water fluid tick.
     Water,
 }
@@ -40,6 +44,8 @@ impl Kind {
     pub const fn id(self) -> &'static str {
         match self {
             Self::Gravel => "minecraft:gravel",
+            Self::Sand => "minecraft:sand",
+            Self::BubbleColumn => "minecraft:bubble_column",
             Self::Water => "minecraft:water",
         }
     }
@@ -48,8 +54,8 @@ impl Kind {
     #[must_use]
     pub const fn delay(self) -> i32 {
         match self {
-            Self::Gravel => 2,
-            Self::Water => 5,
+            Self::Gravel | Self::Sand => 2,
+            Self::Water | Self::BubbleColumn => 5,
         }
     }
 }
@@ -227,7 +233,7 @@ where
             position,
             order: self.plan.attempts,
         };
-        // At most six attempts per mark or changed block, each bounded by chunk volume.
+        // At most seven attempts per mark and six per changed block.
         self.plan.attempts += 1;
         let accepted = self.seen.insert((kind, position)) && !(self.pending)(kind, position);
         self.trace.schedule(tick, accepted);
@@ -239,7 +245,10 @@ where
     fn visit(&mut self, pos: Pos) -> Result<(), Error> {
         let (id, state) = self.lookup(pos)?;
         self.trace.mark(pos);
-        if matches!(state, Cell::Source | Cell::Lichen { wet: true, .. }) {
+        if matches!(
+            state,
+            Cell::Source | Cell::Dragging | Cell::Lichen { wet: true, .. }
+        ) {
             for face in SPREAD {
                 let neighbor = self.neighbor(add(pos, face))?;
                 if !(neighbor.sturdy() || matches!(neighbor, Cell::Source | Cell::Dragging)) {
@@ -249,7 +258,7 @@ where
         }
         match state {
             Cell::Source => self.bubble(pos, id),
-            Cell::Other | Cell::Sand | Cell::Dragging => Err(Error::Deferred(pos)),
+            Cell::Other => Err(Error::Deferred(pos)),
             _ => self.shapes(pos, state),
         }
     }
@@ -279,6 +288,21 @@ where
             let neighbor = self.neighbor(add(pos, face))?;
             match state {
                 Cell::Gravel => self.schedule(Kind::Gravel, pos),
+                Cell::Sand => self.schedule(Kind::Sand, pos),
+                Cell::Dragging => {
+                    // Repeated visit to the base of a newly installed column.
+                    // Water is scheduled first. On the downward face
+                    // Java also schedules a block update after checking support.
+                    self.schedule(Kind::Water, pos);
+                    if self.neighbor(add(pos, DOWN))? != Cell::Magma
+                        || (face == UP && neighbor != Cell::Dragging)
+                    {
+                        return Err(Error::Deferred(pos));
+                    }
+                    if face == DOWN {
+                        self.schedule(Kind::BubbleColumn, pos);
+                    }
+                }
                 Cell::Lichen { attached, wet } => {
                     if wet {
                         self.schedule(Kind::Water, pos);
@@ -287,7 +311,11 @@ where
                         return Err(Error::Deferred(pos));
                     }
                 }
-                Cell::Magma if face == UP && !neighbor.sturdy() && neighbor != Cell::Source => {
+                Cell::Magma
+                    if face == UP
+                        && !neighbor.sturdy()
+                        && !matches!(neighbor, Cell::Source | Cell::Dragging) =>
+                {
                     return Err(Error::Deferred(pos));
                 }
                 _ => {}

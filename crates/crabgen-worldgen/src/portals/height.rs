@@ -31,7 +31,7 @@ impl Vertical {
     }
 }
 
-impl Portals<'_> {
+impl Portals {
     pub(super) fn height(
         &self,
         random: &mut Random,
@@ -41,7 +41,7 @@ impl Portals<'_> {
         let Bounds { min, max } = bounds;
         let span = |axis: usize| max[axis] - min[axis] + 1;
         let center = |axis: usize| min[axis] + span(axis) / 2;
-        let base = base_heights(self.seed, self.biomes, [center(0), center(2)])?;
+        let base = base_heights(self.seed, &self.biomes, [center(0), center(2)])?;
         let top = if placement == Vertical::Ocean {
             base.floor
         } else {

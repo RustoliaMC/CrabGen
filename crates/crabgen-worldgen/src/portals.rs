@@ -139,15 +139,15 @@ fn validate(chunk: [i32; 2]) -> Result<(), Error> {
 
 /// Prepared template geometry and biome rules for one normal Overworld seed.
 #[derive(Debug)]
-pub struct Portals<'a> {
+pub struct Portals {
     seed: i64,
-    biomes: &'a Biomes,
+    biomes: Biomes,
     rules: Choices<Rule>,
     geometry: Geometry,
     temperature: Temperature,
 }
 
-impl<'a> Portals<'a> {
+impl Portals {
     /// Resolve the stock portal set and all thirteen templates once.
     ///
     /// # Errors
@@ -157,11 +157,11 @@ impl<'a> Portals<'a> {
         data: &DataPack,
         registry: &BlockRegistry,
         seed: i64,
-        biomes: &'a Biomes,
+        biomes: &Biomes,
     ) -> Result<Self, Error> {
         Ok(Self {
             seed,
-            biomes,
+            biomes: biomes.clone(),
             rules: Rule::load(data, biomes)?,
             geometry: Geometry::load(data, registry)?,
             temperature: Temperature::new()?,

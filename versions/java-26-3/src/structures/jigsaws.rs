@@ -24,10 +24,10 @@ pub(super) const SETS: [&str; 6] = [
 ];
 
 #[derive(Debug)]
-pub(super) struct Jigsaws<'a> {
+pub(super) struct Jigsaws {
     seed: i64,
     catalog: Catalog,
-    biomes: &'a Biomes,
+    biomes: Biomes,
     sets: Vec<Set>,
 }
 
@@ -108,8 +108,8 @@ impl Set {
     }
 }
 
-impl<'a> Jigsaws<'a> {
-    pub(super) fn new(data: &DataPack, terrain: &'a Terrain) -> Result<Self, Error> {
+impl Jigsaws {
+    pub(super) fn new(data: &DataPack, terrain: &Terrain) -> Result<Self, Error> {
         let biomes = terrain.biomes();
         let sets = SETS
             .iter()
@@ -117,7 +117,7 @@ impl<'a> Jigsaws<'a> {
             .collect::<Result<_, _>>()?;
         Ok(Self {
             seed: terrain.seed(),
-            biomes,
+            biomes: biomes.clone(),
             sets,
             catalog: Catalog::load(data, terrain.blocks(), Pools::Overworld)?,
         })
@@ -139,7 +139,7 @@ impl<'a> Jigsaws<'a> {
                         chunk,
                         |at| entry.allowed.contains(&cursor(at)),
                         |at| {
-                            starts::base_heights(self.seed, self.biomes, at)
+                            starts::base_heights(self.seed, &self.biomes, at)
                                 .map(|h| h.surface + 1)
                                 .map_err(|e| jigsaw::Error::Surface(Box::new(e)))
                         },

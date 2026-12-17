@@ -15,16 +15,16 @@ pub(super) const SET: &str = "minecraft:ocean_monuments";
 pub(super) const ID: &str = "minecraft:monument";
 
 #[derive(Debug)]
-pub(super) struct Monuments<'a> {
+pub(super) struct Monuments {
     seed: i64,
-    biomes: &'a Biomes,
+    biomes: Biomes,
     grid: Grid,
     allowed: BTreeSet<BiomeId>,
     surrounding: BTreeSet<BiomeId>,
 }
 
-impl<'a> Monuments<'a> {
-    pub(super) fn new(data: &DataPack, terrain: &'a Terrain) -> Result<Self, Error> {
+impl Monuments {
+    pub(super) fn new(data: &DataPack, terrain: &Terrain) -> Result<Self, Error> {
         let descriptor = data.worldgen("structure_set", SET)?;
         let rule = data.worldgen("structure", ID)?;
         if descriptor["structures"]
@@ -50,7 +50,7 @@ impl<'a> Monuments<'a> {
         };
         Ok(Self {
             seed: terrain.seed(),
-            biomes,
+            biomes: biomes.clone(),
             grid: grid(data, SET)?,
             allowed: resolve(rule["biomes"].as_str().ok_or(Error::Field("biomes"))?)?,
             surrounding: resolve("#minecraft:required_ocean_monument_surrounding")?,
@@ -69,7 +69,7 @@ impl<'a> Monuments<'a> {
         {
             return Ok(None);
         }
-        let floor = starts::base_heights(self.seed, self.biomes, [x, z])?.floor;
+        let floor = starts::base_heights(self.seed, &self.biomes, [x, z])?.floor;
         if !self
             .allowed
             .contains(&biome([x, floor.div_euclid(4) * 4, z]))

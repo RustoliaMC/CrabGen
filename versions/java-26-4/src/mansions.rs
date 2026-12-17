@@ -62,7 +62,7 @@ impl From<mansions::Error> for Error {
 pub struct Mansions<'a> {
     seed: i64,
     placement: &'a RandomSpread,
-    layouts: mansions::Mansions<'a>,
+    layouts: mansions::Mansions,
 }
 
 impl<'a> Mansions<'a> {

@@ -1,8 +1,12 @@
 //! Seeded inputs and worker-local terrain evaluation. No world or ticket I/O.
 
+#[cfg(feature = "java-26-3")]
+pub(super) mod structures;
+
 use super::{DataPack, Error, Profile, Stage, profile};
 use crabgen_data::blocks::BlockRegistry;
 use crabgen_worldgen::{
+    beardifier::Beardifier,
     biome::BiomeZoom,
     biomes::{BiomeId, BiomeSampler, Biomes},
     heightmaps::{Heightmaps, Rules, VOLUME},
@@ -42,7 +46,7 @@ impl ChunkPos {
     }
 }
 
-/// Identity of an immutable normal Overworld binding with structures disabled.
+/// Identity of an immutable normal Overworld binding.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Binding {
     /// Host-provided world identity.
@@ -51,6 +55,8 @@ pub struct Binding {
     pub profile: Profile,
     /// Signed world seed.
     pub seed: i64,
+    /// Starts and references are mandatory for terrain when enabled.
+    pub generate_structures: bool,
     /// Content hash of the version data and reports.
     pub fingerprint: String,
 }
@@ -60,6 +66,8 @@ pub struct Binding {
 pub struct World {
     binding: Arc<Binding>,
     source: terrain::Terrain,
+    #[cfg(feature = "java-26-3")]
+    structures: Option<crabgen_java_26_3::structures::Structures>,
     heights: Rules,
     zoom: BiomeZoom,
 }
@@ -139,6 +147,16 @@ impl World {
         seed: i64,
         data: &DataPack,
     ) -> Result<Self, Error> {
+        Self::bind(id, release, seed, data, false)
+    }
+
+    fn bind(
+        id: WorldId,
+        release: &str,
+        seed: i64,
+        data: &DataPack,
+        generate_structures: bool,
+    ) -> Result<Self, Error> {
         let profile = profile(release).ok_or_else(|| Error::Release(release.to_owned()))?;
         if data.version() != profile.release || data.data_version() != profile.data_version {
             return Err(Error::Version {
@@ -150,14 +168,21 @@ impl World {
             return Err(Error::Reports);
         }
         let (source, zoom) = initialize(profile, seed, data)?;
+        #[cfg(feature = "java-26-3")]
+        let structures = generate_structures
+            .then(|| crabgen_java_26_3::structures::Structures::new(data, &source))
+            .transpose()?;
         Ok(Self {
             binding: Arc::new(Binding {
                 id,
                 seed,
                 profile,
+                generate_structures,
                 fingerprint: data.fingerprint().to_owned(),
             }),
             heights: Rules::load(data, source.blocks())?,
+            #[cfg(feature = "java-26-3")]
+            structures,
             source,
             zoom,
         })
@@ -252,7 +277,16 @@ impl Worker<'_> {
         position: ChunkPos,
         neighbors: [&QuartChunk; 9],
     ) -> Result<Terrain, Error> {
-        self.require_terrain()?;
+        self.terrain_inputs(position, neighbors, None)
+    }
+
+    fn terrain_inputs(
+        &mut self,
+        position: ChunkPos,
+        neighbors: [&QuartChunk; 9],
+        influences: Option<&Beardifier>,
+    ) -> Result<Terrain, Error> {
+        self.require_terrain(position, influences)?;
         for (expected, volume) in position.biome_window()?.into_iter().zip(neighbors) {
             if !Arc::ptr_eq(&volume.binding, &self.world.binding) {
                 return Err(Error::Binding(volume.position));
@@ -277,9 +311,9 @@ impl Worker<'_> {
                 });
             biomes.extend(section);
         }
-        let (chunk, updates) = self
-            .terrain
-            .from_biomes([position.0, position.1], biomes, None)?;
+        let (chunk, updates) =
+            self.terrain
+                .from_biomes([position.0, position.1], biomes, influences)?;
         Ok(Terrain {
             heights: self.world.heights.compute(&chunk.blocks)?,
             chunk,
@@ -294,10 +328,20 @@ impl Worker<'_> {
     /// # Errors
     /// Rejects unsupported releases, invalid coordinates or generation errors.
     pub fn fresh_terrain(&mut self, position: ChunkPos) -> Result<Terrain, Error> {
-        self.require_terrain()?;
+        self.fresh_inputs(position, None)
+    }
+
+    fn fresh_inputs(
+        &mut self,
+        position: ChunkPos,
+        influences: Option<&Beardifier>,
+    ) -> Result<Terrain, Error> {
+        self.require_terrain(position, influences)?;
         position.check(9)?;
         let quarts = self.biomes(position)?;
-        let (chunk, updates) = self.terrain.with_updates([position.0, position.1], None)?;
+        let (chunk, updates) = self
+            .terrain
+            .with_updates([position.0, position.1], influences)?;
         Ok(Terrain {
             heights: self.world.heights.compute(&chunk.blocks)?,
             chunk,
@@ -306,7 +350,14 @@ impl Worker<'_> {
         })
     }
 
-    fn require_terrain(&self) -> Result<(), Error> {
+    fn require_terrain(
+        &self,
+        position: ChunkPos,
+        influences: Option<&Beardifier>,
+    ) -> Result<(), Error> {
+        if self.world.binding.generate_structures && influences.is_none() {
+            return Err(Error::MissingReferences(position));
+        }
         let release = self.world.binding.profile.release;
         if release != "26.3" {
             return Err(Error::Unsupported {

@@ -20,6 +20,12 @@ final class LiveBubble extends LiveActivation {
         super(input, out);
     }
 
+    @Override boolean supportsShape(BlockState state) {
+        // Later marks can revisit a source already converted by a previous mark.
+        return super.supportsShape(state) || state.is(Blocks.PACKED_ICE) || state.is(Blocks.BLUE_ICE)
+                || state.is(Blocks.SAND) || state.is(Blocks.BUBBLE_COLUMN);
+    }
+
     @Override void replaceWater(LevelAccessor level, BlockPos pos, BlockState target) {
         var old = state(pos);
         require(!updating && old.is(Blocks.WATER) && old.getFluidState().isSource()
@@ -56,7 +62,9 @@ final class LiveBubble extends LiveActivation {
         var adjacent = state(pos);
         require(adjacent.is(Blocks.WATER) || adjacent.is(Blocks.BUBBLE_COLUMN)
                 || adjacent.is(Blocks.STONE) || adjacent.is(Blocks.GRANITE)
-                || adjacent.is(Blocks.MAGMA_BLOCK), "Unsupported neighbor at " + pos);
+                || adjacent.is(Blocks.MAGMA_BLOCK) || adjacent.is(Blocks.PACKED_ICE)
+                || adjacent.is(Blocks.DIORITE) || adjacent.is(Blocks.LAPIS_ORE)
+                || adjacent.is(Blocks.COPPER_ORE), "Unsupported neighbor at " + pos);
         event("callback", pos, Block.getId(adjacent), direction, flags, limit);
         // No pending external updates or chained mutations. Each top-level call
         // runs immediately, as in CollectingNeighborUpdater.ShapeUpdate.runNext.

@@ -9,7 +9,7 @@ use crate::{
 };
 use crabgen_data::DataPack;
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 /// Profile, parameter table or coordinate errors.
 #[derive(Debug, thiserror::Error)]
@@ -45,8 +45,15 @@ impl BiomeId {
 }
 
 /// Immutable, seeded climate router with the stock parameter list.
-#[derive(Debug)]
+/// Clones share the compiled router and biome tables. Cursor state and
+/// sampled columns always belong to the individual worker.
+#[derive(Debug, Clone)]
 pub struct Biomes {
+    data: Arc<BiomeData>,
+}
+
+#[derive(Debug)]
+struct BiomeData {
     router: Router,
     resolver: Resolver,
     names: Vec<String>,
@@ -100,53 +107,56 @@ impl Biomes {
             _ => return Err(Error::Report),
         };
         Ok(Self {
-            router: Router::with_preset(data, seed, preset)?,
-            resolver,
-            names,
-            rows,
-            zoom,
+            data: Arc::new(BiomeData {
+                router: Router::with_preset(data, seed, preset)?,
+                resolver,
+                names,
+                rows,
+                zoom,
+            }),
         })
     }
 
     /// Borrow the shared terrain and climate graph.
     #[must_use]
     pub fn router(&self) -> &Router {
-        &self.router
+        &self.data.router
     }
 
     /// Namespaced keys in local ID order. A host can map these once at
     /// world initialization and index the result with [`BiomeId::index`].
     pub fn names(&self) -> impl ExactSizeIterator<Item = &str> {
-        self.names.iter().map(String::as_str)
+        self.data.names.iter().map(String::as_str)
     }
 
     /// Resolve a local identifier to its namespaced registry key.
     #[must_use]
     pub fn name(&self, id: BiomeId) -> Option<&str> {
-        self.names.get(usize::from(id.0)).map(String::as_str)
+        self.data.names.get(usize::from(id.0)).map(String::as_str)
     }
 
     /// Resolve a namespaced biome key when preparing this provider's rules.
     #[must_use]
     pub fn id(&self, name: &str) -> Option<BiomeId> {
-        let index = self.names.iter().position(|n| n == name)?;
+        let index = self.data.names.iter().position(|n| n == name)?;
         Some(BiomeId(u16::try_from(index).ok()?))
     }
 
     /// Resolve absolute block coordinates in a caller-defined order, before
     /// zoom. Use a new cursor for each independent biome search.
     pub fn noise_cursor(&self) -> impl FnMut([i32; 3]) -> BiomeId + '_ {
-        let mut cursor = self.resolver.cursor();
-        let density = self.router.sampler();
-        move |at| self.rows[cursor.sample(density.climate(at))]
+        let data = self.data.as_ref();
+        let mut cursor = data.resolver.cursor();
+        let density = data.router.sampler();
+        move |at| data.rows[cursor.sample(density.climate(at))]
     }
 
     /// Create a separate bounded cache for each worker.
     #[must_use]
     pub fn sampler(&self) -> BiomeSampler<'_> {
         BiomeSampler {
-            source: self,
-            density: self.router.sampler(),
+            source: &self.data,
+            density: self.data.router.sampler(),
             columns: (0..CACHE_SIZE).map(|_| None).collect(),
         }
     }
@@ -194,7 +204,7 @@ struct Column {
 /// source column in the same traversal order.
 #[derive(Debug)]
 pub struct BiomeSampler<'a> {
-    source: &'a Biomes,
+    source: &'a BiomeData,
     density: Sampler<'a>,
     columns: Vec<Option<Column>>,
 }
@@ -255,7 +265,7 @@ fn quart_index(x: i32, y: i32, z: i32) -> usize {
 }
 
 impl Column {
-    fn fill(position: [i32; 2], source: &Biomes, density: &Sampler<'_>) -> Self {
+    fn fill(position: [i32; 2], source: &BiomeData, density: &Sampler<'_>) -> Self {
         let [x0, z0] = position.map(|c| c * 4);
         let mut cursor = source.resolver.cursor();
         let mut values = Box::new([BiomeId(0); QUART_COUNT]);

@@ -43,9 +43,9 @@ pub enum RuinError {
 }
 
 #[derive(Debug)]
-pub(super) struct OceanRuins<'a> {
+pub(super) struct OceanRuins {
     seed: i64,
-    biomes: &'a Biomes,
+    biomes: Biomes,
     choices: Choices<Variant>,
     sizes: BTreeMap<String, [i32; 3]>,
     grid: Grid,
@@ -57,8 +57,8 @@ struct Variant {
     allowed: BTreeSet<BiomeId>,
 }
 
-impl<'a> OceanRuins<'a> {
-    pub(super) fn new(data: &DataPack, terrain: &'a Terrain) -> Result<Self, RuinError> {
+impl OceanRuins {
+    pub(super) fn new(data: &DataPack, terrain: &Terrain) -> Result<Self, RuinError> {
         let descriptor = data.worldgen("structure_set", ocean_ruin::SET)?;
         let placement = &descriptor["placement"];
         if placement["type"] != "minecraft:random_spread"
@@ -119,7 +119,7 @@ impl<'a> OceanRuins<'a> {
         }
         Ok(Self {
             seed: terrain.seed(),
-            biomes,
+            biomes: biomes.clone(),
             choices: Choices::new(choices)?,
             sizes,
             grid,
@@ -137,7 +137,7 @@ impl<'a> OceanRuins<'a> {
             if !(-17..=79).any(|q| variant.allowed.contains(&biome([x, 4 * q, z]))) {
                 return Ok(None);
             }
-            let y = starts::base_heights(self.seed, self.biomes, [x, z])?.floor;
+            let y = starts::base_heights(self.seed, &self.biomes, [x, z])?.floor;
             if !variant
                 .allowed
                 .contains(&biome([x, y.div_euclid(4) * 4, z]))

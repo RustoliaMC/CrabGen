@@ -115,6 +115,12 @@ class LiveActivation implements InvocationHandler {
         throw new BubbleWrite();
     }
 
+    // Restrict the probe to the observed shape paths. They do not consume randomness.
+    boolean supportsShape(BlockState state) {
+        return state.is(Blocks.GLOW_LICHEN) || state.is(Blocks.GRAVEL) || state.is(Blocks.DIRT)
+                || state.is(Blocks.STONE) || state.is(Blocks.DIORITE) || state.is(Blocks.MAGMA_BLOCK);
+    }
+
     @Override public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
         return switch (method.getName()) {
             case "getBlockState" -> {
@@ -178,10 +184,7 @@ class LiveActivation implements InvocationHandler {
             require((boolean) bubble.invoke(null, state), state);
             BubbleColumnBlock.updateColumn(Blocks.BUBBLE_COLUMN, view, pos, view.getBlockState(pos.below()));
         } else {
-            // Restrict the probe to the observed shape paths. They do not consume randomness.
-            require(state.is(Blocks.GLOW_LICHEN) || state.is(Blocks.GRAVEL) || state.is(Blocks.DIRT)
-                    || state.is(Blocks.STONE) || state.is(Blocks.DIORITE) || state.is(Blocks.MAGMA_BLOCK),
-                    "Unverified shape path at " + pos + " " + state);
+            require(supportsShape(state), "Unverified shape path at " + pos + " " + state);
             var result = Block.updateFromNeighbourShapes(state, view, pos);
             require(result == state, "Shape change at " + pos + " needs a live level");
         }

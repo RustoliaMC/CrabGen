@@ -14,7 +14,7 @@ pub struct Linked {
     pub inputs: Inputs,
 }
 
-impl Structures<'_> {
+impl Structures {
     /// Link all accepted owners in a target's radius-eight neighborhood.
     /// Extra distant starts are harmless. This entry point can infer the
     /// terrain traversal only for zero or one terrain-affecting ID.
@@ -23,7 +23,7 @@ impl Structures<'_> {
     /// Rejects invalid targets, duplicate owners, mixed seeds or invalid
     /// geometry. Multiple influencing IDs return [`Error::AmbiguousOrder`].
     pub fn linked(&self, target: [i32; 2], owners: &[Start]) -> Result<Linked, Error> {
-        self.collect_links(target, owners, None)
+        self.linked_from(target, owners, None)
     }
 
     /// Link a target using the observed structure manager traversal.
@@ -39,18 +39,25 @@ impl Structures<'_> {
         owners: &[Start],
         order: &[&str],
     ) -> Result<Linked, Error> {
-        self.collect_links(target, owners, Some(order))
+        self.linked_from(target, owners, Some(order))
     }
 
-    fn collect_links(
+    /// Link shared start records from independently cached owner chunks.
+    /// Pass a known traversal only when observed in the structure manager.
+    ///
+    /// # Errors
+    /// Applies the checks of [`Self::linked`] or [`Self::linked_in_order`]
+    /// depending on whether an order was supplied.
+    pub fn linked_from<'a>(
         &self,
         target: [i32; 2],
-        owners: &[Start],
+        owners: impl IntoIterator<Item = &'a Start>,
         order: Option<&[&str]>,
     ) -> Result<Linked, Error> {
         let mut inputs = Inputs::new(target).map_err(|_| Error::Chunk(target))?;
         let mut grouped = BTreeMap::<_, Vec<_>>::new();
         let mut seen = BTreeSet::new();
+        let mut matching = BTreeMap::new();
         for start in owners {
             if start.seed != self.seed || !seen.insert((start.id(), start.chunk)) {
                 return Err(Error::Owner(start.id().to_owned(), start.chunk));
@@ -58,6 +65,7 @@ impl Structures<'_> {
             let bounds = start.bounds();
             if placement::intersects(target, bounds.min, bounds.max) {
                 grouped.entry(start.id()).or_default().push(start.chunk);
+                matching.insert((start.id(), placement::pack(start.chunk)), start);
             }
         }
         let mut references = BTreeMap::new();
@@ -67,7 +75,11 @@ impl Structures<'_> {
             if links.is_empty() {
                 continue;
             }
-            if owners.iter().any(|s| s.id() == id && s.adjusts_terrain()) {
+            if links.iter().any(|&packed| {
+                matching
+                    .get(&(id, packed))
+                    .is_some_and(|s| s.adjusts_terrain())
+            }) {
                 affecting.insert(id);
             }
             references.insert(id.to_owned(), links);
@@ -75,9 +87,8 @@ impl Structures<'_> {
         for id in traversal(target, &affecting, order)? {
             let links = references.get(id).ok_or(Error::InvalidOrder(target))?;
             for &link in links {
-                let start = owners
-                    .iter()
-                    .find(|s| s.id() == id && placement::pack(s.chunk) == link)
+                let start = matching
+                    .get(&(id, link))
                     .ok_or_else(|| Error::Owner(id.to_owned(), target))?;
                 start.contribute(&mut inputs)?;
             }

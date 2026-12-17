@@ -52,6 +52,9 @@ pub fn profile(version: &str) -> Option<Profile> {
 
 mod world;
 
+#[cfg(feature = "java-26-3")]
+pub use world::structures::{References, Start, StartChunk};
+
 pub use crabgen_data::{
     DataPack,
     blocks::{BlockRegistry, StateId},
@@ -91,8 +94,23 @@ pub enum Error {
     /// Target would exceed the supported generation envelope.
     #[error("No room for the required neighbors at {0:?}")]
     Bounds(ChunkPos),
+    /// Structure starts or references could not be computed.
+    #[cfg(feature = "java-26-3")]
+    #[error(transparent)]
+    Structures(#[from] crabgen_java_26_3::structures::Error),
+    /// Structure calls require a structure-enabled binding.
+    #[cfg(feature = "java-26-3")]
+    #[error("Structure generation is disabled")]
+    StructuresDisabled,
+    /// One start result per position in the 17 by 17 neighborhood is required.
+    #[cfg(feature = "java-26-3")]
+    #[error("Expected 289 start chunks, got {0}")]
+    StartCount(usize),
+    /// A structure-enabled binding cannot run terrain without validated references.
+    #[error("Missing structure references for {0:?}")]
+    MissingReferences(ChunkPos),
     /// A supplied volume was issued under a different binding.
-    #[error("Biome volume {0:?} belongs to another world binding")]
+    #[error("Input at {0:?} belongs to another world binding")]
     Binding(ChunkPos),
     /// Inputs must arrive in northwest to southeast order.
     #[error("Expected neighbor {expected:?}, got {actual:?}")]

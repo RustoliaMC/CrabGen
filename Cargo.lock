@@ -516,6 +516,7 @@ dependencies = [
  "crabgen-data",
  "crabgen-java-26-3",
  "crabgen-java-26-4",
+ "crabgen-nbt",
  "crabgen-worldgen",
  "thiserror 2.0.21",
 ]

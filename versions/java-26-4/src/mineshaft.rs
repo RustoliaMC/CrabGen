@@ -33,7 +33,7 @@ impl From<mineshaft::Error> for Error {
 pub struct Mineshafts<'a> {
     seed: i64,
     placement: &'a RandomSpread,
-    candidates: Candidates<'a>,
+    candidates: Candidates,
 }
 
 impl<'a> Mineshafts<'a> {
