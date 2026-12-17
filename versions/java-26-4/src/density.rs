@@ -11,6 +11,7 @@ mod tests;
 use crabgen_data::DataPack;
 use crabgen_worldgen::{
     noise::{BlendedNoise, NoiseError, NormalNoise},
+    random::XoroshiroFactory,
     spline::Point,
     upscale::Grid,
 };
@@ -58,6 +59,7 @@ pub enum Error {
 /// Compiled, seeded normal Overworld expression graph.
 #[derive(Debug)]
 pub struct Router {
+    key: XoroshiroFactory,
     nodes: Vec<Node>,
     names: BTreeMap<String, Id>,
     climate: [Id; 6],
@@ -67,6 +69,10 @@ pub struct Router {
 }
 
 impl Router {
+    pub(crate) fn resolve(&self, id: &str) -> Option<Id> {
+        self.names.get(id).copied()
+    }
+
     /// Prepare the normal Overworld for a signed world seed.
     ///
     /// # Errors
@@ -75,6 +81,16 @@ impl Router {
     /// unsupported operators, cycles or invalid parameters.
     pub fn overworld(data: &DataPack, seed: i64) -> Result<Self, Error> {
         compile::overworld(data, seed)
+    }
+
+    /// Prepare another named noise from this world's seed, for example surface
+    /// depth. Call this during setup and reuse the resulting sampler.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for a missing or invalid noise definition.
+    pub fn noise(&self, data: &DataPack, id: &str) -> Result<NormalNoise, Error> {
+        compile::normal(data, self.key, id)
     }
 
     /// Allocate private memoization state for scalar block lookups.
@@ -92,7 +108,7 @@ impl Router {
 }
 
 #[derive(Debug, Clone, Copy)]
-struct Id(usize);
+pub(crate) struct Id(usize);
 
 #[derive(Debug)]
 enum Unary {

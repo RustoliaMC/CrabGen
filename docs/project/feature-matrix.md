@@ -9,7 +9,7 @@ scope and evidence as work lands.
 **Current status.** The Rust library and CLI plan squares and inspect normal
 Overworld records. Python drives stock 26.4 and checks the Rust storage
 [round trip](testing.md#round-trip-the-pilot). The desktop prototype is HTML.
-Rust computes [density and biomes](density-26.4.md). There are no complete
+Rust computes [terrain before decoration](terrain-26.4.md). There are no complete
 Rust-generated worlds or measured end-to-end generation rates yet.
 
 | ID | Capability | Status | Milestones | Evidence needed to close |
@@ -47,7 +47,7 @@ Rust-generated worlds or measured end-to-end generation rates yet.
 |---|---|---|
 | Reusable storage | Independent [Anvil consumer](anvil-library.md), codec fixtures, integrity and recovery tests, packaging and license review | P02–P03 |
 | Version extensibility | Another test provider registers without editing common generation loops, interfaces or storage | P01, P04 |
-| Generation accuracy | [Noise](../../crates/crabgen-worldgen/NOISE.md), [climate lookup](../../crates/crabgen-worldgen/CLIMATE.md), [density and saved biome values](density-26.4.md) checked in the normal Overworld. Still require full save comparisons for each profile and explanations for differences. | P08–P11, P13 |
+| Generation accuracy | [Density and saved biome values](density-26.4.md), [terrain with carving](terrain-26.4.md) and [heightmaps](heightmaps.md) checked in the normal Overworld. Still require structures, decoration and full save comparisons across profiles. | P08–P11, P13 |
 | Determinism | Identical decoded results across worker counts, job mix, resume, tiles, build profiles and supported operating systems for fixed inputs | P07–P13 |
 | Packaging | Headless and desktop artifacts tested on Windows and Linux x86-64 without server processes or development runtimes | P12–P13 |
 | Performance | Reproducible [workload reports](performance.md), memory and disk behavior, fairness and measured scaling | P13 |

@@ -1,0 +1,243 @@
+//! Normal Overworld blocks and biomes before feature placement.
+//!
+//! This stage runs without structures and old terrain blending. The output
+//! carries pending fluid updates, which are left for the game to process.
+
+mod fill;
+
+use crate::{
+    aquifer::{self, Aquifer, Substance},
+    biomes::{self, BiomeId, BiomeSampler, Biomes},
+    carvers::{self, Carvers, CarvingMask},
+    density::Sampler,
+    extensions::{self, Extensions},
+    heightmaps::VOLUME,
+    material::{self, Materials},
+};
+use crabgen_data::{
+    DataPack,
+    blocks::{self, BlockRegistry, StateId},
+};
+use std::cell::Cell;
+
+const HEIGHT: usize = 384;
+const AREA: usize = 256;
+
+/// A failed stage must never be published as complete terrain.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The stock block registry is unavailable.
+    #[error(transparent)]
+    Blocks(#[from] blocks::Error),
+    /// The stock registry lacked a required default state.
+    #[error("Missing terrain block {0}")]
+    Missing(&'static str),
+    /// Climate sampling failed or the chunk was out of bounds.
+    #[error(transparent)]
+    Biomes(#[from] biomes::Error),
+    /// The terrain profile or rule tree is unsupported.
+    #[error(transparent)]
+    Material(#[from] material::Error),
+    /// The local fluid picker could not resolve this block.
+    #[error(transparent)]
+    Aquifer(#[from] aquifer::Error),
+    /// An eroded badlands or frozen ocean rule failed.
+    #[error(transparent)]
+    Extensions(#[from] extensions::Error),
+    /// A cave or canyon could not be generated.
+    #[error(transparent)]
+    Carvers(#[from] carvers::Error),
+}
+
+/// Immutable world inputs shared between workers.
+#[derive(Debug)]
+pub struct Terrain {
+    seed: i64,
+    blocks: BlockRegistry,
+    biomes: Biomes,
+    materials: Materials,
+    extensions: Extensions,
+    carvers: Carvers,
+    bedrock: StateId,
+    dirt: StateId,
+    eroded: BiomeId,
+    frozen: BiomeId,
+    deep_frozen: BiomeId,
+    air: StateId,
+    water: StateId,
+    lava: StateId,
+}
+
+/// Pre-decoration states in section palette order, X fastest, Z next,
+/// then absolute block Y from -64 through 319.
+#[derive(Debug)]
+pub struct Chunk {
+    /// The X and Z chunk coordinates.
+    pub position: [i32; 2],
+    /// One registry state ID per block.
+    pub blocks: Vec<StateId>,
+    /// Biome IDs corresponding to the same indices as the block states.
+    pub biomes: Vec<BiomeId>,
+    /// Parallel flags requesting vanilla postprocessing on load.
+    pub updates: Vec<bool>,
+}
+
+/// Bounded worker-local scratch. Reuse across multiple chunks.
+#[derive(Debug)]
+pub struct Worker<'a> {
+    source: &'a Terrain,
+    density: Sampler<'a>,
+    biomes: BiomeSampler<'a>,
+    scratch: Scratch,
+}
+
+#[derive(Debug)]
+struct Scratch {
+    cache: Vec<Cell<Option<f64>>>,
+    columns: Vec<[Substance; HEIGHT]>,
+    tops: [i32; AREA],
+}
+
+impl Terrain {
+    /// Build the normal 26.4 Overworld from a cache including reports.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when required registry or generation data is missing.
+    pub fn overworld(data: &DataPack, seed: i64) -> Result<Self, Error> {
+        let blocks = BlockRegistry::load(data)?;
+        let biomes = Biomes::overworld(data, seed)?;
+        let materials = Materials::new(seed, &biomes, data, &blocks)?;
+        let extensions = Extensions::new(seed, biomes.router(), data, &blocks)?;
+        let biome = |name| biomes.id(name).ok_or(Error::Missing(name));
+        let state = |name| blocks.default_state(name).ok_or(Error::Missing(name));
+        Ok(Self {
+            seed,
+            carvers: Carvers::new(seed, data)?,
+            bedrock: state("bedrock")?,
+            dirt: state("dirt")?,
+            extensions,
+            eroded: biome("minecraft:eroded_badlands")?,
+            frozen: biome("minecraft:frozen_ocean")?,
+            deep_frozen: biome("minecraft:deep_frozen_ocean")?,
+            air: state("air")?,
+            water: state("water")?,
+            lava: state("lava")?,
+            blocks,
+            biomes,
+            materials,
+        })
+    }
+
+    /// Block registry used by every chunk in this world.
+    #[must_use]
+    pub fn blocks(&self) -> &BlockRegistry {
+        &self.blocks
+    }
+
+    /// Seeded biome source and mapping for this world.
+    #[must_use]
+    pub fn biomes(&self) -> &Biomes {
+        &self.biomes
+    }
+
+    /// Allocate reusable buffers and independent sampling state.
+    #[must_use]
+    pub fn worker(&self) -> Worker<'_> {
+        Worker {
+            source: self,
+            density: self.biomes.router().volume_sampler(),
+            biomes: self.biomes.sampler(),
+            scratch: Scratch {
+                cache: self.materials.cache(),
+                columns: vec![[Substance::Air; HEIGHT]; AREA],
+                tops: [-1; AREA],
+            },
+        }
+    }
+}
+
+impl Worker<'_> {
+    /// Generate the terrain pass with no carving mask or structures.
+    /// Coordinates are in chunks. Does not read or write a world directory.
+    ///
+    /// # Errors
+    ///
+    /// Rejects chunks outside the 26.4 normal world or invalid generation data.
+    pub fn uncarved(&mut self, position: [i32; 2]) -> Result<Chunk, Error> {
+        self.generate(position, None)
+    }
+
+    /// Generate fresh terrain with cave and canyon carving, without structures,
+    /// decorations or light. Coordinates are in chunks.
+    ///
+    /// # Errors
+    ///
+    /// Rejects out-of-range coordinates or invalid generation data.
+    pub fn generate_terrain(&mut self, position: [i32; 2]) -> Result<Chunk, Error> {
+        let mask = self.source.carvers.mask(position)?;
+        self.generate(position, Some(&mask))
+    }
+
+    fn generate(&mut self, position: [i32; 2], mask: Option<&CarvingMask>) -> Result<Chunk, Error> {
+        let [x, z] = position;
+        let mut chunk = Chunk {
+            position,
+            blocks: vec![self.source.air; VOLUME],
+            updates: vec![false; VOLUME],
+            biomes: Vec::with_capacity(VOLUME),
+        };
+        for y in -4..20 {
+            chunk.biomes.extend(self.biomes.section([x, y, z])?);
+        }
+        let mut fluids = Aquifer::new(self.source.seed, chunk.position, &self.density)?;
+        self.scratch
+            .substances(&mut chunk, &self.density, &mut fluids)?;
+        self.scratch
+            .fill(self.source, &self.density, &mut chunk, &mut fluids, mask)?;
+        Ok(chunk)
+    }
+}
+
+impl Scratch {
+    fn substances(
+        &mut self,
+        chunk: &mut Chunk,
+        density: &Sampler<'_>,
+        fluids: &mut Aquifer<'_>,
+    ) -> Result<(), Error> {
+        for (index, column) in self.columns.iter_mut().enumerate() {
+            let [x, z] = world_position(chunk.position, index);
+            let mut top = -1;
+            for (level, cell) in column.iter_mut().enumerate() {
+                let at = [x, y_at(level), z];
+                let (value, update) = fluids.sample(at, density.density(at))?;
+                *cell = value;
+                chunk.updates[level * AREA + index] = update;
+                if value != Substance::Air {
+                    top = at[1] + 64;
+                }
+            }
+            self.tops[index] = top;
+        }
+        Ok(())
+    }
+}
+
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    reason = "Level is always a 0..384 column offset"
+)]
+fn y_at(level: usize) -> i32 {
+    level as i32 - 64
+}
+
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    reason = "Column offsets are in 0..16"
+)]
+fn world_position([x, z]: [i32; 2], index: usize) -> [i32; 2] {
+    [x * 16 + (index % 16) as i32, z * 16 + (index / 16) as i32]
+}

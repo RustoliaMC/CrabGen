@@ -1,0 +1,68 @@
+# Fresh normal Overworld terrain in Java 26.4
+
+The [terrain provider](../../versions/java-26-4/src/terrain.rs) produces
+blocks, saved biome IDs and postprocessing flags in memory. Each array holds
+98,304 values with X fastest, then Z, then Y from −64 to 319. A section is
+a contiguous slice of 4,096 cells. IDs belong to the generating world's
+[block registry](../../crates/crabgen-data/BLOCKS.md) and biome table.
+
+## Calling the provider
+
+1. Use the [local 26.4 profile](version-data.md) including reports.
+   Construct `Terrain::overworld(&data, seed)` once. Share immutable
+   definitions and registries across the world's workers.
+2. Call `terrain.worker()` on each worker thread. Reuse the worker across
+   chunks to retain memoized corners, quart biome columns and scratch space.
+   Inputs to `generate_terrain([x, z])` are absolute chunk coordinates.
+3. Compare `worker.uncarved([x, z])` separately to isolate failures in
+   material rules from the effect of a [carving mask](carvers.md).
+   The mask uses a 17 × 17 source neighborhood. The pinned normal
+   Overworld marks bedrock as uncarvable.
+4. Recompute [heightmaps](heightmaps.md) from the appropriate state buffer
+   after all block changes. Preserve pending fluid updates for later use.
+
+## What happens to a column
+
+[Density and biomes](density-26.4.md) supply terrain values and biome labels.
+[Aquifers](aquifers.md) choose air, solid and fluid positions. Gradients
+compare the highest non-air indices in adjacent columns, clipped to the
+chunk edges. The biome one block above that original top selects any
+[surface extension](extensions.md).
+
+Apply the eroded badlands extension before material selection. Walk down each
+column, tracking stone depth above, distance to the lower ceiling and the
+first fluid height. The [compiled rule tree](../../versions/java-26-4/src/material.rs)
+selects the first successful result in registry order. This covers the
+bedrock floor, [ore veins](veins.md), [surface layers](surface.md) and
+underground materials. For a carved solid, recheck the aquifer at density
+zero. A cut exposing dirt may trigger a second rule evaluation at floor
+depth one. Place frozen ocean extensions last and skip carved cells on
+writeback. No scheduled update is simulated.
+
+## Reproduce the block comparison
+
+Use the [stock terrain probe](terrain-probe.md) to create all six transcripts.
+In the same PowerShell session at the repository root run
+
+```powershell
+$env:CRABGEN_DATA = (Resolve-Path test/runs/data-dev/26.4).Path
+foreach ($set in 'chunks','boundary','special') {
+    $env:CRABGEN_TERRAIN = Join-Path $run.FullName "terrain-$set.txt"
+    cargo test --locked --release -p crabgen-java-26-4 --test terrain -- --ignored --exact stock_terrain
+    if ($LASTEXITCODE -ne 0) { throw "Uncarved mismatch in $set" }
+    $env:CRABGEN_TERRAIN = Join-Path $run.FullName "terrain-$set-carved.txt"
+    cargo test --locked --release -p crabgen-java-26-4 --test terrain -- --ignored --exact stock_carved
+    if ($LASTEXITCODE -ne 0) { throw "Carved mismatch in $set" }
+}
+```
+
+On Windows x86-64, both modes matched all 7,471,104 sampled state IDs
+and flags per mode. The 8 pilot, 48 boundary and 20 targeted cases cover
+73 distinct seed and chunk combinations after removing three repeats.
+Each mode therefore checks 7,176,192 unique positions. Tests fail on a
+missing value or disagreement and print the first location for each pair
+of different block names.
+
+These comparisons use an empty structure context. They exclude legacy
+blending, decoration, light, entities, spawn and save publication. A chunk
+from this pass alone must never be labeled complete in a playable save.
