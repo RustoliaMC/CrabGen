@@ -171,3 +171,70 @@ The pair (2, −11) and (2, −12) reversed order. Both saves retained five
 birch logs at X 34, Z −176 from Y 89 through 93 and leaf state 326
 at (34, 92, −177). A change in visit order need not change a particular
 tree.
+
+## Replay the recorded orders through Rustolia
+
+The [isolated Rustolia control](https://github.com/RustoliaMC/Rustolia/blob/be68e2f1ed0ff674594e19ef5fbb2ca6fe62a477/src/generation/crabgen/shadow/history.rs)
+uses CrabGen [cab770c](https://github.com/RustoliaMC/CrabGen/commit/cab770c45538435ad8005f3182e1f5966b0cc81d).
+The first measurement used Rustolia `1646aad23e0237cb2d529ee7faa1cee51015765e`
+with the two test files committed as `be68e2f1ed0ff674594e19ef5fbb2ca6fe62a477`.
+The same binary included local stream queue instrumentation and a separate
+mounted schedule test. Neither runs in the history cases. The latter test
+failed in the wider suite when a block-only pass changed a mounted snapshot
+before a dispatcher was available. That failure is tracked
+[separately](https://github.com/RustoliaMC/CrabGen/issues/222).
+
+1. Use the [host instructions](https://github.com/RustoliaMC/Rustolia/blob/be68e2f1ed0ff674594e19ef5fbb2ca6fe62a477/CRABGEN.md#adjacent-tree-histories)
+   with `CRABGEN_TERRAIN_263` pointing at the verified seed-zero baseline.
+   Set `CRABGEN_ORDER_263` to the absolute path of the verified
+   `forest-order/evidence` directory. Set `CRABGEN_ORDER_CAPTURE_263` to
+   a new output path. From the host checkout run the following test.
+
+   ```sh
+   cargo test --locked --release -p rustolia --lib observed_feature_orders_seed_zero_forest -- --ignored --nocapture --test-threads=1
+   ```
+
+2. From the CrabGen root, with the same capture variable available, run
+   the [comparison](../../test/vanilla/live263_order_host.py). By default
+   it reads `blocks.tsv` from `test/runs/live263/repeat`. Supply
+   `--blocks` for a different control path. It revalidates the recordings
+   and saves, the sequence of sources and the host biome mapping.
+
+   ```powershell
+   .\.venv\Scripts\python.exe -B test/vanilla/live263_order_host.py --host $env:CRABGEN_ORDER_CAPTURE_263
+   ```
+
+Each ordered plan matched a separate serial replay of the same visits
+on a shared mutable grid. The checker compares host output **before
+activation** to each stopped Java save. The full area is the inner 5 × 5
+containing 2,457,600 blocks. The center is included in that total. Across
+all six comparisons all 38,400 quart biomes agreed per area.
+
+| Host traversal | Java save | Center block differences | 5 × 5 block differences | 5 × 5 identical block queues |
+| --- | --- | ---: | ---: | ---: |
+| First recording | First | 7 | 2,943 | 10 |
+| First recording | Second | 516 | 12,945 | 0 |
+| Second recording | First | 514 | 11,922 | 1 |
+| Second recording | Second | 11 | 5,167 | 9 |
+| X advancing fastest | First | 909 | 18,594 | 0 |
+| X advancing fastest | Second | 927 | 17,356 | 0 |
+
+Using the corresponding order reproduced all 219 and 282 distinct center
+block tick keys and their saved delays and priorities. The common prefixes
+ended after 54 and 47 entries. Preserve first requests and compare queue
+order separately. A matching set cannot establish equivalent callbacks.
+Both center comparisons missed short grass starting at (59, 82, −190).
+Differences elsewhere include whole tree crowns.
+
+The 3 × 3 FULL prerequisite for each potentially ticking holder places
+the earliest local activation after the last feature completion by at
+least 146.5844 ms and 130.5741 ms respectively. The bound uses the latest
+FULL completion in each neighborhood, then the earliest of those nine
+times. It excludes overlap in this pair under that admission rule. JFR
+does not timestamp individual postprocessing callbacks. Later activation
+can still change the saved result.
+
+These comparisons isolate a large order effect on one seed. They give no
+universal traversal and no live scheduling guarantee. Continue tracking
+[shared feature history](https://github.com/RustoliaMC/CrabGen/issues/215)
+and [placement](https://github.com/RustoliaMC/CrabGen/issues/219).
