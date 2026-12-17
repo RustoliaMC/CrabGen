@@ -127,3 +127,32 @@ after removing the version field. Fifteen are abandoned camp templates.
 The snowy shepherd's house uses a different jigsaw connector spelling.
 Always load the original 26.3 templates with DataVersion 5023 and resolve
 states with the matching block registry.
+
+## Replaying captured geometry in Rust
+
+Run the [comparison](../../crates/crabgen-worldgen/tests/live_terrain/structures.rs)
+against a directory containing all three cases.
+
+```powershell
+$env:CRABGEN_DATA_263 = (Resolve-Path test/runs/data-dev/26.3).Path
+$env:CRABGEN_STRUCTURES_263 = (Resolve-Path test/runs/live263/structures).Path
+cargo test --release --locked -p crabgen-worldgen --test live_terrain structures:: -- --ignored --nocapture
+```
+
+The test follows the recorded structure traversal and checks the owner
+coordinates against each packed reference array. For each linked start,
+it reads the terrain adjustment from the verified 26.3 structure definition.
+The shared [geometric filter](../../crates/crabgen-worldgen/src/beardifier/inputs.rs)
+selects the ordered boxes and junctions from the original child tags.
+The independently captured `rigid` and `junctions` fields serve as expected
+outputs. The test compares the selection, the raw bits of the resulting
+density field and the complete terrain produced by `Worker::with_updates`.
+
+The release replay matched every ordered piece and junction, all 196,608
+raw sample words from the two trial chunks, and zero influence at all
+196,608 cells of the two controls without inputs. Across all four chunks
+the 393,216 block states, zoomed biomes and update flags, 6,144 quart
+samples, six heightmaps per chunk and 50 ordered requests also matched.
+
+Rust reads the captured starts and reference order only in this test.
+Live selection of those starts and references remains separate work.

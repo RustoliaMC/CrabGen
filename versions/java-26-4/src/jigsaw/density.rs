@@ -1,8 +1,8 @@
 //! Reconstruct density inputs from linked, pre-placement pieces.
 
-use super::{Error, Generated, Pos, validate};
+use super::{Error, Generated};
 use crate::{
-    beardifier::{Adjustment, Beardifier, Rigid},
+    beardifier::{Adjustment, Beardifier, Inputs},
     pieces,
 };
 use crabgen_nbt::{Compound, Tag};
@@ -18,17 +18,11 @@ use crabgen_nbt::{Compound, Tag};
 /// Rejects malformed piece fields, inconsistent references, inverted boxes
 /// and positions outside the normal world.
 pub fn beardifier(chunk: [i32; 2], neighboring: &[Generated]) -> Result<Beardifier, Error> {
-    validate(chunk)?;
+    let mut inputs = Inputs::new(chunk).map_err(|_| Error::Chunk(chunk))?;
     let data = pieces::structures(chunk, neighboring).map_err(|_| Error::Field("structures"))?;
     let refs = data["References"]
         .as_compound()
         .ok_or(Error::Field("References"))?;
-    let mut inputs = Inputs {
-        min: chunk.map(|n| n * 16 - 12),
-        max: chunk.map(|n| n * 16 + 27),
-        pieces: Vec::new(),
-        junctions: Vec::new(),
-    };
     for (name, links) in refs {
         let adjustment = match name.as_str() {
             "minecraft:trial_chambers" => Adjustment::Encapsulate,
@@ -56,72 +50,60 @@ pub fn beardifier(chunk: [i32; 2], neighboring: &[Generated]) -> Result<Beardifi
                 .find(|s| s.chunk() == pos && s.structure() == name)
                 .ok_or(Error::Field("start"))?;
             for child in source.children() {
-                inputs.add(child, adjustment, name == "minecraft:stronghold")?;
+                add(
+                    &mut inputs,
+                    child,
+                    adjustment,
+                    name == "minecraft:stronghold",
+                )?;
             }
         }
     }
-    Ok(Beardifier::new(inputs.pieces, inputs.junctions))
+    Ok(inputs.finish())
 }
 
-struct Inputs {
-    min: [i32; 2],
-    max: [i32; 2],
-    pieces: Vec<Rigid>,
-    junctions: Vec<Pos>,
-}
-
-impl Inputs {
-    fn add(
-        &mut self,
-        piece: &Compound,
-        adjustment: Adjustment,
-        stronghold: bool,
-    ) -> Result<(), Error> {
-        let Some(Tag::IntArray(bb)) = piece.get("BB") else {
-            return Err(Error::Field("BB"));
-        };
-        let &[x, y, z, max_x, max_y, max_z] = bb.as_slice() else {
-            return Err(Error::Field("BB"));
-        };
-        if max_x < self.min[0] || x > self.max[0] || max_z < self.min[1] || z > self.max[1] {
-            return Ok(());
-        }
-        // Stronghold rooms use ordinary piece boxes, with the ground
-        // plane at the lower face and no connector junctions.
-        if stronghold {
-            self.pieces
-                .push(Rigid::new([x, y, z], [max_x, max_y, max_z], adjustment, 0)?);
-            return Ok(());
-        }
-        let projection = piece
-            .get("pool_element")
-            .and_then(Tag::as_compound)
-            .and_then(|e| e.get("projection"))
-            .and_then(Tag::as_str);
-        match projection {
-            Some("rigid") => self.pieces.push(Rigid::new(
-                [x, y, z],
-                [max_x, max_y, max_z],
-                adjustment,
-                integer(piece, "ground_level_delta")?,
-            )?),
-            Some("terrain_matching") => (),
-            _ => return Err(Error::Field("projection")),
-        }
-        let joints = piece
-            .get("junctions")
-            .and_then(Tag::as_list)
-            .ok_or(Error::Field("junctions"))?;
-        for joint in joints {
-            let entry = joint.as_compound().ok_or(Error::Field("junction"))?;
-            let (x, z) = (integer(entry, "source_x")?, integer(entry, "source_z")?);
-            if x > self.min[0] && x < self.max[0] && z > self.min[1] && z < self.max[1] {
-                self.junctions
-                    .push([x, integer(entry, "source_ground_y")?, z]);
-            }
-        }
-        Ok(())
+fn add(
+    inputs: &mut Inputs,
+    piece: &Compound,
+    adjustment: Adjustment,
+    stronghold: bool,
+) -> Result<(), Error> {
+    let Some(Tag::IntArray(bb)) = piece.get("BB") else {
+        return Err(Error::Field("BB"));
+    };
+    let &[x, y, z, max_x, max_y, max_z] = bb.as_slice() else {
+        return Err(Error::Field("BB"));
+    };
+    let Some(mut selected) = inputs.piece([x, y, z], [max_x, max_y, max_z])? else {
+        return Ok(());
+    };
+    if stronghold {
+        selected.rigid(adjustment, 0);
+        return Ok(());
     }
+    let projection = piece
+        .get("pool_element")
+        .and_then(Tag::as_compound)
+        .and_then(|e| e.get("projection"))
+        .and_then(Tag::as_str);
+    match projection {
+        Some("rigid") => selected.rigid(adjustment, integer(piece, "ground_level_delta")?),
+        Some("terrain_matching") => (),
+        _ => return Err(Error::Field("projection")),
+    }
+    let joints = piece
+        .get("junctions")
+        .and_then(Tag::as_list)
+        .ok_or(Error::Field("junctions"))?;
+    for joint in joints {
+        let entry = joint.as_compound().ok_or(Error::Field("junction"))?;
+        selected.junction([
+            integer(entry, "source_x")?,
+            integer(entry, "source_ground_y")?,
+            integer(entry, "source_z")?,
+        ]);
+    }
+    Ok(())
 }
 
 fn integer(tag: &Compound, key: &'static str) -> Result<i32, Error> {
@@ -135,28 +117,18 @@ mod tests {
 
     #[test]
     fn ordinary_buried_room_uses_its_floor_without_junctions() {
-        let mut inputs = Inputs {
-            min: [-12; 2],
-            max: [27; 2],
-            pieces: vec![],
-            junctions: vec![],
-        };
+        let mut inputs = Inputs::new([0, 0]).unwrap();
         let piece = Compound::from([("BB".into(), Tag::IntArray(vec![-3, -15, -5, 4, 2, 5]))]);
-        inputs.add(&piece, Adjustment::Bury, true).unwrap();
-        assert_eq!(inputs.junctions, Vec::<[i32; 3]>::new());
-        let sampler = Beardifier::new(inputs.pieces, inputs.junctions);
+        add(&mut inputs, &piece, Adjustment::Bury, true).unwrap();
+        assert_eq!(inputs.junctions(), Vec::<[i32; 3]>::new());
+        let sampler = inputs.finish();
         assert_eq!(sampler.sample([0, -15, 0]).to_bits(), 1.0_f32.to_bits());
         assert_eq!(sampler.sample([0, 2, 0]).to_bits(), 0.0_f32.to_bits());
     }
 
     #[test]
     fn inclusive_piece_window_but_strict_junction_edges() {
-        let mut inputs = Inputs {
-            min: [-12; 2],
-            max: [27; 2],
-            pieces: Vec::new(),
-            junctions: Vec::new(),
-        };
+        let mut inputs = Inputs::new([0, 0]).unwrap();
         let junctions = [-12, -11, 26, 27].map(|x| {
             Tag::Compound(Compound::from([
                 ("source_x".into(), Tag::Int(x)),
@@ -179,9 +151,9 @@ mod tests {
                 Tag::List(TagType::Compound, Vec::from(junctions)),
             ),
         ]);
-        inputs.add(&piece, Adjustment::BeardThin, false).unwrap();
-        assert_eq!(inputs.pieces.len(), 1);
-        assert_eq!(inputs.junctions, [[-11, 10, 0], [26, 10, 0]]);
+        add(&mut inputs, &piece, Adjustment::BeardThin, false).unwrap();
+        assert_eq!(inputs.pieces().len(), 1);
+        assert_eq!(inputs.junctions(), [[-11, 10, 0], [26, 10, 0]]);
         piece.insert(
             "pool_element".into(),
             Tag::Compound(Compound::from([(
@@ -189,11 +161,11 @@ mod tests {
                 Tag::String("terrain_matching".into()),
             )])),
         );
-        inputs.add(&piece, Adjustment::BeardThin, false).unwrap();
-        assert_eq!(inputs.pieces.len(), 1);
-        assert_eq!(inputs.junctions.len(), 4);
+        add(&mut inputs, &piece, Adjustment::BeardThin, false).unwrap();
+        assert_eq!(inputs.pieces().len(), 1);
+        assert_eq!(inputs.junctions().len(), 4);
         piece.insert("BB".into(), Tag::IntArray(vec![-13, 1, 0, -13, 33, 2]));
-        inputs.add(&piece, Adjustment::BeardThin, false).unwrap();
-        assert_eq!(inputs.junctions.len(), 4);
+        add(&mut inputs, &piece, Adjustment::BeardThin, false).unwrap();
+        assert_eq!(inputs.junctions().len(), 4);
     }
 }
