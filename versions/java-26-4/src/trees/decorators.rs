@@ -12,6 +12,13 @@ use serde_json::Value;
 
 #[derive(Debug)]
 pub(super) enum Decorator {
+    Podzol(StateId),
+    TrunkVines,
+    LeafVines(f32),
+    Cocoa {
+        chance: f32,
+        states: super::vines::Cocoa,
+    },
     Nest {
         chance: f32,
         block: StateId,
@@ -46,7 +53,11 @@ pub(super) fn weighted(blocks: &BlockRegistry, raw: &Value) -> Result<Weighted<S
 }
 
 impl Decorator {
-    pub(super) fn parse(blocks: &BlockRegistry, raw: &Value) -> Result<Self, Error> {
+    pub(super) fn parse(
+        data: &super::DataPack,
+        blocks: &BlockRegistry,
+        raw: &Value,
+    ) -> Result<Self, Error> {
         let n = |key: &str, default: i32, max: i32| {
             let Some(value) = raw.get(key) else {
                 return Ok(default);
@@ -58,6 +69,26 @@ impl Decorator {
                 .ok_or(Error::Field("decorator dimensions"))
         };
         match raw["type"].as_str() {
+            Some("minecraft:alter_ground")
+                if raw["provider"] == "minecraft:podzol_beneath_tree" =>
+            {
+                let soil = data.worldgen("block_state_provider", "podzol_beneath_tree")?;
+                let rule = &soil["rules"][0];
+                if soil["type"] != "minecraft:rule_based"
+                    || rule["if_true"]["type"] != "minecraft:matching_block_tag"
+                    || rule["if_true"]["tag"] != "minecraft:beneath_tree_podzol_replaceable"
+                    || rule["then"]["id"] != "minecraft:podzol"
+                {
+                    return Err(Error::Field("podzol provider"));
+                }
+                Ok(Self::Podzol(state(blocks, &rule["then"])?))
+            }
+            Some("minecraft:trunk_vine") => Ok(Self::TrunkVines),
+            Some("minecraft:leave_vine") => Ok(Self::LeafVines(probability(raw)?)),
+            Some("minecraft:cocoa") => Ok(Self::Cocoa {
+                chance: probability(raw)?,
+                states: super::vines::Cocoa::resolve(blocks)?,
+            }),
             Some("minecraft:beehive") => {
                 let id = blocks
                     .default_state("bee_nest")
@@ -89,7 +120,9 @@ pub(super) fn shuffle(rng: &mut Random, list: &mut [Pos]) -> Result<(), Error> {
 
 impl<W: TreeWorld> Attempt<'_, W> {
     pub(super) fn decorate(&mut self, decorators: &[Decorator]) -> Result<(), Error> {
-        if decorators.is_empty() || self.logs.is_empty() {
+        // An older trunk may occupy every log position. Fresh leaves
+        // still get their decorators and consume the placement stream.
+        if decorators.is_empty() {
             return Ok(());
         }
         let mut logs = self.logs.clone();
@@ -97,8 +130,18 @@ impl<W: TreeWorld> Attempt<'_, W> {
         logs.sort_by_key(|p| p[1]);
         for decorator in decorators {
             match decorator {
-                Decorator::Nest { chance, block } => {
+                Decorator::Podzol(id) => self.podzol(&logs, *id)?,
+                Decorator::TrunkVines => self.vines(&logs, None)?,
+                Decorator::LeafVines(chance) => self.leaf_vines(*chance)?,
+                Decorator::Cocoa { chance, states } => {
                     if self.random.next_float() < *chance {
+                        self.cocoa(&logs, states)?;
+                    }
+                }
+                Decorator::Nest { chance, block } => {
+                    // The nest tests for logs before drawing its chance.
+                    // Cocoa consumes its chance even with an empty trunk.
+                    if !logs.is_empty() && self.random.next_float() < *chance {
                         self.nest(&logs, *block)?;
                     }
                 }

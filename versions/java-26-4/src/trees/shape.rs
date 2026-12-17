@@ -158,6 +158,8 @@ impl<W: TreeWorld> Attempt<'_, W> {
             if state.distance != neighbor.distance + 1 {
                 self.world.schedule_block_tick(at, state.info.default, 1)?;
             }
+        } else if state.vine() && dy != -1 {
+            self.update_vine(at, state)?;
         } else if state.partner_y != 0 && dy == i32::from(state.partner_y) {
             // A tree can replace just the top of an existing two-block
             // flower. The exposed half then loses its counterpart.

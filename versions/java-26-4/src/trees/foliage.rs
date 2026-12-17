@@ -1,16 +1,22 @@
 //! Canopy dimensions are sampled before clearance. Crown offsets are
 //! sampled after the trunk, once per foliage attachment.
 
-use super::{Attempt, Error, Leaves, Pos, Random, RandomSource, Size, Tree, TreeWorld};
+use super::{
+    Attempt, Error, Leaves, Pos, Random, RandomSource, Size, Tree, TreeWorld, trunk::Attachment,
+};
 use serde_json::Value;
 
 #[derive(Debug, Clone, Copy)]
 enum Style {
     Acacia,
+    DarkOak,
     Fancy(Size),
     Spruce(Size),
     Pine(Size),
     Blob(Size),
+    Bush(Size),
+    MegaPine(Size),
+    MegaJungle(Size),
     Spread(Size, u8),
 }
 
@@ -31,8 +37,16 @@ impl Crown {
     pub(super) fn parse(raw: &Value) -> Result<Self, Error> {
         let style = match raw["type"].as_str() {
             Some("minecraft:acacia_foliage_placer") => Style::Acacia,
+            Some("minecraft:dark_oak_foliage_placer") => Style::DarkOak,
             Some("minecraft:fancy_foliage_placer") => Style::Fancy(Size::parse(&raw["height"])?),
             Some("minecraft:blob_foliage_placer") => Style::Blob(Size::parse(&raw["height"])?),
+            Some("minecraft:bush_foliage_placer") => Style::Bush(Size::parse(&raw["height"])?),
+            Some("minecraft:mega_pine_foliage_placer") => {
+                Style::MegaPine(Size::parse(&raw["crown_height"])?)
+            }
+            Some("minecraft:jungle_foliage_placer") => {
+                Style::MegaJungle(Size::parse(&raw["height"])?)
+            }
             Some("minecraft:spruce_foliage_placer") => {
                 Style::Spruce(Size::parse(&raw["trunk_height"])?)
             }
@@ -57,9 +71,14 @@ impl Crown {
         let height = match self.style {
             Style::Spruce(trunk) => (wanted - trunk.sample(rng)?).max(4),
             Style::Acacia => 0,
-            Style::Blob(h) | Style::Pine(h) | Style::Fancy(h) | Style::Spread(h, _) => {
-                h.sample(rng)?
-            }
+            Style::DarkOak => 4,
+            Style::Blob(h)
+            | Style::MegaPine(h)
+            | Style::MegaJungle(h)
+            | Style::Bush(h)
+            | Style::Pine(h)
+            | Style::Fancy(h)
+            | Style::Spread(h, _) => h.sample(rng)?,
         };
         let mut radius = self.radius.sample(rng)?;
         if matches!(self.style, Style::Pine(_)) {
@@ -73,27 +92,19 @@ impl<W: TreeWorld> Attempt<'_, W> {
     pub(super) fn canopy(
         &mut self,
         tree: &Tree,
-        center: Pos,
-        extra: i32,
+        at @ Attachment {
+            center,
+            extra,
+            double,
+        }: Attachment,
         Canopy { height, radius }: Canopy,
     ) -> Result<(), Error> {
         let offset = tree.crown.offset.sample(self.random)?;
         match tree.crown.style {
-            Style::Spread(_, attempts) => {
-                let [x, y, z] = center;
-                for _ in 0..attempts {
-                    let mut offset = |limit| -> Result<i32, Error> {
-                        Ok(self.random.next_int_bound(limit)?
-                            - self.random.next_int_bound(limit)?)
-                    };
-                    let pos = [
-                        x + offset(radius)?,
-                        y + offset(height)?,
-                        z + offset(radius)?,
-                    ];
-                    self.leaf(tree, pos)?;
-                }
-            }
+            Style::MegaPine(_) => self.conifer_crown(tree, at, height, radius, offset)?,
+            Style::MegaJungle(_) => self.jungle_crown(tree, at, height, radius, offset)?,
+            Style::DarkOak => self.dark_crown(tree, super::up(center, offset), radius, double)?,
+            Style::Spread(_, attempts) => self.scatter(tree, center, height, radius, attempts)?,
             Style::Acacia => {
                 let top = super::up(center, offset);
                 self.row(tree, top, radius + extra, -1)?;
@@ -132,6 +143,11 @@ impl<W: TreeWorld> Attempt<'_, W> {
                     }
                 }
             }
+            Style::Bush(_) => {
+                for dy in (offset - height..=offset).rev() {
+                    self.row(tree, center, radius + extra - 1 - dy, dy)?;
+                }
+            }
             Style::Blob(_) => {
                 for dy in (offset - height..=offset).rev() {
                     self.row(tree, center, (radius - 1 - dy / 2).max(0), dy)?;
@@ -141,11 +157,34 @@ impl<W: TreeWorld> Attempt<'_, W> {
         Ok(())
     }
 
+    fn scatter(
+        &mut self,
+        tree: &Tree,
+        [x, y, z]: Pos,
+        height: i32,
+        radius: i32,
+        attempts: u8,
+    ) -> Result<(), Error> {
+        for _ in 0..attempts {
+            let mut offset = |limit| -> Result<i32, Error> {
+                Ok(self.random.next_int_bound(limit)? - self.random.next_int_bound(limit)?)
+            };
+            let pos = [
+                x + offset(radius)?,
+                y + offset(height)?,
+                z + offset(radius)?,
+            ];
+            self.leaf(tree, pos)?;
+        }
+        Ok(())
+    }
+
     fn row(&mut self, tree: &Tree, [x, y, z]: Pos, radius: i32, dy: i32) -> Result<(), Error> {
         for dx in -radius..=radius {
             for dz in -radius..=radius {
                 let corner = dx.abs() == radius && dz.abs() == radius;
                 let skip = match tree.crown.style {
+                    Style::Bush(_) => corner && self.random.next_int_bound(2)? == 0,
                     // Even the top corners that never get leaves draw once.
                     Style::Blob(_) => corner && (self.random.next_int_bound(2)? == 0 || dy == 0),
                     Style::Acacia if dy == 0 => {
@@ -167,7 +206,7 @@ impl<W: TreeWorld> Attempt<'_, W> {
         Ok(())
     }
 
-    fn leaf(&mut self, tree: &Tree, pos: Pos) -> Result<(), Error> {
+    pub(super) fn leaf(&mut self, tree: &Tree, pos: Pos) -> Result<(), Error> {
         let current = self.read(pos)?;
         if current.leaf_space() {
             let variants = match &tree.leaves {

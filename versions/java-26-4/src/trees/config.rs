@@ -7,7 +7,7 @@ use super::{
 use crate::feature_values::{replace, state};
 use serde_json::Value;
 
-const SUPPORTED: [&str; 27] = [
+const SUPPORTED: [&str; 36] = [
     "acacia",
     "azalea_tree",
     "birch",
@@ -15,6 +15,7 @@ const SUPPORTED: [&str; 27] = [
     "birch_bees_0002_leaf_litter",
     "birch_bees_002",
     "birch_leaf_litter",
+    "dark_oak_leaf_litter",
     "fallen_birch_tree",
     "fallen_jungle_tree",
     "fallen_oak_tree",
@@ -26,6 +27,13 @@ const SUPPORTED: [&str; 27] = [
     "fancy_oak_bees_002",
     "fancy_oak_bees_005",
     "fancy_oak_leaf_litter",
+    "huge_brown_mushroom",
+    "huge_red_mushroom",
+    "jungle_bush",
+    "jungle_tree",
+    "mega_jungle_tree",
+    "mega_pine",
+    "mega_spruce",
     "oak",
     "oak_bees_0002_leaf_litter",
     "oak_bees_002",
@@ -35,6 +43,7 @@ const SUPPORTED: [&str; 27] = [
     "spruce",
     "super_birch_bees",
     "super_birch_bees_0002",
+    "swamp_oak",
 ];
 
 pub(super) fn profiles(
@@ -58,8 +67,11 @@ pub(super) fn profiles(
         let id = leaf.id.trim_start_matches("minecraft:");
         if SUPPORTED.contains(&id) {
             let profile = match leaf.kind {
-                "minecraft:tree" => Profile::Standing(Tree::parse(blocks, leaf.definition)?),
+                "minecraft:tree" => Profile::Standing(Tree::parse(data, blocks, leaf.definition)?),
                 "minecraft:fallen_tree" => Profile::Fallen(Fallen::parse(blocks, leaf.definition)?),
+                "minecraft:huge_brown_mushroom" | "minecraft:huge_red_mushroom" => {
+                    Profile::Mushroom(super::mushroom::Mushroom::parse(blocks, leaf.definition)?)
+                }
                 _ => return Err(Error::Field("tree type")),
             };
             features.insert(leaf.id.to_owned(), profile);
@@ -71,7 +83,7 @@ pub(super) fn profiles(
 fn small(raw: &Value) -> Result<i32, Error> {
     raw.as_i64()
         .and_then(|n| i32::try_from(n).ok())
-        .filter(|n| (0..=16).contains(n))
+        .filter(|n| (0..=24).contains(n))
         .ok_or(Error::Field("tree dimension"))
 }
 
@@ -92,10 +104,16 @@ impl Size {
 
 impl Clearance {
     fn parse(raw: &Value, ignore_vines: bool) -> Result<Self, Error> {
-        if raw["type"] != "minecraft:two_layers_feature_size" {
-            return Err(Error::Field("minimum size"));
-        }
+        let middle = match raw["type"].as_str() {
+            Some("minecraft:two_layers_feature_size") => None,
+            Some("minecraft:three_layers_feature_size") => Some((
+                raw.get("upper_limit").map_or(Ok(1), small)?,
+                raw.get("middle_size").map_or(Ok(1), small)?,
+            )),
+            _ => return Err(Error::Field("minimum size")),
+        };
         Ok(Self {
+            middle,
             ignore_vines,
             limit: raw.get("limit").map_or(Ok(1), small)?,
             lower: raw.get("lower_size").map_or(Ok(0), small)?,
@@ -106,7 +124,7 @@ impl Clearance {
 }
 
 impl Tree {
-    fn parse(blocks: &BlockRegistry, raw: &Value) -> Result<Self, Error> {
+    fn parse(data: &DataPack, blocks: &BlockRegistry, raw: &Value) -> Result<Self, Error> {
         if raw["type"] != "minecraft:tree" || raw.get("root_placer").is_some() {
             return Err(Error::Field("tree definition"));
         }
@@ -127,6 +145,9 @@ impl Tree {
                 Trunk::Straight
             }
             Some("minecraft:forking_trunk_placer") => Trunk::Forked,
+            Some("minecraft:dark_oak_trunk_placer") => Trunk::DarkOak,
+            Some("minecraft:giant_trunk_placer") => Trunk::Giant { jungle: false },
+            Some("minecraft:mega_jungle_trunk_placer") => Trunk::Giant { jungle: true },
             Some("minecraft:fancy_trunk_placer") => Trunk::Fancy,
             Some("minecraft:bending_trunk_placer") => Trunk::Bending {
                 first: small(&trunk["min_height_for_leaves"])?,
@@ -165,7 +186,7 @@ impl Tree {
                 .filter(|v| v.len() <= 8)
                 .ok_or(Error::Field("decorators"))?
                 .iter()
-                .map(|entry| Decorator::parse(blocks, entry))
+                .map(|entry| Decorator::parse(data, blocks, entry))
                 .collect::<Result<_, _>>()?,
         })
     }
