@@ -219,14 +219,7 @@ impl Desktop {
                                 .wrap()
                                 .selectable(true),
                         );
-                        if let Report::Inspect(settings) = report
-                            && ui.button("Use settings in Verify").clicked()
-                        {
-                            self.form.expected_seed = settings.seed.to_string();
-                            self.form.expected_structures = settings.structures;
-                            self.form.mode = Mode::Verify;
-                            ui.ctx().request_repaint();
-                        }
+                        verify_action(ui, &mut self.form, report);
                     }
                 }
             });
@@ -277,6 +270,24 @@ impl Desktop {
     }
 }
 
+fn verify_action(ui: &mut Ui, form: &mut Form, report: &Report) {
+    let settings = match report {
+        Report::Created(created) if ui.button("Verify this world").clicked() => {
+            let Some(path) = created.world.to_str() else {
+                return;
+            };
+            path.clone_into(&mut form.world);
+            created.settings
+        }
+        Report::Inspect(settings) if ui.button("Use settings in Verify").clicked() => *settings,
+        _ => return,
+    };
+    form.expected_seed = settings.seed.to_string();
+    form.expected_structures = settings.structures;
+    form.mode = Mode::Verify;
+    ui.ctx().request_repaint();
+}
+
 fn grouped(value: u64) -> String {
     let digits = value.to_string();
     let mut out = String::new();
@@ -292,6 +303,13 @@ fn grouped(value: u64) -> String {
 fn status(ui: &mut Ui, worker: &Worker) {
     theme::tag(ui, "PROGRESS");
     let (completed, total) = match worker.latest() {
+        Some(Progress::Create(stage)) => {
+            ui.horizontal_wrapped(|ui| {
+                ui.spinner();
+                ui.label(stage.to_string());
+            });
+            return;
+        }
         Some(Progress::Benchmark(p)) => {
             ui.label(format!(
                 "{:.2} chunks/s   ·   {:.1} s",

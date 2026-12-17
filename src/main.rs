@@ -20,8 +20,17 @@ fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
             seeds
         );
     }
+    if let Request::Create(job) = &request {
+        eprintln!(
+            "Experimental Java 26.4 normal Overworld. Partial vanilla parity. Seed {}",
+            job.seed
+        );
+    }
     let mut next = Duration::from_secs(1);
     let report = request.run(&Cancellation::default(), |event| {
+        if let Progress::Create(stage) = event {
+            eprintln!("{stage}");
+        }
         if let Progress::Benchmark(p) = event
             && p.elapsed >= next
         {

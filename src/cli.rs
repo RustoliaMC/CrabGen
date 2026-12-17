@@ -3,7 +3,7 @@
 use clap::{Args, Parser, Subcommand};
 use crabgen::{
     action::{self, Request},
-    benchmark,
+    benchmark, create,
     profile::{Dimension, GameVersion, JAVA_26_4, Preset, WorldSettings},
     seed::SeedInput,
 };
@@ -13,7 +13,7 @@ use std::{error::Error, num::NonZeroUsize, path::PathBuf};
 #[command(
     name = "crabgen",
     version,
-    about = "Plan worlds, measure terrain generation and inspect Minecraft Java Edition saves offline",
+    about = "Plan, create and inspect Minecraft Java Edition worlds offline",
     disable_help_subcommand = true
 )]
 pub(crate) struct Cli {
@@ -26,6 +26,11 @@ enum Command {
     /// Count chunks intersecting a square. No files are written.
     #[command(after_help = "Example: crabgen plan 512 16384 16384 --seed 12345")]
     Plan(PlanArgs),
+    /// Create an experimental normal 26.4 Overworld. New directory only.
+    #[command(
+        after_help = "Partial vanilla parity. Maximum 32 chunks per axis including intersecting edges.\nThe parent must exist on a local filesystem with hard links. Unsupported placements abort.\nExample: crabgen create my-world 512 --data test/runs/data-dev/26.4 --seed 0 --threads 4"
+    )]
+    Create(CreateArgs),
     /// Measure normal 26.4 Overworld terrain in memory. No save is created.
     #[command(
         after_help = "Excludes structures, decoration, lighting, entities and saving.\nExample: crabgen benchmark 512 16384 16384 --seed 12345 --data test/runs/data-dev/26.4 --threads 4"
@@ -72,6 +77,41 @@ impl From<Square> for action::Square {
             center: [square.center_x.unwrap_or(0), square.center_z.unwrap_or(0)],
         }
     }
+}
+
+#[derive(Debug, Args)]
+struct CreateArgs {
+    /// New world directory. Reject even an empty existing folder.
+    world: PathBuf,
+    #[command(flatten)]
+    square: Square,
+    /// Display name in the level metadata.
+    #[arg(long, default_value = "CrabGen world")]
+    name: String,
+    /// Local 26.4 cache directory prepared with registry reports.
+    #[arg(long, value_name = "PATH")]
+    data: PathBuf,
+    /// Signed number or text. Blank chooses a random seed.
+    #[arg(
+        long,
+        allow_negative_numbers = true,
+        required_unless_present = "random_seed",
+        conflicts_with = "random_seed",
+        value_name = "VALUE"
+    )]
+    seed: Option<String>,
+    /// Choose one random seed and print its value.
+    #[arg(long)]
+    random_seed: bool,
+    /// Disable structure generation.
+    #[arg(long)]
+    no_structures: bool,
+    /// Start spawn search in the center chunk instead of at the vanilla climate origin.
+    #[arg(long)]
+    spawn_at_center: bool,
+    /// Positive worker limit capped by available CPUs.
+    #[arg(long, default_value_t = benchmark::available_threads())]
+    threads: NonZeroUsize,
 }
 
 #[derive(Debug, Args)]
@@ -161,6 +201,20 @@ impl Cli {
         };
         Ok(Some(match command {
             Command::Plan(args) => args.request()?,
+            Command::Create(args) => Request::Create(create::Request {
+                area: args.square.into(),
+                world: args.world,
+                name: args.name,
+                seed: args
+                    .seed
+                    .as_deref()
+                    .map_or(SeedInput::Random, SeedInput::parse)
+                    .resolve()?,
+                spawn_at_center: args.spawn_at_center,
+                structures: !args.no_structures,
+                data: args.data,
+                threads: args.threads,
+            }),
             Command::Benchmark(args) => {
                 let seeds = if args.random_seed {
                     vec![SeedInput::Random.resolve()?]

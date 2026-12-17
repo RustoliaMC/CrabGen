@@ -10,7 +10,8 @@ biomes](density-26.4.md), [terrain with carving](terrain-26.4.md),
 establishes full save parity. For worker-count checks, see the
 [terrain benchmark and opt-in tests](scheduler.md#terrain-benchmark). Use the
 [isolated terrain checkpoint](proto.md) to test stock continuation and
-restart at the boundary before decoration. For [decorated save trials](decorated.md),
+restart at the boundary before decoration. Use [fresh creation tests](creation.md#tests-and-evidence)
+for application-level spawn, cancellation, publication and verification. For [decorated save trials](decorated.md),
 compare offline before starting vanilla on a copy with distinct chunk counters.
 Run the [target-only and retained neighbor controls](decorated.md#preserving-neighbor-work)
 separately to isolate additional border writes. For the [live group and template

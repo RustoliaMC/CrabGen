@@ -1,8 +1,8 @@
 # Using CrabGen
 
 CrabGen calculates how many Minecraft chunks intersect a square, measures
-terrain generation and reads existing normal Overworld saves. The current
-commands work offline and leave saves unchanged.
+terrain generation, creates experimental normal Overworld saves and reads
+existing ones. Only **Create** writes a world. It requires a new folder.
 
 ## Build and run
 
@@ -74,6 +74,37 @@ Windows or a POSIX shell on Linux, with the same working directory for
 relative paths. The command box wraps long lines for display. Paths must
 be Unicode. Copying is disabled for control characters and for typographic
 single quotes in PowerShell paths.
+
+### Create a test world
+
+1. Prepare the [26.4 cache with reports](../project/version-data.md#prepare-a-cache)
+   once. This step needs your matching server JAR, Python and Java 25.
+2. Select **Create**. For the first test use **Side (blocks)** `512`,
+   **Center X** and **Center Z** `0`, and **Seed** `0`. Leave
+   **Generate structures** on. The **Coverage** card counts full targets.
+3. Under **Parent folder**, select **Browse** and choose an existing
+   directory. Set **World and new folder name** to a name that does
+   not exist there. Under **26.4 data cache**, select the prepared
+   `26.4` directory. Set **CPU workers** to `4`.
+4. For the default vanilla spawn, leave **Start spawn search in the center
+   chunk** off. Use it for a distant square to start the surface search
+   inside the square instead.
+5. Select **Create world**. The app shows the active phase. **Cancel**
+   can stop generation and verification up to the start of publication.
+   After success choose **Verify this world** and then **Verify chunks**
+   for a second read-only check.
+
+With the parent folder `.` and the default name the equivalent command is
+
+```sh
+crabgen create "./CrabGen world" 512 0 0 --data test/runs/data-dev/26.4 --name "CrabGen world" --seed 0 --threads 4
+```
+
+**Copy command** preserves the resolved seed. Change the destination
+before running it a second time. Use an experimental world for testing.
+Many seeds and locations still reach unimplemented placements. The
+[command reference](commands.md#create) explains limits, failures and
+which files may remain if the process stops unexpectedly.
 
 ### Run a benchmark
 

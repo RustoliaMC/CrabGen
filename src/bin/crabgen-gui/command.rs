@@ -102,6 +102,25 @@ fn arguments(request: &Request) -> Result<Vec<String>, &'static str> {
                 args.extend(["--seed".into(), seed.to_string()]);
             }
         }
+        Request::Create(req) => {
+            args.extend([
+                "create".into(),
+                format!("--data={}", path(&req.data)?),
+                format!("--name={}", req.name),
+                "--threads".into(),
+                req.threads.to_string(),
+                "--seed".into(),
+                req.seed.to_string(),
+            ]);
+            if !req.structures {
+                args.push("--no-structures".into());
+            }
+            if req.spawn_at_center {
+                args.push("--spawn-at-center".into());
+            }
+            args.extend(["--".into(), path(&req.world)?.to_owned()]);
+            square(&mut args, req.area);
+        }
         Request::Inspect(world) => {
             args.extend(["inspect".into(), "--".into(), path(world)?.to_owned()]);
         }
@@ -156,6 +175,16 @@ mod tests {
                 seeds: vec![i64::MIN, i64::MAX, 0],
                 threads: 3.try_into().unwrap(),
             },
+            Request::Create(crabgen::create::Request {
+                area,
+                world: world.clone(),
+                name: "L'été 🦀".into(),
+                threads: 3.try_into().unwrap(),
+                data: "../A cache".into(),
+                seed: i64::MIN,
+                structures: false,
+                spawn_at_center: true,
+            }),
             Request::Inspect(world.clone()),
             Request::Verify {
                 area,

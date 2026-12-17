@@ -1,7 +1,7 @@
 # CrabGen development guide
 
-The [CLI and desktop](../user-guide/README.md) plan and verify squares
-and [measure in-memory terrain](scheduler.md#terrain-benchmark).
+The [CLI and desktop](../user-guide/README.md) plan and verify squares,
+[create experimental saves](creation.md) and [measure in-memory terrain](scheduler.md#terrain-benchmark).
 The [Python tools](../../test/README.md) compare stock saves and Rust copies.
 The goal for 1.0.0 is to generate **vanilla Minecraft Java Edition 26.4** saves
 offline on **Windows and Linux x86-64**. Server-specific exports are

@@ -35,6 +35,10 @@ Read-only operations stop at their inspection or planning boundary. A trim or
 compaction request takes the maintenance path through the world session and
 journal. It never enters terrain generation.
 
+The first [experimental fresh-save path](creation.md) uses an exclusive
+directory reservation with staged publication. It runs one bounded area
+at a time. Multi-job persistence and resume remain planned.
+
 ## Workspace boundaries
 
 | Proposed component | Owns | Permitted dependencies inside CrabGen |

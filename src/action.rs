@@ -4,7 +4,7 @@
 //! A request contains only resolved seeds. Replaying it never draws new seeds.
 
 use crate::{
-    ChunkPlan, PlanError, benchmark,
+    ChunkPlan, PlanError, benchmark, create,
     profile::{Dimension, VERSIONS, WorldSettings},
     save,
 };
@@ -32,7 +32,7 @@ impl Square {
     }
 }
 
-/// One offline request. No operation in this set writes a save.
+/// One offline request. Only creation writes a new save.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Request {
     /// Calculate coverage, optionally including world settings.
@@ -42,6 +42,8 @@ pub enum Request {
         /// Resolved world and dimension for a seeded plan.
         world: Option<(WorldSettings, Dimension)>,
     },
+    /// Create a new experimental save.
+    Create(create::Request),
     /// Measure carved terrain in a batch of normal Overworlds.
     Benchmark {
         /// Same requested block area for each world.
@@ -70,9 +72,11 @@ pub enum Request {
     Versions,
 }
 
-/// Progress is transient. Neither action commits any chunks.
+/// Progress is transient. Only a successful creation report confirms publication.
 #[derive(Debug, Clone, Copy)]
 pub enum Progress {
+    /// Phase of the fresh-save workflow.
+    Create(create::Progress),
     /// Aggregate in-memory terrain progress.
     Benchmark(benchmark::Progress),
     /// Read-only verification of required terrain slots.
@@ -96,6 +100,8 @@ pub enum Report {
         /// World and dimension if requested.
         world: Option<(WorldSettings, Dimension)>,
     },
+    /// New world and verified coverage.
+    Created(create::Report),
     /// Combined throughput and per-seed diagnostics in submission order.
     Benchmark(Vec<i64>, benchmark::Report),
     /// Metadata of the stopped world.
@@ -115,6 +121,9 @@ pub enum Error {
     /// Error loading the cache, preparing or generating terrain.
     #[error(transparent)]
     Benchmark(#[from] benchmark::Error),
+    /// Fresh world creation failed.
+    #[error(transparent)]
+    Create(#[from] create::Error),
     /// Invalid or unreadable world.
     #[error(transparent)]
     Save(#[from] save::SaveError),
@@ -170,6 +179,14 @@ impl Request {
                     other => other?,
                 };
                 Report::Benchmark(request.seeds, report)
+            }
+            Self::Create(request) => {
+                // Once publication succeeds, a late cancel cannot undo it.
+                return match request.run(stop, |p| publish(Progress::Create(p))) {
+                    Ok(report) => Ok(Report::Created(report)),
+                    Err(create::Error::Cancelled) => Err(Error::Cancelled),
+                    Err(error) => Err(error.into()),
+                };
             }
             Self::Inspect(world) => Report::Inspect(save::inspect(&world)?.settings),
             Self::Verify {
@@ -236,24 +253,8 @@ impl fmt::Display for Report {
                     )?;
                 }
             }
-            Self::Benchmark(seeds, report) => {
-                writeln!(
-                    f,
-                    "Java 26.4 normal Overworld terrain and checksum    {} workers",
-                    report.threads
-                )?;
-                write!(
-                    f,
-                    "Setup {:.3} s    {} chunks in {:.3} s    {:.2} chunks/s",
-                    report.preparation.as_secs_f64(),
-                    report.progress.completed,
-                    report.progress.elapsed.as_secs_f64(),
-                    report.progress.rate()
-                )?;
-                for (seed, digest) in seeds.iter().zip(&report.checksums) {
-                    write!(f, "\nSeed {seed}    {digest}")?;
-                }
-            }
+            Self::Benchmark(seeds, report) => format_benchmark(f, seeds, report)?,
+            Self::Created(report) => report.fmt(f)?,
             Self::Inspect(settings) => {
                 writeln!(
                     f,
@@ -281,7 +282,7 @@ impl fmt::Display for Report {
                     }
                     write!(
                         f,
-                        "Java {version} (DataVersion {})    plan all dimensions, benchmark normal Overworld terrain, inspect and verify normal Overworld saves",
+                        "Java {version} (DataVersion {})    plan all dimensions, create experimental normal Overworld squares, benchmark normal Overworld terrain, inspect and verify normal Overworld saves",
                         version.data_version()
                     )?;
                 }
@@ -289,4 +290,28 @@ impl fmt::Display for Report {
         }
         Ok(())
     }
+}
+
+fn format_benchmark(
+    f: &mut fmt::Formatter<'_>,
+    seeds: &[i64],
+    report: &benchmark::Report,
+) -> fmt::Result {
+    writeln!(
+        f,
+        "Java 26.4 normal Overworld terrain and checksum    {} workers",
+        report.threads
+    )?;
+    write!(
+        f,
+        "Setup {:.3} s    {} chunks in {:.3} s    {:.2} chunks/s",
+        report.preparation.as_secs_f64(),
+        report.progress.completed,
+        report.progress.elapsed.as_secs_f64(),
+        report.progress.rate()
+    )?;
+    for (seed, digest) in seeds.iter().zip(&report.checksums) {
+        write!(f, "\nSeed {seed}    {digest}")?;
+    }
+    Ok(())
 }

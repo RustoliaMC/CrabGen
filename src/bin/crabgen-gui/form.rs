@@ -3,6 +3,7 @@
 use crabgen::{
     action::{Request, Square},
     benchmark::available_threads,
+    create,
     profile::{Dimension, Preset, WorldSettings},
     seed::SeedInput,
 };
@@ -11,6 +12,7 @@ use std::{num::NonZeroUsize, path::PathBuf};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Mode {
     Plan,
+    Create,
     Benchmark,
     Inspect,
     Verify,
@@ -18,8 +20,9 @@ pub(super) enum Mode {
 }
 
 impl Mode {
-    pub(super) const ALL: [Self; 5] = [
+    pub(super) const ALL: [Self; 6] = [
         Self::Plan,
+        Self::Create,
         Self::Benchmark,
         Self::Inspect,
         Self::Verify,
@@ -28,6 +31,7 @@ impl Mode {
     pub(super) const fn title(self) -> &'static str {
         match self {
             Self::Plan => "Plan",
+            Self::Create => "Create",
             Self::Benchmark => "Benchmark",
             Self::Inspect => "Inspect",
             Self::Verify => "Verify",
@@ -36,12 +40,16 @@ impl Mode {
     }
 
     pub(super) const fn has_square(self) -> bool {
-        matches!(self, Self::Plan | Self::Benchmark | Self::Verify)
+        matches!(
+            self,
+            Self::Plan | Self::Create | Self::Benchmark | Self::Verify
+        )
     }
 
     pub(super) const fn submit(self) -> &'static str {
         match self {
             Self::Plan => "Calculate plan",
+            Self::Create => "Create world",
             Self::Benchmark => "Run benchmark",
             Self::Inspect => "Inspect world",
             Self::Verify => "Verify chunks",
@@ -85,6 +93,14 @@ impl Seed {
 }
 
 #[derive(Debug)]
+pub(super) struct Creation {
+    pub seed: Seed,
+    pub parent: String,
+    pub name: String,
+    pub spawn_at_center: bool,
+}
+
+#[derive(Debug)]
 pub(super) struct Form {
     pub mode: Mode,
     pub side: String,
@@ -99,6 +115,7 @@ pub(super) struct Form {
     pub threads: String,
     pub cache: String,
     pub world: String,
+    pub creation: Creation,
     pub expected_seed: String,
     pub expected_structures: bool,
 }
@@ -119,6 +136,12 @@ impl Default for Form {
             threads: available_threads().to_string(),
             cache: String::new(),
             world: String::new(),
+            creation: Creation {
+                seed: Seed::new("0"),
+                parent: String::new(),
+                name: "CrabGen world".into(),
+                spawn_at_center: false,
+            },
             expected_seed: String::new(),
             expected_structures: true,
         }
@@ -155,6 +178,42 @@ impl Form {
         Ok(PathBuf::from(&self.world))
     }
 
+    fn resources(&self) -> Result<(PathBuf, NonZeroUsize), String> {
+        if self.cache.is_empty() {
+            return Err("Choose a prepared 26.4 data cache with reports.".into());
+        }
+        let threads = self
+            .threads
+            .trim()
+            .parse::<NonZeroUsize>()
+            .map_err(|_| "Workers must be a positive integer.")?;
+        Ok((self.cache.clone().into(), threads))
+    }
+
+    fn create(&mut self) -> Result<Request, String> {
+        let area = self.area()?;
+        let name = self.creation.name.trim();
+        if name.is_empty() || matches!(name, "." | "..") || name.contains(['/', '\\', ':']) {
+            return Err("Choose a name that works as one folder name.".into());
+        }
+        if self.creation.parent.trim().is_empty() {
+            return Err("Choose a parent folder for the new world.".into());
+        }
+        let (data, threads) = self.resources()?;
+        let request = create::Request {
+            area,
+            seed: self.creation.seed.resolve()?,
+            world: PathBuf::from(&self.creation.parent).join(name),
+            name: name.to_string(),
+            data,
+            threads,
+            structures: self.structures,
+            spawn_at_center: self.creation.spawn_at_center,
+        };
+        request.validate().map_err(|error| error.to_string())?;
+        Ok(Request::Create(request))
+    }
+
     pub(super) fn request(&mut self) -> Result<Request, String> {
         Ok(match self.mode {
             Mode::Plan => Request::Plan {
@@ -172,23 +231,17 @@ impl Form {
                     None
                 },
             },
+            Mode::Create => self.create()?,
             Mode::Benchmark => {
                 let area = self.area()?;
-                if self.cache.is_empty() {
-                    return Err("Choose a prepared 26.4 data cache with reports.".into());
-                }
-                let threads = self
-                    .threads
-                    .trim()
-                    .parse::<NonZeroUsize>()
-                    .map_err(|_| "Workers must be a positive integer.")?;
+                let (data, threads) = self.resources()?;
                 let seeds = std::iter::once(&mut self.seed)
                     .chain(&mut self.extra)
                     .map(Seed::resolve)
                     .collect::<Result<_, _>>()?;
                 Request::Benchmark {
                     area,
-                    data: self.cache.clone().into(),
+                    data,
                     threads,
                     seeds,
                 }

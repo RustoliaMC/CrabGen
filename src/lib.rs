@@ -1,7 +1,8 @@
-//! Offline planning, terrain measurements and inspection shared by `CrabGen` interfaces.
+//! Offline planning, generation and inspection shared by `CrabGen` interfaces.
 
 pub mod action;
 pub mod benchmark;
+pub mod create;
 pub mod decorated;
 pub mod palette;
 pub mod profile;

@@ -73,7 +73,7 @@ pub fn metadata(settings: WorldSettings, name: &str, spawn: [i32; 3]) -> Result<
     })
 }
 
-fn valid_name(name: &str) -> bool {
+pub(crate) fn valid_name(name: &str) -> bool {
     let limit = usize::from(u16::MAX);
     if name.len() > limit || name.trim().is_empty() {
         return false;
