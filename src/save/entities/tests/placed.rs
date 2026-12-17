@@ -43,7 +43,7 @@ fn normalize(mut fields: Compound) -> Compound {
     fields
 }
 
-fn compare(chunk: [i32; 2], entity: Entity<'_>, reference: &Compound) {
+pub(super) fn compare(chunk: [i32; 2], entity: Entity<'_>, reference: &Compound) {
     let doc = encode(chunk, vec![entity]).unwrap().unwrap();
     let rebuilt = doc.root["Entities"].as_list().unwrap()[0]
         .as_compound()

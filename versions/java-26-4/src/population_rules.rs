@@ -41,6 +41,7 @@ use crabgen_data::{DataPack, blocks::StateId};
 use crabgen_worldgen::random::Xoroshiro;
 pub use species::Appearance;
 use species::Variants;
+pub(crate) use species::farm_profile;
 
 type Pos = [i32; 3];
 

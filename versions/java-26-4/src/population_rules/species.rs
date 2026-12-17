@@ -183,7 +183,7 @@ fn rabbit(coat: Coat, draw: i32) -> i32 {
     }
 }
 
-fn sheep(farm: &str, region: &mut Xoroshiro) -> Result<u8, population::Error> {
+fn sheep(farm: &str, region: &mut impl RandomSource) -> Result<u8, population::Error> {
     let [first, second, third, fourth, default] = match farm {
         "minecraft:cold" => [8, 7, 0, 12, 15],
         "minecraft:warm" => [7, 8, 0, 15, 12],
@@ -200,13 +200,38 @@ fn sheep(farm: &str, region: &mut Xoroshiro) -> Result<u8, population::Error> {
 }
 
 fn sound(
-    region: &mut Xoroshiro,
+    region: &mut impl RandomSource,
     choices: &[&'static str],
 ) -> Result<&'static str, population::Error> {
     let invalid = || population::Error::Field("sound variant");
     let count = i32::try_from(choices.len()).map_err(|_| invalid())?;
     let i = usize::try_from(region.next_int_bound(count)?).map_err(|_| invalid())?;
     choices.get(i).copied().ok_or_else(invalid)
+}
+
+/// Species-specific draws shared by population groups and village pool placements.
+pub(crate) fn farm_profile(
+    kind: Creature,
+    farm: &'static str,
+    region: &mut impl RandomSource,
+) -> Result<Appearance, population::Error> {
+    let choices: &[&str] = match kind {
+        Creature::Chicken => &CHICKEN,
+        Creature::Cow => &COW,
+        Creature::Pig => &PIG,
+        Creature::Sheep => {
+            return Ok(Appearance::Sheep {
+                color: sheep(farm, region)?,
+            });
+        }
+        _ => return Err(population::Error::Field("farm species")),
+    };
+    // Priority selection still draws when only one variant qualifies.
+    region.next_int_bound(1)?;
+    Ok(Appearance::Farm {
+        variant: farm,
+        sound: sound(region, choices)?,
+    })
 }
 
 pub(super) fn finalize(
@@ -217,18 +242,8 @@ pub(super) fn finalize(
 ) -> Result<Resident, Error> {
     let kind = request.candidate.group.creature;
     let appearance = match kind {
-        Creature::Chicken | Creature::Cow | Creature::Pig => {
-            // Priority selection still draws when only one variant qualifies.
-            region.next_int_bound(1).map_err(population::Error::from)?;
-            let choices: &[&str] = match kind {
-                Creature::Chicken => &CHICKEN,
-                Creature::Cow => &COW,
-                _ => &PIG,
-            };
-            Appearance::Farm {
-                variant: habitat.farm,
-                sound: sound(region, choices)?,
-            }
+        Creature::Chicken | Creature::Cow | Creature::Pig | Creature::Sheep => {
+            farm_profile(kind, habitat.farm, region)?
         }
         Creature::Wolf => {
             let variant = if let Some(Appearance::Wolf { variant, .. }) = previous {
@@ -264,9 +279,6 @@ pub(super) fn finalize(
             };
             Appearance::Rabbit { kind }
         }
-        Creature::Sheep => Appearance::Sheep {
-            color: sheep(habitat.farm, region)?,
-        },
         Creature::PolarBear | Creature::Armadillo => Appearance::Plain,
         other => return Err(Error::Unsupported(other)),
     };

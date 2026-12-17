@@ -1,7 +1,7 @@
 use super::*;
 use std::{env, fs};
 
-fn catalog() -> Compound {
+pub(super) fn catalog() -> Compound {
     let bytes = fs::read(env::var_os("CRABGEN_SETTLEMENT_ENTITIES").unwrap()).unwrap();
     crabgen_nbt::decode(
         &bytes,

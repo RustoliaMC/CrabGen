@@ -28,6 +28,7 @@ mod settlement;
 mod templates;
 #[cfg(test)]
 mod tests;
+mod village;
 
 pub use settlement::CUSHION;
 pub use templates::{DROWNED, DrownedAttributes};
@@ -127,31 +128,7 @@ impl Mob {
         if !self.health.is_finite() || self.health <= 0.0 {
             return Err(Error::Mob("Health"));
         }
-        if !self.follow_range.is_finite()
-            || self.follow_range < 0.0
-            || !self.traits.bonus.is_finite()
-        {
-            return Err(Error::Mob("follow_range"));
-        }
-        let modifier = Tag::Compound(Compound::from([
-            (
-                "id".into(),
-                Tag::String("minecraft:random_spawn_bonus".into()),
-            ),
-            (
-                "operation".into(),
-                Tag::String("add_multiplied_base".into()),
-            ),
-            ("amount".into(), Tag::Double(self.traits.bonus)),
-        ]));
-        let follow = Tag::Compound(Compound::from([
-            ("id".into(), Tag::String("minecraft:follow_range".into())),
-            ("base".into(), Tag::Double(self.follow_range)),
-            (
-                "modifiers".into(),
-                Tag::List(TagType::Compound, vec![modifier]),
-            ),
-        ]));
+        let follow = follow_range(self.follow_range, self.traits.bonus)?;
         let brain = Compound::from([("memories".into(), Tag::Compound(Compound::new()))]);
         Ok(Compound::from([
             ("AbsorptionAmount".into(), Tag::Float(0.0)),
@@ -182,6 +159,32 @@ impl Mob {
             ),
         ]))
     }
+}
+
+fn follow_range(base: f64, bonus: f64) -> Result<Tag, Error> {
+    if !base.is_finite() || base < 0.0 || !bonus.is_finite() {
+        return Err(Error::Mob("follow_range"));
+    }
+    let modifier = Tag::Compound(Compound::from([
+        (
+            "id".into(),
+            Tag::String("minecraft:random_spawn_bonus".into()),
+        ),
+        (
+            "operation".into(),
+            Tag::String("add_multiplied_base".into()),
+        ),
+        ("amount".into(), Tag::Double(bonus)),
+    ]));
+    let follow = Tag::Compound(Compound::from([
+        ("id".into(), Tag::String("minecraft:follow_range".into())),
+        ("base".into(), Tag::Double(base)),
+        (
+            "modifiers".into(),
+            Tag::List(TagType::Compound, vec![modifier]),
+        ),
+    ]));
+    Ok(follow)
 }
 
 /// Fresh entity with its final type-specific fields. The

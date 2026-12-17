@@ -4,6 +4,8 @@ mod settlement;
 #[cfg(test)]
 mod tests;
 mod trial;
+mod village;
+pub use village::{Resident, VillageProfile, VillageRules};
 
 use crate::spawn_traits::SpawnTraits;
 use crabgen_data::blocks::{BlockRegistry, StateId};
@@ -21,10 +23,19 @@ pub enum Error {
     #[error("unsupported template block entity state {0:?}")]
     State(StateId),
     /// Unexpected template content.
-    #[error("invalid template block entity field {0}")]
+    #[error("invalid template entity field {0}")]
     Field(&'static str),
-    /// The drowned needs a separate vehicle with a passenger record.
-    #[error("unsupported drowned vehicle {0}")]
+    /// A village biome tag failed to resolve.
+    #[error(transparent)]
+    Biome(#[from] crate::placement::Error),
+    /// Shared animal appearance selection failed.
+    #[error(transparent)]
+    Appearance(#[from] crate::population::Error),
+    /// Unsupported village pool species.
+    #[error("unsupported village resident {0}")]
+    Species(String),
+    /// A vehicle and passenger record are required.
+    #[error("unsupported zombie vehicle {0}")]
     Vehicle(&'static str),
     /// The random source did not accept the equipment bound.
     #[error(transparent)]
@@ -234,12 +245,7 @@ impl Drowned {
     /// After a failure the stream must not be reused.
     pub fn draw(region: &mut impl RandomSource) -> Result<Self, Error> {
         let traits = SpawnTraits::draw(region);
-        region.next_float(); // Pick-up chance is zero at this difficulty.
-        let baby = region.next_float() < 0.05;
-        if baby && f64::from(region.next_float()) >= 0.05 && f64::from(region.next_float()) < 0.05 {
-            return Err(Error::Vehicle("minecraft:chicken"));
-        }
-        region.next_float(); // Door breaking is disabled.
+        let baby = zombie_baby(region)?;
         let weapon = if f64::from(region.next_float()) > 0.9 {
             let item = if region.next_int_bound(16)? < 10 {
                 Weapon::Trident
@@ -262,4 +268,14 @@ impl Drowned {
             shell,
         })
     }
+}
+
+fn zombie_baby(region: &mut impl RandomSource) -> Result<bool, Error> {
+    region.next_float(); // Pick-up chance is zero at this difficulty.
+    let baby = region.next_float() < 0.05;
+    if baby && f64::from(region.next_float()) >= 0.05 && f64::from(region.next_float()) < 0.05 {
+        return Err(Error::Vehicle("minecraft:chicken"));
+    }
+    region.next_float(); // Door breaking is disabled.
+    Ok(baby)
 }
