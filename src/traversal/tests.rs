@@ -294,3 +294,30 @@ fn entire_world_count_and_seek_are_bounded() {
     assert_eq!(regions.next(), Some(last));
     assert_eq!(regions.next(), None);
 }
+
+#[test]
+fn generation_plan_and_shape_iterators_agree_on_all_outlines() {
+    use crate::selection::{Selection, Shape, Size};
+    for shape in Shape::ALL {
+        for center in [[0, 0], [-511, -1], [512, 520]] {
+            let area = Selection::centered(shape, center, Size::Side(2503)).unwrap();
+            let plan = ChunkPlan::from(area);
+            let expected: Vec<_> = area.regions().collect();
+            assert_eq!(plan.regions().collect::<Vec<_>>(), expected);
+            assert_eq!(plan.regions().len(), expected.len());
+            assert_eq!(plan.region_count(), area.region_count());
+            assert_eq!(plan.chunk_count(), area.chunk_count());
+            assert_eq!(plan.regions().last().as_ref(), expected.last());
+            for (i, mask) in expected.iter().enumerate() {
+                let mut positions = plan.regions();
+                assert_eq!(positions.nth(i).as_ref(), Some(mask));
+                assert_eq!(positions.len(), expected.len() - i - 1);
+                assert!(mask.chunks().all(|p| plan.contains(p)));
+            }
+            let mut end = plan.regions();
+            assert_eq!(end.nth(expected.len()), None);
+            assert_eq!(end.len(), 0);
+            assert_eq!(end.next(), None);
+        }
+    }
+}

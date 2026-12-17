@@ -114,6 +114,26 @@ separate review before expansion. Unknown stages and malformed selected
 records fail the plan. This pass does not audit entity or POI stores.
 Supporting generation, time and disk use remain unestimated.
 
+### Generation targets
+
+The library converts a validated `Selection` into a `ChunkPlan` without
+losing the outline. X and Z ranges describe the bounding rectangle.
+Use `contains` or `regions` for actual membership. The bounded generator
+prepares this rectangle plus three rings. Only selected targets become
+full records. Interior corners outside the outline retain the
+`initialize_light` checkpoint and any previous decoration writes. Spawn
+search cannot silently move into an excluded chunk. The [generator
+test](../../src/decorated/tests.rs) compares every selected record of
+a 128-block Superflat star at the origin with the same square, structures
+disabled. It also checks that excluded corners cannot host an exact spawn.
+
+```powershell
+$env:CRABGEN_DATA = (Resolve-Path test/runs/data-dev/26.4).Path
+cargo test --locked -p crabgen --lib decorated::tests::shaped_records -- --include-ignored
+```
+
+### Desktop planning
+
 The [desktop Plan controls](../../src/bin/crabgen-gui/planning.rs)
 keep the simple square form available by default. Enable **More selection
 options** for named shapes, radii, corners, units or adjustments.

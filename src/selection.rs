@@ -242,6 +242,11 @@ impl Selection {
         rows
     }
 
+    pub(crate) fn intersects_regions(&self, lo: RegionPos, hi: RegionPos) -> bool {
+        self.project(lo.z() * 32, hi.z() * 32 + 31, 1024)
+            .is_some_and(|span| span.intersects(lo.x(), hi.x()))
+    }
+
     /// Stream only nonempty masks in the shared region-aligned Hilbert
     /// order. Empty subtrees are pruned before visiting their regions.
     pub fn regions(&self) -> impl FusedIterator<Item = RegionMask> + use<> {
@@ -250,11 +255,7 @@ impl Selection {
         traversal::clipped_hilbert(
             first,
             last,
-            move |lo, hi| {
-                selection
-                    .project(lo.z() * 32, hi.z() * 32 + 31, 1024)
-                    .is_some_and(|span| span.intersects(lo.x(), hi.x()))
-            },
+            move |lo, hi| selection.intersects_regions(lo, hi),
             move |region| selection.rows(region),
         )
     }

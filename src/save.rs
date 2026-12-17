@@ -21,11 +21,10 @@ use crate::{
     ChunkPlan,
     profile::{Dimension, ProfileError, WorldSettings},
 };
-use crabgen_anvil::{ChunkPos, Entry, Region, RegionPos};
+use crabgen_anvil::{ChunkPos, Entry, Region};
 use crabgen_nbt::Document;
 use std::{
     io,
-    ops::RangeInclusive,
     path::{Path, PathBuf},
 };
 
@@ -126,7 +125,7 @@ pub struct Record {
     pub document: Document,
 }
 
-/// Validate a square of full Overworld chunks. Reads only the requested
+/// Validate a selection of full Overworld chunks. Reads only the requested
 /// records and the headers of the regions containing them.
 ///
 /// # Errors
@@ -141,7 +140,7 @@ pub fn verify(
     visit_records(root, settings, chunks, |_| Ok::<(), SaveError>(()))
 }
 
-/// Visit a square of full Overworld chunks in region and store order.
+/// Visit a selection of full Overworld chunks in Hilbert region and store order.
 ///
 /// Reads the stopped save one record at a time. Every selected terrain slot
 /// must exist. Entity and POI slots are optional. Each present record passes
@@ -187,22 +186,20 @@ pub fn visit_dimension<E: From<SaveError>>(
     }
     let folder = root.join(dimension.directory());
     let mut coverage = Coverage::default();
-    for (region, xs, zs) in regions(chunks) {
+    for mask in chunks.regions() {
+        let region = mask.position();
         for store in [Store::Terrain, Store::Entities, Store::Poi] {
             let path = folder.join(store.directory()).join(region.file_name());
             let Some(mut file) = open(&path, store)? else {
                 continue;
             };
-            for z in zs.clone() {
-                for x in xs.clone() {
-                    let pos = ChunkPos::new(x, z);
-                    if let Some(record) = read_record(&path, &mut file, pos, store, dimension)? {
-                        visitor(record)?;
-                        match store {
-                            Store::Terrain => coverage.terrain += 1,
-                            Store::Entities => coverage.entities += 1,
-                            Store::Poi => coverage.poi += 1,
-                        }
+            for pos in mask.chunks() {
+                if let Some(record) = read_record(&path, &mut file, pos, store, dimension)? {
+                    visitor(record)?;
+                    match store {
+                        Store::Terrain => coverage.terrain += 1,
+                        Store::Entities => coverage.entities += 1,
+                        Store::Poi => coverage.poi += 1,
                     }
                 }
             }
@@ -256,23 +253,6 @@ fn read_record(
     }))
 }
 
-fn spans(axis: RangeInclusive<i32>) -> impl Iterator<Item = RangeInclusive<i32>> {
-    let (start, end) = axis.into_inner();
-    (start.div_euclid(32)..=end.div_euclid(32))
-        .map(move |r| start.max(r * 32)..=end.min(r * 32 + 31))
-}
-
-fn regions(
-    plan: &ChunkPlan,
-) -> impl Iterator<Item = (RegionPos, RangeInclusive<i32>, RangeInclusive<i32>)> {
-    spans(plan.z()).flat_map(move |zs| {
-        spans(plan.x()).map(move |xs| {
-            let region = ChunkPos::new(*xs.start(), *zs.start()).region();
-            (region, xs, zs.clone())
-        })
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -280,15 +260,17 @@ mod tests {
     #[test]
     fn visits_clipped_negative_regions_once() {
         let plan = ChunkPlan::square(512, 0, 0).unwrap();
-        let coverage: Vec<_> = regions(&plan).collect();
+        let coverage: Vec<_> = plan.regions().collect();
         assert_eq!(coverage.len(), 4);
-        assert_eq!(coverage[0].0.file_name(), "r.-1.-1.mca");
-        assert_eq!(coverage[0].1, -16..=-1);
-        assert_eq!(coverage[3].2, 0..=15);
+        assert_eq!(coverage[0].position().file_name(), "r.-1.-1.mca");
+        assert_eq!(coverage[0].chunks().next(), Some(ChunkPos::new(-16, -16)));
+        assert_eq!(coverage[0].chunks().last(), Some(ChunkPos::new(-1, -1)));
+        assert_eq!(coverage[2].chunks().last(), Some(ChunkPos::new(15, 15)));
+        assert!(coverage.iter().all(|mask| mask.chunk_count() == 256));
         assert_eq!(
             coverage
                 .iter()
-                .map(|(_, x, z)| x.clone().count() * z.clone().count())
+                .map(|mask| mask.chunks().count())
                 .sum::<usize>(),
             1024
         );

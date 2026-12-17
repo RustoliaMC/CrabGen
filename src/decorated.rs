@@ -102,7 +102,7 @@ pub enum Error {
     Bonus(#[from] bonus::Error),
     /// Missing candidate in a bounded spawn search.
     #[error(
-        "spawn search needs chunk {0:?} outside the selected square. Recenter the square or use --spawn-at-center"
+        "spawn search needs chunk {0:?} outside the selection. Recenter the area or use --spawn-at-center"
     )]
     SpawnOutside([i32; 2]),
     /// A linked structure would be missing from the save.
@@ -196,6 +196,7 @@ pub(crate) enum Compute<'a> {
 }
 
 struct Grid {
+    targets: ChunkPlan,
     first: [i32; 2],
     last: [i32; 2],
     width: usize,
@@ -215,13 +216,15 @@ impl Grid {
         Ok(Self {
             first,
             last,
+            targets: plan.clone(),
             width: side(first[0], last[0])?,
             depth: side(first[1], last[1])?,
         })
     }
 
     fn is_target(&self, at: [i32; 2]) -> bool {
-        (0..2).all(|i| (self.first[i] + HALO..=self.last[i] - HALO).contains(&at[i]))
+        self.targets
+            .contains(crabgen_anvil::ChunkPos::new(at[0], at[1]))
     }
 
     fn origin(
@@ -342,8 +345,8 @@ impl Grid {
         let [x, z] = [0, 1].map(|k| (at[k] - self.first[k]).min(self.last[k] - at[k]));
         match x.min(z) {
             0 => Some(record::Stage::Terrain(flat)),
-            1 | 2 => Some(record::Stage::InitializeLight),
-            _ => None,
+            _ if self.is_target(at) => None,
+            _ => Some(record::Stage::InitializeLight),
         }
     }
 

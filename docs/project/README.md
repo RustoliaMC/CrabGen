@@ -43,6 +43,7 @@ offline on **Windows and Linux x86-64**. Server-specific exports are
 | Applying configured features | [Nested placements](branches.md), [ores](ores.md), [lava lakes and sulfur pools](lake.md), [geodes](geode.md), [monster rooms](rooms.md), [underwater magma](magma.md), [simple blocks](simple-blocks.md), [block columns](columns.md), [trees](trees.md), [multiface growth](multiface.md), [icebergs](icebergs.md), [ice caves and dripstone](ice-caves.md), [lush caves](lush.md), [disks and springs](deposits.md), [ice and snow](freeze.md), [live neighborhoods](neighborhood.md) and [postprocessing](postprocess.md) |
 | Creating a new world's settings | [Fresh metadata](fresh-save.md), [initial spawn](spawn.md) and [bonus chest](bonus.md) |
 | Multiple worlds, command workflows, recovery and local IPC | [Job management](job-management.md) |
+| [Generation targets](selection.md#generation-targets) | Use the selected outline for full terrain, support records, spawn and readback. |
 | Parallel generation inside one world and dimension | [Shared CPU pool](scheduler.md), [traversal](traversal.md) and [single-world scheduling](generation-pipeline.md#parallel-generation-within-one-world) |
 | Selection, traversal, neighborhood dependencies and stage ordering | [Selection geometry](selection.md) and [generation pipeline](generation-pipeline.md) |
 | Measurement, fairness, memory and realistic workloads | [Performance plan](performance.md) |
