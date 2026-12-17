@@ -137,3 +137,39 @@ separately.
   No record differed solely by a missing `keepPacked` flag. An inventory
   reader must preserve unrelated contents and consume a loot table only
   once.
+
+## Revised structure and inventory records
+
+The [host correction](https://github.com/RustoliaMC/Rustolia/commit/1ac7a65ef5436b04844a94412d649431f3f012db)
+uses byte tags for mineshaft crossing directions and samples the original
+ocean floor at the start of each cold ruin layer. The depth scan still
+reads previous writes. Fresh unopened loot chests retain their table and
+seed and omit an empty inventory. The inventory test also rejects unrelated
+metadata and verifies that the same loot cannot be claimed twice.
+
+Repeating the 1,024-owner capture with those changes and [linked
+activation](bubble-edge-26.3.md#player-delivery-and-restart) gave the
+following results against both frozen saves.
+
+| Comparison | Chunks matching both trials |
+| --- | ---: |
+| Typed structures | 1,022 |
+| Structures retaining key order | 1,016 |
+| Typed block entities by position | 1,024 |
+| Block entities retaining key and list order | 960 |
+| Original five fields | 367 |
+
+All 199 block entities matched by position. The remaining four typed
+structure differences were `hps` bytes on mineshaft corridor children 46
+and 89 at (1016, 1014) and children 124 and 163 at (1036, 1016).
+Those spawners exist in the generated chunks. A source start serialized
+before the placement can miss that update. Changing every spider corridor
+would also change two correctly false entries.
+
+At least one trial matched all five fields on 420 chunks. All 1,572,864
+quart samples matched, with 46,620 stable block differences and 726 unseen
+variants. The host retained 43,288 marks on 231 owners. It had 67,236
+block ticks and 44,834 fluid ticks. Relative to the first save it lacked
+8,248 block ticks and 6,198 fluid ticks and added 7,057 and 137,
+respectively. A matching structure record alone cannot establish terrain
+or tick parity.

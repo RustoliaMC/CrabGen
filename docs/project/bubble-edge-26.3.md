@@ -84,5 +84,34 @@ An edge change requires each face neighbor's column to be included.
 A missing destination, stale snapshot or unsupported callback requires
 retaining all original marks and queues. Commit the entire group together
 after revalidating every dependency. The single-column API still rejects
-bubble changes at the edge. The [host](rustolia-26.3.md) needs its own publication
-and restart tests.
+bubble changes at the edge. The [host](rustolia-26.3.md) exercises the same
+pair through a live connection.
+
+## Player delivery and restart
+
+Use the [isolated Rustolia setup](rustolia-26.3.md#integrated-requests-and-restart)
+with the structure-free 26.3 binding. From that checkout, set an unused
+capture path and run the test on its own.
+
+```powershell
+$env:CRABGEN_EDGE_CAPTURE_263 = Join-Path (Resolve-Path target).Path "edge-$(New-Guid)"
+cargo test --locked --release -p rustolia --test crabgen_live -- --ignored --exact edge::frozen_edge_callbacks_survive_restart --nocapture
+```
+
+The player connected at (1036, 1015), crossed east and returned. The
+packet contained all seven downward bubbles. The western owner had four
+block ticks and 33 fluid ticks. The eastern owner had no block ticks
+and six fluid ticks, with the three incoming requests first. The test
+read the eastern owner directly on its tick thread and checked both
+saved chunks after shutdown. The player rejoined with the edit intact
+and the same queues. Both owners had empty postprocessing lists.
+Simulation stayed frozen throughout. This verifies scheduling and
+persistence, leaving execution of the scheduled ticks open.
+
+The host joins fresh columns when a callback needs another writable
+destination. It replays the group from the original images in X-fast
+order. Publication requires the full read neighborhood and every
+destination write guard. A previously visible chunk still only qualifies
+for [queue changes](window-26.3.md#movement-into-a-retained-column).
+The four stock controls agree on this pair. Other visit orders and
+larger groups still need separate evidence.

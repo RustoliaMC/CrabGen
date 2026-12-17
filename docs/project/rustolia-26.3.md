@@ -265,7 +265,11 @@ network delivery. Matching frozen queues does not verify execution of
 the scheduled effects. This measurement is limited to one player target
 in a normal Overworld with structures disabled.
 See [the nine-chunk comparison](window-26.3.md) for the first wider
-measurement with the same provider and control worlds.
+measurement with the same provider and control worlds. The
+[paired delivery test](bubble-edge-26.3.md#player-delivery-and-restart)
+checks cross-border callbacks directly on the second owner before and
+after the player moves. The [larger comparison](square-26.3.md#linked-activation-across-fresh-owners)
+uses two seeds and forced tickets.
 
 ## Trial chamber request
 

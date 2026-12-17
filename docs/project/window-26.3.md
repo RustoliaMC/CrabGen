@@ -218,3 +218,15 @@ and 19 water ticks. Both cold owner windows still matched the four
 structure-free controls, and the separate pilot matched six saves.
 Visible block changes, repeated concurrent changes and the execution
 of these queued ticks need further coverage.
+
+## Repeated windows after linked activation
+
+After adding [cross-border callback delivery](bubble-edge-26.3.md#player-delivery-and-restart),
+the cold windows at (1024, 1024) and (1026, 1023) each matched the four
+structure-free saves on 884,736 block states and 13,824 biomes. The
+first had 46 block ticks and 107 fluid ticks. The second had five block
+ticks and 39 fluid ticks. All ordered lists matched, with no pending
+marks in either window. The pilot comparison also matched all six
+controls on the packet, lighting, heightmaps and pending work.
+The [chamber window](trial-window-26.3.md#linked-activation) still has
+pending work on its northern neighbor.

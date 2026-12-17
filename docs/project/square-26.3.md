@@ -315,3 +315,34 @@ was air and the other leaves. All of those cells were air at the
 leaf placement before tuning saved tick lists. See the [structure-enabled
 capture](structure-square-26.3.md#first-complete-structured-square) for
 a separate workload at seed 12345.
+
+## Linked activation across fresh owners
+
+Repeat the two structure-free captures with the [paired
+transition](bubble-edge-26.3.md#player-delivery-and-restart) and
+[falling neighbor rules](activation-bubble-26.3.md#falling-blocks-and-caps).
+The four forced passes use separate temporary worlds. A callback can
+reach a second eligible owner in the same fresh window. The union of
+these captures does not reconstruct a continuous exploration history.
+
+| Field | Seed 12345, four trials | Seed 0, two trials |
+| --- | ---: | ---: |
+| Stable equal blocks | 100,584,876 | 100,256,684 |
+| Stable block differences | 37,780 | 189,373 |
+| Matched an observed block variant | 39,047 | 173,797 |
+| Unseen block variant | 1,593 | 43,442 |
+| Stable equal quart samples | 1,572,864 | 1,572,864 |
+| Owners with pending marks | 96 | 174 |
+| Pending owner marks | 18,559 | 30,994 |
+| Owner block / fluid ticks | 67,714 / 12,198 | 213,911 / 1,677 |
+| Ordered block / fluid lists matching every trial | 763 / 901 | 232 / 877 |
+| All five fields equal to every trial | 385 | 39 |
+| All five fields equal to at least one trial | 515 | 44 |
+
+Relative to the first trial at seed 12345 the host lacked 6,797 block
+ticks and 3,564 fluid ticks and added 6,188 and four. At seed zero it
+lacked 91,537 block ticks and 2,127 fluid ticks and added 92,849 and 15.
+Both seed-zero controls retained 16 marks missing from the host.
+The [tree investigation](https://github.com/RustoliaMC/CrabGen/issues/208)
+checks placement history separately. These counts include all generation
+stages before simulation and cannot attribute a difference to one stage.

@@ -106,3 +106,19 @@ A further 126 positions still matched one of the two observed variants.
 The host retained 342 marks on three chunks. The deficits of eight block
 ticks and 53 fluid ticks remained. The [larger comparison](structure-square-26.3.md#first-complete-structured-square)
 shows discrepancies outside this window.
+
+## Linked activation
+
+The next [fresh activation check](bubble-edge-26.3.md#player-delivery-and-restart)
+left 129 marks on one owner at (1022, 1028). That owner also accounted
+for all 42 missing fluid ticks. Two other owners at (1022, 1029) and
+(1022, 1030) still lacked eight gravel ticks between them. The host
+stored eight block ticks and 18 fluid ticks across the window.
+
+The cold window matched both controls at 884,579 block positions and
+one control at another 126. The 31 stable differences included 13 dirt
+versus sand states, 11 water sources versus bubbles, three lapis ore
+variants, two granite versus diorite states and two lichen differences.
+The nine typed structure compounds, vault and all quart samples matched
+both controls. All 36 block entities again matched by position on cold
+login and after restart. Four outer lists still differed in order.
