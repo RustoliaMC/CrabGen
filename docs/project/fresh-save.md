@@ -35,7 +35,8 @@ document. A successful launch alone cannot establish that the seed survived.
   clearance, a safe floor and coverage around spawn remain the caller's
   responsibility. In the [pilot](vanilla-26.4.md) at seed 12345, the two
   normal runs saved spawn at (96, 145, −32) and the two default-CPU frozen
-  runs at (96, 146, −32). Automatic spawn selection needs separate evidence.
+  runs at (96, 146, −32). The [initial spawn search](spawn.md)
+  reproduced both positions using the corresponding final block states.
 
 ## State created by vanilla
 

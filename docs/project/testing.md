@@ -5,8 +5,8 @@ Minecraft Java Edition 26.4. The comparator can inspect completed experiments
 without starting Java. For current Rust checks see [density and saved
 biomes](density-26.4.md), [terrain with carving](terrain-26.4.md),
 [heightmaps](heightmaps.md), [aquifers](aquifers.md), [ore veins](veins.md),
-[block states](../../crates/crabgen-data/BLOCKS.md)
-and [metadata startup and reload](fresh-save.md). None of these checks
+[block states](../../crates/crabgen-data/BLOCKS.md),
+[metadata startup and reload](fresh-save.md) and [spawn selection](spawn.md). None of these checks
 establishes full save parity. For worker-count checks, see the
 [terrain benchmark and opt-in tests](scheduler.md#terrain-benchmark). Use the
 [isolated terrain checkpoint](proto.md) to test stock continuation and
@@ -18,6 +18,8 @@ separately. For the in-memory encoder, compare [terrain record fields](terrain-r
 and ordered postprocessing lists. A candidate position does not guarantee a
 structure will start there. Check [weighted retries and generation points](starts.md)
 against stock structure decisions over both pilot squares and their neighbors.
+Compare [mineshaft child tags and packed references](mineshafts.md) before
+interpreting spawner changes in stopped saves.
 Check the [saved structure input replay](structure-inputs.md) for the
 frozen pilot neighbors. Check [template geometry](templates.md) against the
 stock block state and structure transforms. [Decoration scheduling](decoration.md)
