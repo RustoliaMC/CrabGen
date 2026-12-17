@@ -1,19 +1,32 @@
 # CrabGen engineering standards
 
-CrabGen targets offline Minecraft Java Edition world generation in safe Rust. The
-current reference is the unmodified 26.4 server. Read the relevant implementation,
-tests and [pilot results](docs/project/vanilla-26.4.md) before changing generation behavior.
+**Prioritize live Minecraft Java Edition 26.3 generation in Rustolia.**
+CrabGen supplies the same safe Rust generation library to Rustolia and
+the standalone CLI and egui application. The workspace currently implements
+26.4. Preserve its provider, working features and regression suite. Treat
+26.3, live integration and the package split as planned until tested.
 
-Use the [1.0.0 specification](docs/project/specification-1.0.md),
-[architecture](docs/project/architecture.md) and [roadmap](docs/project/roadmap.md)
-when planning changes. Prioritize [vanilla parity](docs/project/roadmap.md#vanilla-parity-first)
-on Windows and Linux x86-64. Use stock Java 26.4 as the sole generation
-reference, performance baseline and save compatibility test runtime. Write
-the vanilla save layout directly. Defer Fabric, Paper, Folia and Canvas
-exports, fixtures and server tests until export work resumes. Keep server
-choices out of generation, scheduling and job configuration.
-Keep the [Anvil package](docs/project/anvil-library.md#independent-distribution)
-usable independently of the application.
+Read the [specification](docs/project/specification-1.0.md),
+[architecture](docs/project/architecture.md) and [migration order](docs/project/roadmap.md#migration-order)
+before restructuring. Start with a player request for new Overworld terrain.
+Verify the stage against stock, run it on Rustolia's workers and follow the
+chunk through [client delivery and reload](docs/project/testing.md#live-generation-in-rustolia).
+Track which stages CrabGen supplies. An offline benchmark or an intermediate
+terrain result alone cannot establish live support.
+
+Keep the existing Cargo workspace. Extract the application packages alongside
+this work without making the split or offline save support prerequisites for
+live generation. Preserve entry points and Windows and Linux x86-64 support.
+Check the relevant implementation, fixtures and [evidence](docs/project/feature-matrix.md)
+before changing a stage.
+
+**Unmodified vanilla Java of the same release defines generation correctness
+for both consumers.** Use stock 26.3 for 26.3 and stock 26.4 for 26.4,
+including performance baselines and save compatibility. When Canvas, Paper
+or Rustolia disagrees with stock, follow vanilla and document the difference.
+Check plugin effects separately. Do not introduce a parity toggle, intentional
+gameplay fix or alternative placement policy. The [26.4 pilot](docs/project/vanilla-26.4.md)
+cannot qualify 26.3.
 
 ## Safety and failure handling
 
@@ -100,14 +113,28 @@ Apply the following conventions when writing and reviewing Rust.
 
 ## Architecture and module boundaries
 
-- CrabGen has two user interfaces by design. Use **egui** for the desktop GUI
-  and the **CLI** for headless and scripted use. Keep egui optional so the CLI
-  builds and runs without a display or GUI dependencies.
-- Keep the library independent of both interfaces and the server. Route GUI
-  actions and CLI commands through the same typed requests, defaults, validation
-  and progress events. The GUI should call the library directly and offer the
-  equivalent CLI command for copying. Keep math independent of I/O and storage
-  independent of generation. Java and Python are development tools.
+- Expose incremental, in-memory stages through `crabgen-engine`. Bind a
+  provider once per world. Accept host-owned worker state and neighbors.
+  Return changed chunks and pending effects without file I/O, UI, IPC, a
+  running server, a private scheduler or a serialize-and-reload step.
+- Put verified shared algorithms and stage contracts in `crabgen-worldgen`.
+  Keep release-specific behavior in `versions/java-26-3` and
+  `versions/java-26-4`. Validate the version, DataVersion and registry
+  fingerprints before mutation. Do not copy an entire provider or assume
+  that numeric IDs, array layouts or partial statuses transfer across versions.
+- Rustolia supplies tickets, worker budgets, region ownership, callbacks,
+  activation, simulation and live persistence. CrabGen owns generation
+  through initial lighting, spawn and population. Replace duplicate server
+  paths only after same-version verification. Install each effect once.
+- Route the headless `crabgen-cli` and native egui `crabgen-gui` through
+  `crabgen-app` for shared requests, validation, defaults, progress and
+  offline job control. Keep command copying and existing launch commands
+  working. Exclude GUI dependencies from headless builds. Keep the offline
+  scheduler out of Rustolia. Java and Python are development tools.
+- Write the native vanilla layout only for new or stopped saves. Keep
+  [Anvil](docs/project/anvil-library.md#independent-distribution) and NBT
+  independently usable. Fabric, Paper, Folia and Canvas exports remain
+  deferred. Rustolia uses the library directly.
 - Prefer focused modules, private fields and the narrowest useful visibility.
   Introduce crates for concrete boundaries. Distinguish block, chunk
   and region coordinates, seeds and registry IDs with domain types where mixing
@@ -120,21 +147,26 @@ Apply the following conventions when writing and reviewing Rust.
 
 ## Determinism and vanilla compatibility
 
-- A fixed version, seed, generation settings, selection and ordering policy must
-  reproduce decoded output across worker counts, tile sizes, execution speeds,
-  pause/resume and build profiles. Verify each supported architecture. Do not
-  derive generation decisions from wall time, entropy, worker IDs, completion
-  order or randomized map iteration.
+- For equivalent inputs, neighbor history, random streams and execution
+  order, reproduce deterministic decoded fields across worker counts, tile
+  sizes, pause/resume, build profiles and supported platforms. Do not use
+  worker IDs, wall time, incidental completion order or map iteration as
+  substitutes for vanilla ordering or randomness.
+- Preserve vanilla's order-dependent outcomes and entity-local randomness.
+  Replay each observed placement order against stock with the same starting
+  state. Never force all orders to pick one winner. Record unexplained
+  differences, including ambiguous ordering, as open issues.
 - Reproduce the version's random sources, draw order and seed derivation.
   Use explicit wrapping operations for Java overflow and checked arithmetic
   for input sizes and offsets. Use Euclidean division and remainder for negative
   chunk coordinates. Preserve floating-point precision and evaluation order.
   Avoid fast-math and unverified fused operations. Check optimized and SIMD
   paths against the scalar reference.
-- Declare neighboring reads, writes and dependencies. Order conflicting feature
-  placements deterministically. Never let region boundaries change generation.
-  Persist pending simulation work for Minecraft. Keep gameplay simulation out
-  of the offline engine.
+- Declare stage dependencies and neighboring reads and writes. Preserve
+  earlier visible changes across region and batch boundaries. Discard
+  failed mutations and associated placement progress together. Hand
+  pending ticks and entity requests to the host. Keep simulation outside
+  the engine.
 - Test Rust repeatability separately from vanilla compatibility. Vanilla varied
   even in frozen trials. Preserve mismatches, investigate causes and never hide
   differences with a global tolerance or seed-specific fixes. Record version,
@@ -145,10 +177,14 @@ Apply the following conventions when writing and reviewing Rust.
 
 ## Performance and concurrency
 
+- Keep generation and waits for neighbors off the server tick path. Bound
+  in-flight work, coalesce shared demand and discard stale results. Verify
+  [player request latency and tick impact](docs/project/performance.md#live-exploration)
+  from the first live trial.
 - Design for [parallel generation within a single job](docs/project/generation-pipeline.md#parallel-generation-within-one-world).
   Independent chunks in one dimension and region must be able to use multiple
-  workers from the shared CPU pool. Keep file publication separate from CPU
-  scheduling. Test actual overlap and compare decoded output with one worker.
+  workers from the host's CPU budget. Keep file publication separate from CPU
+  scheduling. Test actual overlap and compare equivalent runs with one worker.
 - Prefer owned data, immutable shared inputs, bounded worker pools and queues,
   explicit memory budgets and cooperative cancellation. Propagate worker
   failures. Avoid nested pools, per-chunk threads and global mutable state.
@@ -221,5 +257,10 @@ cargo doc --workspace --all-features --no-deps --locked
 For Python tooling, run `python -m unittest discover -s test/vanilla -v`
 from the repository root in the project environment.
 Follow the [reference runner instructions](docs/project/testing.md)
-when testing vanilla parity. Keep large server experiments separate from routine
-unit tests. Report observed results and remaining gaps.
+when testing vanilla parity. Pin the JAR, data, version and settings for each
+fixture. Keep large server experiments separate from routine unit tests.
+For shared changes run both providers' applicable regressions. Verify library
+and headless builds independently from the all-features build. For live
+integration check overlapping requests, cancellation, region boundaries,
+activation and reload against matching vanilla inputs. Report observed
+results, skipped checks and remaining gaps.

@@ -75,12 +75,13 @@ The experiment is limited to 32 chunks on each axis. See the
 [desktop steps](docs/user-guide/README.md#create-a-test-world) and
 [remaining parity gaps](docs/project/decorated.md#woodland-mansion-and-stronghold).
 
-## Road to offline generation
+## Development direction
 
-The goal is to generate vanilla Java Edition 26.4 saves in Rust on Windows
-and Linux x86-64. The first test case uses the square above and seed `12345`.
-The [roadmap](docs/project/roadmap.md) describes the steps from reading
-region files to generating a world that Minecraft can open and extend.
+The [first priority](docs/project/roadmap.md#migration-order) is generating
+Java 26.3 chunks as players explore Rustolia. The standalone application
+will use the same Rust library. The current build targets 26.4. Its CLI,
+native egui desktop and 26.4 tests will remain in the workspace. Each
+provider will be checked against the matching unmodified Minecraft server.
 
 How closely do two runs of Minecraft itself agree? In our [six vanilla
 trials](docs/project/vanilla-26.4.md), every run saved all 1,024 chunks.

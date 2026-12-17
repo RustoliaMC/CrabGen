@@ -1,38 +1,79 @@
 # CrabGen 1.0.0 product specification
 
-**Approved target for development · Minecraft Java Edition 26.4 · Windows and Linux x86-64**
+**Primary target · Minecraft Java Edition 26.3 · Windows and Linux x86-64**
 
-This document defines the release requirements. The [feature matrix](feature-matrix.md)
-tracks evidence and gaps. The [command reference](../user-guide/commands.md) covers
-the software that works today. Names and syntax in design examples are proposals.
+This specification defines the 1.0.0 requirements. The current build has a
+26.4 provider. Keep its capabilities and regression tests while developing
+26.3. The [feature matrix](feature-matrix.md) records evidence by version.
+The [command reference](../user-guide/commands.md) describes what runs today.
 
 ## Release promise
 
-A user can create a playable **vanilla Java 26.4** save or extend a compatible,
-stopped vanilla save without starting Minecraft. CrabGen uses multiple CPU
-cores to generate a single world. One process can also generate several worlds
-concurrently under a shared CPU, memory and disk budget. A desktop user can
-copy an equivalent CLI invocation. A headless user can disconnect, reconnect
-and manage work locally.
+**The first delivery priority is live generation as players explore Rustolia
+on Java 26.3.** A player entering new terrain must receive playable chunks
+on demand without pregenerating an area or stopping the server. The
+[first integration](roadmap.md#migration-order) exercises one verified
+stage in a running server. G3 requires CrabGen to supply every stage.
 
-The two reference points serve different purposes. **Chunky defines the user
-workflows. Stock Java 26.4 defines the world data.** Target the offline
-equivalents of Chunky's [commands](https://github.com/pop4959/Chunky/wiki/Commands),
+The standalone application uses the same Rust library to create playable
+vanilla worlds, extend compatible stopped saves and manage offline jobs.
+Once the version data is ready, generation runs on the CPU without a
+Minecraft Java server, JVM or Python runtime.
+
+The standalone CLI and native egui desktop remain first-class interfaces.
+A user can generate a single world on multiple cores or run multiple worlds
+under shared CPU, memory and disk limits. Desktop users can copy an equivalent
+CLI command. Headless users can disconnect, reconnect and manage work locally.
+
+## Generation correctness
+
+**The unmodified Minecraft Java Edition server for the selected release
+defines correctness for both consumers.** Compare 26.3 with stock 26.3 and
+26.4 with stock 26.4. Qualify each capability separately. Existing 26.4
+results remain regression evidence for that version only.
+
+Preserve vanilla quirks, random draws, neighboring writes and the effects of
+generation order. Compare like inputs and observable execution histories.
+When vanilla varies, retain the cases, identify the cause where possible and
+document the variation. An unexplained difference remains open. Do not add
+alternative algorithms or a setting to change parity behavior.
+
+If Canvas or Paper differs, follow vanilla and document the discrepancy.
+Check Rustolia's generation before plugin changes and test host callbacks
+separately. Chunky informs the standalone [commands](https://github.com/pop4959/Chunky/wiki/Commands),
 [shapes](https://github.com/pop4959/Chunky/wiki/Shapes) and
-[task controls](https://github.com/pop4959/Chunky/wiki/Tasks). Validate behavior
-independently. No server, plugin, connected player, Java or Python runtime is
-required to run the production generator. Generation runs on the CPU.
+[task controls](https://github.com/pop4959/Chunky/wiki/Tasks) only.
+
+## Shared generation and Rustolia
+
+| Requirement | Behavior required for 1.0.0 |
+|---|---|
+| G1 · Version isolation | Bind each world to an exact provider, registry, seed and settings. Prioritize 26.3 and preserve existing 26.4 behavior. Reject unsupported data, stages and mixed versions before mutation. |
+| G2 · Incremental generation | A Rust caller can request individual stages in memory, supply the required neighbors and reuse worker state. Cover structures, biomes, terrain, decoration, initial lighting, population, spawn and finalization. Return pending work and all affected chunk data without a save or a private worker pool. |
+| G3 · Rustolia integration | Rustolia uses CrabGen as its sole generation implementation for 26.3 across the dimensions and presets in W3. The host owns tickets, region access, scheduling, plugin callbacks, live entities, later simulation and persistence. Verify each replacement before retiring the duplicate server path. |
+
+A live request may encounter saved, partial or already requested terrain.
+Preserve existing edits and completed work. Bound work in flight and keep
+generation and waits for dependencies off the server tick path. A player
+leaving must not cancel work another player still needs. Reject stale results
+and apply structures, residents and scheduled updates exactly once. Rustolia
+alone writes its active save.
+
+Verify [live exploration](testing.md#live-generation-in-rustolia) through
+client delivery, unload and restart. Measure request-to-playable latency
+and tick impact separately from offline throughput. The following standalone
+requirements apply to the offline application.
 
 ## World creation and expansion
 
 | Requirement | Behavior required for 1.0.0 |
 |---|---|
-| W1 · New save | Select name, destination, version and seed. Create a complete vanilla 26.4 save that stock Minecraft can open, save and extend. Refuse a conflicting destination. Default to the normal Overworld. |
+| W1 · New save | Select name, destination, version and seed. Create a complete vanilla save that the matching stock server can open, save and extend. Refuse a conflicting destination. Default to the normal Overworld. |
 | W2 · Seed | Accept signed 64-bit numbers including zero, Minecraft-compatible text and a random choice. Distinguish empty input from zero. Resolve randomness once, show the effective seed and persist it before scheduling. |
 | W3 · Dimensions | Support Overworld, Nether and End. Support normal, large biomes, amplified and superflat Overworld presets. Resolve independent selections per dimension under one shared world definition. |
 | W4 · Settings | Support structures, game mode, difficulty, hardcore, cheats, bonus chest, game rules, world border and default or explicit spawn. Validate combinations against the version. Persist settings and honor generation effects. |
-| W5 · Existing save | Inspect a stopped 26.4 world, inherit its settings and generate missing chunks. Preserve existing full chunks, player edits, player files, entities, inventories, points of interest and unrelated metadata. Repeating a completed request skips it. |
-| W7 · Compatibility | Only built-in vanilla generation data and supported 26.4 settings. Reject incompatible versions, required upgrades or blending, custom generators, unsupported packs or ambiguous layouts before mutation. Explain the reason and offending input. |
+| W5 · Existing save | Inspect a stopped world of a supported version, inherit its settings and generate missing chunks. Preserve existing full chunks, player edits, player files, entities, inventories, points of interest and unrelated metadata. Repeating a completed request skips it. |
+| W7 · Compatibility | Use only built-in vanilla generation data and settings supported by the selected provider. Reject incompatible versions, required upgrades or blending, custom generators, unsupported packs or ambiguous layouts before mutation. Explain the reason and offending input. |
 
 Use the [version support rules](version-support.md) for data acquisition,
 vanilla save qualification and partial chunks. Selecting a Nether area never silently
@@ -44,8 +85,9 @@ separately in the plan.
 
 **S1 · Shapes.** Support square (default), rectangle, circle, ellipse, triangle,
 diamond, pentagon, hexagon and star. Rectangle and ellipse accept independent
-X and Z extents. Shape determines membership. The only traversal strategy in
-1.0.0 is region-aligned Hilbert order.
+X and Z extents. Shape determines membership. Use region-aligned Hilbert order for offline
+region traversal. Rustolia schedules live requests through its chunk tickets.
+Neither policy dictates the order of overlapping feature writes.
 
 **S2 · Input.** Accept explicit block coordinates, world spawn, the saved world
 border or two opposite corners. Support radius, separate radii, full side or
@@ -96,12 +138,14 @@ make that dependency explicit.
 - **J5 · Parallel generation within one job.** Run independent chunk stages
   in parallel within a single dimension, even when the entire selection fits
   in one region. With sufficient ready work and memory, one job can use all
-  workers allowed by J3. Support a single worker as well. For fixed inputs,
-  varying worker count or completion order must preserve decoded world data.
+  workers allowed by J3. Support a single worker as well. For fixed inputs and
+  the same observable placement order, changing workers must preserve
+  deterministic decoded fields. Test other valid orders against vanilla.
 - **I1 · Interfaces.** Provide a headless CLI and optional egui desktop UI.
-  Both use the same plans, defaults, validation and controls. Support multi-job
-  configuration files, a copyable CLI equivalent and benchmark and version
-  information. A headless build has no GUI dependencies.
+  Both use the same application crate for plans, defaults, validation and
+  controls. Support multi-job configuration files, a copyable CLI equivalent
+  and benchmark and version information. A headless build has no GUI
+  dependencies.
 - **I2 · Background work.** Provide a local background runner and same-user
   interprocess communication (IPC). Closing a client leaves background jobs
   running. Support reconnect, status, submission and control from another local
@@ -132,33 +176,38 @@ There is no world visualization requirement in this release.
 
 ## Completion criteria
 
-A completed generation job has reconciled every requested chunk as either
-previously complete or durably generated. The save includes correct metadata,
-structure references, lighting, pending updates and population. It opens,
-saves, reopens and extends beyond the selected area in stock Java 26.4.
-A failed or incomplete job cannot report success or 100% completion.
+**Shared engine and live server.** Exercise the same 26.3 generation stages
+through an independent library caller, the application and Rustolia. Compare
+with stock at stage boundaries and at completion. Verify overlapping player
+requests, unload and reload, entity activation, edited chunks, restart and
+continued exploration across region and dimension boundaries.
 
-Require independently verified repeatability, vanilla comparisons, safe save
-handling, single-world parallelism, multi-job operation and platform
-qualification. See the [release gates](roadmap.md#release-checklist). Do not
-substitute a percentage of matching air blocks for evidence of parity.
+**Standalone application.** A completed job accounts for each requested chunk
+as previously complete or durably generated. The save includes metadata,
+structure references, lighting, pending updates and population. A disposable
+copy opens, saves, reopens and extends in the matching stock release.
+Failed or incomplete jobs cannot report success or 100% completion.
+
+Require independently verified repeatability under controlled conditions,
+vanilla comparisons, safe save handling, single-world parallelism, multi-job
+operation and platform qualification. Review the [release gates](roadmap.md#release-checklist).
+A global block-match percentage cannot demonstrate parity.
 
 ## Deferred work
 
-**W6 · Convenience exports.** Revisit Fabric, Paper, Folia and Canvas after
-vanilla parity. Keep this ID for tracking. No server selection, export
-conversion, third-party fixtures or third-party server tests are required
-for the current release plan. See [deferred exports](version-support.md#deferred-exports).
+**W6 · Convenience exports.** Fabric, Paper, Folia and Canvas save conversion
+and export testing remain [deferred](version-support.md#deferred-exports).
+Rustolia consumes the library in memory under G3.
 
 ## Explicit exclusions
 
-- Writing or modifying server-specific layouts, including Bukkit, CraftBukkit
-  and Spigot. Only the standard vanilla layout is in scope.
-- Custom world generation datapacks, mods, server-specific generator behavior,
-  running-server integration, plugin APIs, player permissions and arbitrary
-  layout definitions. Existing unsupported content must produce diagnostics.
-- Upgrades, old-world blending, automatic corruption repair and support for
-  versions other than Java 26.4. The architecture must accept future versions.
+- Standalone writes to active saves or server-specific layouts, including
+  Bukkit, CraftBukkit and Spigot. The standalone writer uses vanilla layouts.
+- Custom generation datapacks, mods, server-specific terrain behavior,
+  plugin APIs inside CrabGen, player permissions and arbitrary layout
+  definitions. Diagnose unsupported content before writing.
+- Upgrades, downgrades, old-world blending, automatic corruption repair
+  and release targets beyond Java 26.3 and the retained 26.4 provider.
 - Alternate traversal patterns, custom pattern files, GPU generation,
   distributed execution, network administration, a TUI, maps, renderers,
   live chunk views, terrain previews and noise visualizations.

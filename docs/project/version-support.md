@@ -1,16 +1,16 @@
 # Vanilla versions and save compatibility
 
-**First target for 1.0.0** · Minecraft Java Edition 26.4, DataVersion 5136.
-The [planner](../user-guide/README.md) currently works without reading or
-writing saves. Each future game version will need its own generation rules
-and native save format. Qualify Windows and Linux x86-64 independently.
+**Primary target** · Java 26.3 (DataVersion 5023). **Existing provider** ·
+Java 26.4 (5136). Keep the 26.4 implementation and its fixtures separate
+from new 26.3 evidence. Qualify Windows and Linux x86-64 independently.
 Keep the [Anvil library](anvil-library.md) independent of game versions.
 
 ## Vanilla save qualification
 
-The unmodified 26.4 server supplies the worlds for [parity comparisons](testing.md).
-It will also set the [performance baseline](performance.md) and test copies
-of CrabGen's output once the offline Rust generator can write saves.
+Use the unmodified server for the exact provider version for
+[parity comparisons](testing.md), the [performance baseline](performance.md)
+and checks on disposable copies of standalone output. Rustolia consumes
+the [in-memory engine](architecture.md#rustolia) and owns live persistence.
 
 1. Inspect stock fixtures to establish the layout and settings for each
    dimension. The [pilot](vanilla-26.4.md) reads
@@ -20,7 +20,7 @@ of CrabGen's output once the offline Rust generator can write saves.
 2. Independently decode the untouched Rust save and compare it with repeated
    vanilla trials for the same seed, preset, settings, dimension and selection.
    Save these results before Minecraft can tick, migrate or rewrite anything.
-3. Open a disposable copy in stock 26.4. Verify seed, settings, spawn and
+3. Open a disposable copy in the matching stock release. Verify seed, settings, spawn and
    completed chunks. Load chunks on both sides of a region boundary. Make
    an edit, generate adjacent terrain, save, stop and reopen. Check the edit
    and existing chunks survived and the new terrain uses the same settings.
