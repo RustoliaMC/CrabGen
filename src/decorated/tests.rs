@@ -14,7 +14,7 @@ fn halos_cross_the_origin_without_adding_targets() {
         let slot = match grid.stage(at) {
             Some(record::Stage::Terrain) => 0,
             Some(record::Stage::InitializeLight) => 1,
-            Some(record::Stage::Full(_)) => panic!("lighting is unavailable on partial records"),
+            Some(record::Stage::Full(..)) => panic!("lighting is unavailable on partial records"),
             None => 2,
         };
         counts[slot] += 1;

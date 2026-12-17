@@ -109,7 +109,7 @@ fn centered(
     Ok(transform.block([-(width / 2), 0, -(depth / 2)])?)
 }
 
-fn apply(world: &mut Window<'_>, effect: &Effect) -> Result<(), template_blocks::Error> {
+pub(super) fn apply(world: &mut Window<'_>, effect: &Effect) -> Result<(), template_blocks::Error> {
     use template_blocks::Error as Failure;
     match *effect {
         Effect::FluidTick { at, state, delay } => {
@@ -134,7 +134,7 @@ fn apply(world: &mut Window<'_>, effect: &Effect) -> Result<(), template_blocks:
         // WorldGenRegion has no running neighbor simulation. The template
         // already applied its shape pass and posted any explicit ticks.
         Effect::Neighbors { .. } => Ok(()),
-        _ => Err(Failure::Field("unexpected spring effect")),
+        _ => Err(Failure::Field("unexpected template effect")),
     }
 }
 

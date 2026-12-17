@@ -13,7 +13,9 @@ establishes full save parity. For worker-count checks, see the
 restart at the boundary before decoration. For [decorated save trials](decorated.md),
 compare offline before starting vanilla on a copy with distinct chunk counters.
 Run the [target-only and retained neighbor controls](decorated.md#preserving-neighbor-work)
-separately to isolate additional border writes.
+separately to isolate additional border writes. For the [live group and template
+trial](decorated.md#adding-structures-and-live-creature-groups), preserve both
+ordered and position-based block entity comparisons.
 
 For structure diagnostics, compare [random spread placement](placement.md),
 [stronghold positions](rings.md) and [density adjustments](beardifier.md)
@@ -31,6 +33,8 @@ interpreting spawner changes in stopped saves. Replay the
 [mineshaft writes and effects](mineshaft-blocks.md) on clipped targets.
 Test [ocean monument rooms and water updates](monument-blocks.md).
 Check [shipwreck and cold ruin rotations, archaeology and markers](marine-blocks.md).
+Replay [trial chamber templates](trial-blocks.md) and verify [saved template
+payloads](template-entities.md) separately from block transformations.
 Replay [template placement](template-blocks.md) across every sulfur spring rotation
 and check the igloo surface samples, occupants, block entities and saved pieces.
 Check [mineshafts with monster rooms](neighborhood.md#interleaving-mineshafts)
@@ -57,7 +61,8 @@ a fresh stock relight of identical block states and retain the separate
 comparison with the stored light arrays. Verify [fresh POI records](poi.md)
 against stock section encoding and the occupied and absent slots of stopped saves.
 Test [initial group selection, walking and retries](population.md) separately
-from species rules, UUID assignment and [entity persistence](entities.md).
+from [species rules and live terrain screening](population-rules.md), UUID
+assignment and [entity persistence](entities.md).
 
 Use the [shared scheduler comparison](scheduler.md#evidence) to check
 one region and concurrent worlds against a serial in-memory reference.

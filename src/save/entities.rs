@@ -24,8 +24,11 @@ use crabgen_nbt::{Compound, Document, Limits, Tag, TagType};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 
+mod templates;
 #[cfg(test)]
 mod tests;
+
+pub use templates::{DROWNED, DrownedAttributes};
 
 /// Registry key of a chest minecart.
 pub const MINECART: &str = "minecraft:chest_minecart";
@@ -45,6 +48,9 @@ pub enum Error {
     /// Nonfinite or invalid mob attributes.
     #[error("invalid fresh mob field {0}")]
     Mob(&'static str),
+    /// Unexpected stock template entity data.
+    #[error("invalid template entity field {0}")]
+    Template(&'static str),
     /// An ordered entity has invalid data, ownership or identity.
     #[error("invalid entity {index}: {reason}")]
     Entry {
@@ -176,7 +182,7 @@ impl Mob {
     }
 }
 
-/// Fresh, stationary entity with its final type-specific fields. The
+/// Fresh entity with its final type-specific fields. The
 /// encoder adds the standard position, rotation, identity and initial
 /// motion and damage fields. No implicit mob or species data is added.
 #[derive(Debug, PartialEq)]
@@ -298,6 +304,7 @@ pub fn encode(chunk: [i32; 2], entities: Vec<Entity<'_>>) -> Result<Option<Docum
             return Err(invalid("duplicate UUID"));
         }
         let mut fields = entity.fields;
+        let [motion, fire, ground] = templates::base(entity.id, &mut fields)?;
         for (key, value) in [
             ("id", Tag::String(entity.id.into())),
             ("UUID", Tag::IntArray(entity.uuid.to_vec())),
@@ -305,18 +312,15 @@ pub fn encode(chunk: [i32; 2], entities: Vec<Entity<'_>>) -> Result<Option<Docum
                 "Pos",
                 Tag::List(TagType::Double, entity.position.map(Tag::Double).into()),
             ),
-            (
-                "Motion",
-                Tag::List(TagType::Double, vec![Tag::Double(0.0); 3]),
-            ),
+            ("Motion", motion),
             (
                 "Rotation",
                 Tag::List(TagType::Float, entity.rotation.map(Tag::Float).into()),
             ),
             ("Air", Tag::Short(300)),
-            ("Fire", Tag::Short(0)),
+            ("Fire", fire),
             ("Invulnerable", Tag::Byte(0)),
-            ("OnGround", Tag::Byte(0)),
+            ("OnGround", ground),
             ("PortalCooldown", Tag::Int(0)),
             ("fall_distance", Tag::Double(0.0)),
         ] {

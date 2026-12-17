@@ -1,6 +1,6 @@
 //! Structure slots in the mutable decoration schedule.
 
-use super::{DecorationChunk, Error, Slot, Window};
+use super::{DecorationChunk, Error, Slot, Window, templates::Templates};
 use crate::{
     decoration::Entry,
     mineshaft_blocks::{self, Effect, MineshaftBlocks, Progress},
@@ -10,7 +10,9 @@ use crate::{
     terrain::Terrain,
 };
 use crabgen_data::DataPack;
+use crabgen_nbt::{Compound, Tag};
 use crabgen_worldgen::random::{RandomSource, WorldgenRandom, Xoroshiro};
+use std::collections::BTreeSet;
 
 /// A mineshaft loot cart pending entity serialization.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,7 +48,7 @@ impl DecorationChunk {
 }
 
 /// A structure tile with per-traversal piece state. This diagnostic pass
-/// places normal and mesa mineshafts, with optional ocean monuments.
+/// places normal and mesa mineshafts, with optional monuments and template structures.
 /// Keep this object alive across successive center rows of the same tile.
 #[derive(Debug)]
 pub struct StructurePass<'a> {
@@ -54,6 +56,8 @@ pub struct StructurePass<'a> {
     mines: MineshaftBlocks,
     monuments: Option<MonumentBlocks>,
     progress: Progress,
+    templates: Option<Templates>,
+    missing: BTreeSet<String>,
 }
 
 impl<'a> StructurePass<'a> {
@@ -74,6 +78,8 @@ impl<'a> StructurePass<'a> {
             mines: MineshaftBlocks::overworld(data, terrain.blocks())?,
             monuments: None,
             progress: Progress::default(),
+            templates: None,
+            missing: BTreeSet::new(),
         })
     }
 
@@ -97,6 +103,52 @@ impl<'a> StructurePass<'a> {
         Ok(self)
     }
 
+    /// Add igloos, shipwrecks, cold ruins and trial chambers to the current schedule.
+    ///
+    /// # Errors
+    ///
+    /// Rejects mismatched seeds or unavailable version inputs.
+    pub fn with_templates(mut self, data: &DataPack, terrain: &Terrain) -> Result<Self, Error> {
+        if terrain.seed() != self.tile.seed() {
+            return Err(Error::Seed {
+                terrain: terrain.seed(),
+                tile: self.tile.seed(),
+            });
+        }
+        self.templates = Some(Templates::new(data, terrain)?);
+        Ok(self)
+    }
+
+    /// Structure families with linked starts that did not receive a placement.
+    #[must_use]
+    pub fn missing(&self) -> &BTreeSet<String> {
+        &self.missing
+    }
+
+    /// Apply piece state accumulated across all visited targets to the owner.
+    ///
+    /// # Errors
+    ///
+    /// Rejects unknown targets and malformed local start tables.
+    pub fn saved_tag(&self, at: [i32; 2]) -> Result<Compound, Error> {
+        let mut tag = self.tile.tag(at)?;
+        let Some(Tag::Compound(starts)) = tag.get_mut("starts") else {
+            return Err(Error::Registry("local starts"));
+        };
+        for start in self.tile.starts().iter().filter(|s| s.chunk() == at) {
+            let changed = match start.structure() {
+                "minecraft:mineshaft" | "minecraft:mineshaft_mesa" => {
+                    Some(self.progress.apply(start))
+                }
+                _ => self.templates.as_ref().and_then(|t| t.tag(start)),
+            };
+            if let Some(fields) = changed {
+                starts.insert(start.structure().into(), Tag::Compound(fields));
+            }
+        }
+        Ok(tag)
+    }
+
     /// Spawner flags to apply to owner tags after processing all dependents.
     #[must_use]
     pub const fn mineshaft_progress(&self) -> &Progress {
@@ -109,11 +161,6 @@ impl<'a> StructurePass<'a> {
         entry: Entry<'_>,
         random: &mut WorldgenRandom<Xoroshiro>,
     ) -> Result<Option<Slot>, Error> {
-        let monument = match entry.id {
-            "minecraft:mineshaft" | "minecraft:mineshaft_mesa" => None,
-            "minecraft:monument" if self.monuments.is_some() => self.monuments.as_ref(),
-            _ => return Ok(None),
-        };
         let terrain = world.features.source.seed();
         if terrain != self.tile.seed() {
             return Err(Error::Seed {
@@ -123,20 +170,39 @@ impl<'a> StructurePass<'a> {
         }
         let chunk = world.center();
         let starts = self.tile.linked(chunk, entry.id)?;
+        let supported = match entry.id {
+            "minecraft:mineshaft" | "minecraft:mineshaft_mesa" => true,
+            "minecraft:monument" => self.monuments.is_some(),
+            id => self.templates.is_some() && Templates::supports(id),
+        };
+        if !supported {
+            if !starts.is_empty() {
+                self.missing.insert(entry.id.to_owned());
+            }
+            return Ok(None);
+        }
         random.set_seed(entry.seed);
         let before = random.count();
         for start in &starts {
-            if let Some(building) = monument {
-                building.place_with(world, chunk, start, random, monument_effect)?;
-            } else {
-                self.mines.place_with(
+            match entry.id {
+                "minecraft:mineshaft" | "minecraft:mineshaft_mesa" => self.mines.place_with(
                     world,
                     chunk,
                     start,
                     &mut self.progress,
                     random,
                     mine_effect,
-                )?;
+                )?,
+                "minecraft:monument" => self
+                    .monuments
+                    .as_ref()
+                    .ok_or(Error::Registry("monument"))?
+                    .place_with(world, chunk, start, random, monument_effect)?,
+                _ => self
+                    .templates
+                    .as_mut()
+                    .ok_or(Error::Registry("structure templates"))?
+                    .place(world, start, random)?,
             }
         }
         Ok(Some(Slot {

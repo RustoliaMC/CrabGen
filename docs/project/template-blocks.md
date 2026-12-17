@@ -1,6 +1,6 @@
 # Template placement and igloos in Java Edition 26.4
 
-The [template reader](templates.md) preserves raw palette and block records. [Template placement](../../versions/java-26-4/src/template_blocks.rs) prepares them for live writes. Supported paths include stock Overworld igloos, sulfur spring templates, [shipwrecks and cold ocean ruins](marine-blocks.md).
+The [template reader](templates.md) preserves raw palette and block records. [Template placement](../../versions/java-26-4/src/template_blocks.rs) prepares them for live writes. Supported paths include stock Overworld igloos, sulfur spring templates, [shipwrecks and cold ocean ruins](marine-blocks.md) and [trial chambers](trial-blocks.md).
 
 ## Preparing templates
 
@@ -20,6 +20,8 @@ The provider precomputes all mirror and rotation combinations for each template 
 6. For supported template entities the sink receives a transformed anchor and payload with updated position and rotation and the original UUID removed.
 
 `place_feature` is the processor-free spring entry point. The caller selects the resource, rotation and translated origin. This method uses the decoration stream for palette selection and enables waterlogging and shape updates.
+
+For jigsaw pool pieces, bind a `JigsawReplacement` to each mutable prepared template once. Run it after filtering structure blocks and before the piece-specific processors. It compiles stock final states with optional property assignments and discards connector metadata on replacement.
 
 ## Igloo placement
 

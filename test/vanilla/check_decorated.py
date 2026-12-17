@@ -72,16 +72,39 @@ def audit_support(world, first):
     print("Partial records", counts, flush=True)
 
 
+def located(entries):
+    """Index already canonicalized block entity compounds without erasing list order checks."""
+    result = {}
+    for entry in entries:
+        fields = dict(entry)
+        at = tuple(int(fields[key][1]) for key in "xyz")
+        require(at not in result, f"Duplicate block entity at {at}")
+        result[at] = entry
+    return result
+
+
+def compare_entities(totals, a, b):
+    left, right = located(a), located(b)
+    totals["generated"] += len(left)
+    totals["reference"] += len(right)
+    for key in left.keys() & right.keys():
+        totals["common"] += 1
+        if left[key] != right[key]:
+            totals["unequal"] += 1
+
+
 def difference(world, reference, first, report):
     require(profile(world) == profile(reference), "Generation settings differ")
     fields, transitions, coordinates = Counter(), Counter(), {}
     totals = Counter()
+    entities = Counter()
     examples = []
     for z in range(first, first + 32):
         for x in range(first, first + 32):
             ids = {}
             left, a = compare.chunk(world, (x, z), 5136, ids)
             right, b = compare.chunk(reference, (x, z), 5136, ids)
+            compare_entities(entities, a["block_entities"], b["block_entities"])
             changed = [k for k in a.keys() | b.keys() if a.get(k) != b.get(k)]
             for name, values, target in zip(("blocks", "biomes"), left, right, strict=True):
                 diff = np.flatnonzero(values != target)
@@ -100,10 +123,10 @@ def difference(world, reference, first, report):
                 coordinates[f"{x},{z}"] = sorted(changed)
     result = dict(first=first, chunks=1024, cells=1024 * 98304, blocks=totals["blocks"],
                   biomes=totals["biomes"], different_chunks=fields, transitions=transitions,
-                  examples=examples, coordinates=coordinates)
+                  examples=examples, coordinates=coordinates, block_entities=entities)
     with report.open("x", encoding="utf8") as out:
         json.dump(result, out, indent=2, sort_keys=True)
-    print("Comparison", report, totals, fields, flush=True)
+    print("Comparison", report, totals, fields, "block entities", entities, flush=True)
     return result
 
 

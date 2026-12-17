@@ -3,7 +3,7 @@
 //! A single worker budget covers terrain, lighting and encoding. The mutable
 //! placement sweep runs in a fixed order between those parallel phases.
 //! Records use the full chunk wire format to probe stock loading. Missing
-//! structure families and creature population preclude production saves.
+//! structure families and creature species preclude production saves.
 
 mod record;
 pub use record::Record;
@@ -13,8 +13,7 @@ use crabgen_data::DataPack;
 use crabgen_java_26_4::{
     light,
     neighborhood::{self, DecorationChunk, Features, Pass, StructurePass},
-    pieces, placement, poi,
-    structures::{self, Tile},
+    pieces, placement, poi, structures,
     terrain::{self, Terrain},
 };
 use crabgen_scheduler::{Cancellation, Job, Outcome, Pool};
@@ -97,6 +96,9 @@ pub enum Error {
     /// Malformed pre-zoom biome field.
     #[error(transparent)]
     Proto(#[from] crate::save::proto::Error),
+    /// Initial population decisions could not be made on this terrain.
+    #[error(transparent)]
+    Population(#[from] crabgen_java_26_4::population_rules::Error),
     /// Invalid mob or cart entity record.
     #[error(transparent)]
     Entity(#[from] crate::save::entities::Error),
@@ -266,7 +268,11 @@ impl Trial {
         )?;
         let mut pass = tile
             .as_ref()
-            .map(|tile| StructurePass::new(data, &source, tile)?.with_monuments(data, &source))
+            .map(|tile| {
+                StructurePass::new(data, &source, tile)?
+                    .with_monuments(data, &source)?
+                    .with_templates(data, &source)
+            })
             .transpose()?;
         let mut slots = 0;
         for row in 0..grid.depth - 2 {
@@ -275,12 +281,12 @@ impl Trial {
             let events = features.row_with_structures(strip, Pass::AllFeatures, pass.as_mut())?;
             slots += events.iter().map(Vec::len).sum::<usize>();
         }
-        let missing = missing(&grid, tile.as_ref())?;
+        let missing = pass.as_ref().map_or_default(|p| p.missing().clone());
         let context = Encoding {
             source: &source,
             grid: &grid,
             chunks: &chunks,
-            tile: tile.as_ref(),
+            population: crabgen_java_26_4::population_rules::Rules::load(data, &source)?,
             pass: pass.as_ref(),
             lights: light::Rules::load(data, source.blocks())?,
             points: poi::Rules::load(data, source.blocks())?,
@@ -301,7 +307,7 @@ struct Encoding<'a> {
     source: &'a Terrain,
     grid: &'a Grid,
     chunks: &'a [DecorationChunk],
-    tile: Option<&'a Tile>,
+    population: crabgen_java_26_4::population_rules::Rules,
     pass: Option<&'a StructurePass<'a>>,
     lights: light::Rules,
     points: poi::Rules,
@@ -309,8 +315,8 @@ struct Encoding<'a> {
 
 impl Encoding<'_> {
     fn tag(&self, at: [i32; 2]) -> Result<crabgen_nbt::Compound, Error> {
-        if let (Some(tile), Some(pass)) = (self.tile, self.pass) {
-            record::placed_tag(tile, pass, at)
+        if let Some(pass) = self.pass {
+            Ok(pass.saved_tag(at)?)
         } else {
             Ok(pieces::structures(at, &[])?)
         }
@@ -336,10 +342,11 @@ impl Encoding<'_> {
                 let at = [pos.x, pos.z];
                 let window = self.grid.neighbors(self.chunks, at)?;
                 let lit = worker.compute(window.map(|chunk| chunk.terrain().blocks.as_slice()))?;
+                let population = self.population.plan(self.source, window[4], &lit)?;
                 record::encode(
                     self.source,
                     window[4],
-                    record::Stage::Full(&lit),
+                    record::Stage::Full(&lit, &population.inhabitants),
                     &self.points,
                     self.tag(at)?,
                 )
@@ -370,29 +377,6 @@ impl Encoding<'_> {
             },
         )
     }
-}
-
-fn missing(grid: &Grid, tile: Option<&Tile>) -> Result<BTreeSet<String>, Error> {
-    let mut missing = BTreeSet::new();
-    if let Some(tile) = tile {
-        for [x, z] in grid
-            .positions()
-            .filter(|p| (0..2).all(|i| p[i] > grid.first[i] && p[i] < grid.last[i]))
-        {
-            for start in tile.starts() {
-                let id = start.structure();
-                if !matches!(
-                    id,
-                    "minecraft:mineshaft" | "minecraft:mineshaft_mesa" | "minecraft:monument"
-                ) && !missing.contains(id)
-                    && !tile.linked([x, z], id)?.is_empty()
-                {
-                    missing.insert(id.to_owned());
-                }
-            }
-        }
-    }
-    Ok(missing)
 }
 
 #[cfg(test)]

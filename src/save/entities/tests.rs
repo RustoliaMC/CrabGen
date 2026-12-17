@@ -16,6 +16,7 @@ fn stable_uuid_has_a_fixed_hash_encoding() {
     );
 }
 
+mod placed;
 mod reference;
 
 const POSITION: [i32; 2] = [-1, 0];
