@@ -233,9 +233,9 @@ impl Probe<'_> {
         placed.unwrap();
         assert_eq!(target["loot"], Tag::LongArray(world.loot));
         let (actual, tail) = world.events.as_chunks::<4>();
-        assert!(tail.is_empty());
+        assert_eq!(tail, &[] as &[i32]);
         let (expected, tail) = ints(&target["events"]).as_chunks::<4>();
-        assert!(tail.is_empty());
+        assert_eq!(tail, &[] as &[i32]);
         for (i, (found, want)) in actual.iter().zip(expected).enumerate() {
             assert_eq!(found, want, "{mode} {owner:?} {chunk:?} event #{i}");
         }
