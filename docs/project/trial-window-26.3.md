@@ -155,3 +155,73 @@ the [paired edge](bubble-edge-26.3.md#player-delivery-and-restart) also
 passed again. The scoped tests ran with simulation frozen. All 36 block
 entities matched by position on cold login and after reopening. The same
 four outer lists still differed in order.
+
+## Chamber order controls
+
+The [isolated adapter](https://github.com/RustoliaMC/Rustolia/commit/bceb00c0d3bee7d9be2dbd7b65abfa0d4003507b)
+repeated the table above with CrabGen
+`9c319b1d02d116aed787e9d1947768b86523c454`. The player run used the clean
+published host. The library was built from `1924a04202db6701c33ef645b3ad50746af70e16`
+with the scheduled grain and generation height changes committed as
+`c35803b9d17b1c59086d86c0cabf700fe7c39282` and
+`bceb00c0d3bee7d9be2dbd7b65abfa0d4003507b`. All 36 block entities again matched
+by position on both visits. Four list orders differed.
+
+Two fresh unmodified Java 26.3 recordings at seed 12345 used a single
+frozen ticket centered on chunk (1022, 1029), normal Overworld, easy
+difficulty, structures enabled and one processor. Both runs stayed at
+game time 1. Each recorded 1,898 stage events, including 49 feature
+sources around the request. The order changed at 38 ranks. Of the 92
+reversed pairs, 15 had overlapping receiver windows. Both saves agreed
+on the center blocks, quart biomes, postprocessing and pending queues.
+Across all 25 local FULL chunks, 147 blocks differed between the saves.
+
+The three pairs below retained their relative order. Ranks are zero-based
+within the 49 sources. Each pair lists the southwest source first.
+The last column describes saved blocks and scheduled work in **both**
+recordings. These measurements isolate an ordering hypothesis for the
+18 differing blocks and eight missing gravel requests.
+
+| Overlap | Southwest and northeast chunks | First ranks | Second ranks | Saved result |
+| --- | --- | --- | --- | --- |
+| Dirt and sand disk | (1022, 1030), (1023, 1029) | 5, 7 | 5, 7 | 13 sand blocks underneath eight gravel caps. Five plus three gravel requests, delay 2 and priority 0. |
+| Granite and diorite | (1022, 1028), (1023, 1027) | 3, 18 | 3, 15 | Two diorite blocks |
+| Granite and buried lapis | (1021, 1030), (1022, 1029) | 2, 4 | 2, 4 | Three regular lapis ore blocks |
+
+The same 34 positions cover the disputed blocks, the caps and the water
+above them. Two earlier structured 512-block squares also had these
+states and requests. Four structure-free 512-block squares had the
+same sand, gravel, water and diorite. The three lapis sites in those
+controls held air, air and granite. The squares have no recorded visit
+orders. The saves preserve within-chunk queue order only.
+
+### Reproduce the chamber controls
+
+Use the [recording procedure](feature-order-26.3.md#reproduce) with
+`test/runs/live263/chamber-order` as the fresh study directory. Use the
+following controller arguments inside its recording block after accepting
+the EULA.
+
+```powershell
+& $python $controller --version 26.3 --structures --difficulty easy --seed 12345 --center 16360 16472 --side 16 --processors 1 --modes frozen frozen --compare --out one --java "$env:JAVA_HOME/bin/java.exe" --accept-eula
+```
+
+Return to the repository root. Extract once, then recheck the original
+files without a JVM. The second checker can also read a frozen square
+with `--source` alone. Supply one or more control directories, each with
+its own `plan.json`, or a specific `--trial` directory.
+
+```powershell
+$python = ".venv/Scripts/python.exe"
+$study = "test/runs/live263/chamber-order"
+& $python -B test/vanilla/live263_order.py --chamber
+& $python -B test/vanilla/live263_order.py --chamber --verify
+& $python -B test/vanilla/live263_chamber.py --source "$study/one" --order "$study/evidence" --require-known
+& $python -B test/vanilla/live263_chamber.py --source test/runs/live263/full-structures
+```
+
+`--order` rechecks both traces and reports a failure if the paired
+predictions disagree with the saves. `--require-known` also rejects
+unclassified state and queue combinations. Keep new observations for
+investigation. A pair match does not establish a unique order for
+other visits or validate production decoration.

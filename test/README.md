@@ -13,6 +13,7 @@ and their evidence.
 | [live263_mounted.py](vanilla/live263_mounted.py) | [Step and verify a Java 26.3 owner after an edit](../docs/project/scheduled-ticks-26.3.md) | Yes |
 | [live263_wg.py](vanilla/live263_wg.py) | Check [retained Java 26.3 generation heights](../docs/project/feature-order-26.3.md#generation-heights-after-neighboring-feature-writes) independently of live mutations | Yes |
 | [live263_order_host.py](vanilla/live263_order_host.py) | [Check shared host histories](../docs/project/feature-order-26.3.md#replay-the-recorded-orders-through-rustolia) against both verified recordings and saves | Yes |
+| [live263_chamber.py](vanilla/live263_chamber.py) | Compare [chamber blocks and gravel requests](../docs/project/trial-window-26.3.md#chamber-order-controls) with recorded source order | Yes |
 | [live263_order.py](vanilla/live263_order.py) | Compare [single-ticket Java 26.3 feature orders](../docs/project/feature-order-26.3.md) and the saved rings | Yes |
 | [live263_edge.py](vanilla/live263_edge.py) | [Trace water requests across a shared chunk edge](../docs/project/bubble-edge-26.3.md) on Java 26.3 | Yes |
 | [live263_bubble.py](vanilla/live263_bubble.py) and [live263_mushroom.py](vanilla/live263_mushroom.py) | Compare [bubble transitions](../docs/project/activation-bubble-26.3.md) and [mushroom survival](../docs/project/mushroom-26.3.md) in Java 26.3 | Yes |

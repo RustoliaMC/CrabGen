@@ -1,4 +1,4 @@
-"""Extract a verified feature order for the Java 26.3 seed-zero single-ticket control.
+"""Extract a verified feature order for Java 26.3 frozen, single-ticket controls.
 
 The server has already stopped. Capture reads the JFR with a JDK-only helper;
 --verify rechecks retained records and the original saves without starting Java.
@@ -36,6 +36,30 @@ STAGES = {"structure_starts": 11, "structure_references": 3, "biomes": 3,
 WITNESSES = ((3, -15), (3, -14), (4, -14), (2, -11), (2, -12))
 
 
+@dataclass(frozen=True)
+class Control:
+    target: tuple[int, int]
+    spawn: tuple[int, int, int]
+    seed: int
+    structures: bool
+    witnesses: tuple[tuple[int, int], ...]
+
+    @property
+    def spawn_chunk(self):
+        return self.spawn[0] // 16, self.spawn[2] // 16
+
+    @property
+    def study(self):
+        return BASE / "chamber-order" if self.structures else STUDY
+
+
+FOREST = Control(TARGET, (-32, 69, 0), 0, False, WITNESSES)
+PAIRS = {"disk": ((1022, 1030), (1023, 1029)), "stone": ((1022, 1028), (1023, 1027)),
+         "lapis": ((1021, 1030), (1022, 1029))}
+CHAMBER = Control((1022, 1029), (96, 145, -32), 12345, True,
+                  tuple(p for pair in PAIRS.values() for p in pair))
+
+
 def square(center, radius):
     x, z = center
     return {(x + dx, z + dz) for dx in range(-radius, radius + 1)
@@ -58,7 +82,7 @@ class Visit:
         return self.start + self.duration
 
 
-def parse(text):
+def parse(text, control=FOREST):
     """Events may be emitted out of order. Each status must cover both fresh dependency sets."""
     stages = {key: {} for key in STAGES}
     for row in text.splitlines():
@@ -71,7 +95,7 @@ def parse(text):
         require(pos not in stages[stage], f"Repeated {stage} at {pos}")
         stages[stage][pos] = visit
     for stage, radius in STAGES.items():
-        expected = square(SPAWN, radius) | square(TARGET, radius + 2)
+        expected = square(control.spawn_chunk, radius) | square(control.target, radius + 2)
         require(stages[stage].keys() == expected, f"Missing or additional {stage} event")
     # Check that each previous layer's direct inputs had completed. This does
     # not require asynchronous stages for unrelated chunks to be serialized.
@@ -83,11 +107,11 @@ def parse(text):
     return stages
 
 
-def select(visits):
+def select(visits, control=FOREST):
     """Only sources with a one-chunk write halo disjoint from all external writers."""
-    centers = square(TARGET, 3)
+    centers = square(control.target, 3)
     require(centers <= visits.keys(), "Incomplete feature window")
-    require(all(distance(p) > 5 for p in visits.keys() - centers),
+    require(all(distance(p, control.target) > 5 for p in visits.keys() - centers),
             "Another source can write to the 9x9 replay window")
     ordered = sorted((visits[p] for p in centers), key=lambda v: v.start)
     require(len({v.start for v in ordered}) == len(centers), "Ambiguous feature timestamps")
@@ -101,7 +125,7 @@ def order_bytes(visits):
     return "".join(f"{v.pos[0]} {v.pos[1]}\n" for v in visits).encode("ascii")
 
 
-def sequence_stats(visits):
+def sequence_stats(visits, control=FOREST):
     start = visits[0].start
     return {
         "centers": len(visits),
@@ -110,7 +134,7 @@ def sequence_stats(visits):
         "span_ns": max(v.end for v in visits) - start,
         "min_adjacent_gap_ns": min(b.start - a.end for a, b in zip(visits, visits[1:])),
         "witnesses": {str(v.pos): dict(rank=i, offset_ns=v.start - start, duration_ns=v.duration)
-                      for i, v in enumerate(visits) if v.pos in WITNESSES},
+                      for i, v in enumerate(visits) if v.pos in control.witnesses},
     }
 
 
@@ -128,32 +152,33 @@ def limited_read(path, limit):
     return path.read_bytes()
 
 
-def metadata(folder, plan):
-    require(compare.release_for_plan(plan) == JAVA_26_3 and plan["seed"] == 0
-            and plan["structures"] is False and plan["difficulty"] == "easy"
+def metadata(folder, plan, control=FOREST):
+    x, z = control.target
+    require(compare.release_for_plan(plan) == JAVA_26_3 and plan["seed"] == control.seed
+            and plan["structures"] is control.structures and plan["difficulty"] == "easy"
             and plan["preset"] == "normal" and plan["dimension"] == "overworld"
-            and plan["center"] == [56, -184] and plan["side"] == 16
-            and plan["area"] == [[3, 3], [-12, -12]] and plan["trials"] == list(TRIALS)
+            and plan["center"] == [16 * x + 8, 16 * z + 8] and plan["side"] == 16
+            and plan["area"] == [[x, x], [z, z]] and plan["trials"] == list(TRIALS)
             and [v for v in plan["command"] if v.startswith("-XX:ActiveProcessorCount=")]
-            == ["-XX:ActiveProcessorCount=1"], "Expected the pinned seed-zero single-ticket plan")
+            == ["-XX:ActiveProcessorCount=1"], "Expected the pinned single-ticket plan")
     run = json.loads(limited_read(folder / "run.json", 65536))
     batch, = run["batches"]
-    require(run["frozen"] is True and run["elapsed_ticks"] == 0 and batch["chunks"] == [*TARGET, *TARGET]
+    require(run["frozen"] is True and run["elapsed_ticks"] == 0 and batch["chunks"] == [x, z, x, z]
             and run["before"] == run["after"] == batch["gametime"], f"Unexpected run in {folder}")
     world = folder / "world"
     compare.check_settings(world, plan, JAVA_26_3)
     level = nbtlib.load(world / "level.dat")["Data"]
     require(level["Time"] == run["after"] and level["spawn"]["dimension"] == "minecraft:overworld"
-            and list(level["spawn"]["pos"]) == [-32, 69, 0], "Unexpected clock or spawn")
+            and tuple(level["spawn"]["pos"]) == control.spawn, "Unexpected clock or spawn")
     return int(level["Time"]), int(level["LastPlayed"]), run["total_seconds"]
 
 
-def extract(recording):
+def extract(recording, control=FOREST):
     # Never inherit the controller's -XX:StartFlightRecording setting.
     env = {k: v for k, v in os.environ.items()
            if k not in {"JDK_JAVA_OPTIONS", "_JAVA_OPTIONS", "JAVA_TOOL_OPTIONS", "CLASSPATH"}}
-    STUDY.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=STUDY) as temp:
+    control.study.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=control.study) as temp:
         out = subprocess.check_output(
             [tool("java"), "-Xmx180m", "-XX:ActiveProcessorCount=1", "-XX:+UseSerialGC",
              "-Djava.io.tmpdir=.", ROOT / "FeatureEvents.java", recording],
@@ -165,7 +190,21 @@ def region_folder(folder):
     return folder / "world/dimensions/minecraft/overworld/region"
 
 
-def coverage(folder, stages, time):
+def check_structures(data, pos, control):
+    if not control.structures:
+        require(not data["starts"] and not data["References"], f"Unexpected structure at {pos}")
+        return
+    key = "minecraft:trial_chambers"
+    x, z = control.target
+    if pos == control.target:
+        start = data["starts"][key]
+        require(start["id"] == key and (start["ChunkX"], start["ChunkZ"]) == pos
+                and len(start["Children"]) > 0, "Missing trial chamber start")
+    if pos in control.witnesses:
+        require((x | z << 32) in set(map(int, data["References"][key])), f"Missing chamber reference at {pos}")
+
+
+def coverage(folder, stages, time, control=FOREST):
     """Validate the highest recorded status, coordinates and clock against each saved chunk."""
     region = region_folder(folder)
     strongest = {p: stage for stage, layer in stages.items() for p in layer}
@@ -182,9 +221,9 @@ def coverage(folder, stages, time):
         require(c is not None and c["DataVersion"] == JAVA_26_3.data_version
                 and (c["xPos"], c["zPos"]) == pos and c["yPos"] == -4
                 and c["Status"] == "minecraft:" + stage and c["InhabitedTime"] == 0
-                and not c["structures"]["starts"] and not c["structures"]["References"]
                 and 0 <= c["LastUpdate"] <= time, f"Unexpected saved metadata at {pos}")
-        if distance(pos) <= 4:
+        check_structures(c["structures"], pos, control)
+        if distance(pos, control.target) <= 4:
             require(c["LastUpdate"] == time, f"Unexpected target update time at {pos}")
     return dict(Counter(strongest.values()))
 
@@ -221,21 +260,23 @@ def differences(a, b):
     return result
 
 
-def compare_saves(folders, data):
+def compare_saves(folders, data, control=FOREST):
     tables = registry(data)
     totals = {name: Counter() for name in ("target", "full", "sources", "window")}
     examples = {}
     probes = {name: {} for name in TRIALS}
-    for p in sorted(square(TARGET, 4)):
+    for p in sorted(square(control.target, 4)):
         a, b = [read_column(region_folder(folders[name]), p, tables) for name in TRIALS]
         delta = differences(a, b)
         for label, radius in zip(totals, (0, 2, 3, 4), strict=True):
-            if distance(p) <= radius:
+            if distance(p, control.target) <= radius:
                 totals[label].update(delta)
-        if p in WITNESSES:
+        if p in control.witnesses:
             examples[str(p)] = delta
             for name, column in zip(TRIALS, (a, b), strict=True):
                 probes[name][p] = column["blocks"]
+    if control.structures:
+        return dict(totals=totals, witnesses=examples)
     roots = {}
     for name, lookup in probes.items():
         def block(pos):
@@ -267,17 +308,17 @@ def forest_runs(source, folder, terrain):
     return result
 
 
-def validate_paths(source, output, verify):
+def validate_paths(source, output, verify, control=FOREST):
     source, output = source.resolve(), output.resolve()
-    require(BASE.resolve() in output.parents and STUDY.resolve() in output.parents
-            and source not in (output, *output.parents), f"Choose a separate output under {STUDY}")
+    require(BASE.resolve() in output.parents and control.study.resolve() in output.parents
+            and source not in (output, *output.parents), f"Choose a separate output under {control.study}")
     if not verify:
         require(not output.exists(), f"Output already exists at {output}")
     return source, output
 
 
-def inspect(source, output, data, verify=False):
-    source, output = validate_paths(source, output, verify)
+def inspect(source, output, data, verify=False, control=FOREST):
+    source, output = validate_paths(source, output, verify, control)
     plan = json.loads(limited_read(source / "plan.json", 65536))
     folders = {name: source / name for name in TRIALS}
     report = {"version": 1, "plan_sha256": digest(source / "plan.json"), "trials": {}}
@@ -285,15 +326,15 @@ def inspect(source, output, data, verify=False):
     previous_save = 0
     compare.region.cache_clear()
     for name, folder in folders.items():
-        time, saved_ms, runtime = metadata(folder, plan)
+        time, saved_ms, runtime = metadata(folder, plan, control)
         recording = folder / "events.jfr"
         require(0 < recording.stat().st_size <= 16 * 1024**2, f"Unexpected JFR size at {folder}")
         trace = Path(name) / "observed.tsv"
-        raw = limited_read(output / trace, 2 * 1024**2) if verify else extract(recording)
+        raw = limited_read(output / trace, 2 * 1024**2) if verify else extract(recording, control)
         if (folder / "observed.tsv").exists():
             precomputed = limited_read(folder / "observed.tsv", 2 * 1024**2).decode("utf-8-sig")
             require(raw.decode("ascii").splitlines() == precomputed.splitlines(), "Different retained TSV")
-        stages = parse(raw.decode("ascii"))
+        stages = parse(raw.decode("ascii"), control)
         all_events = [v for stage in stages.values() for v in stage.values()]
         # LastPlayed is in milliseconds. The controller rounds the enclosing
         # process lifetime to the nearest millisecond.
@@ -302,18 +343,18 @@ def inspect(source, output, data, verify=False):
                 and max(v.end for v in all_events) < (saved_ms + 1) * 1_000_000,
                 f"Event timestamps outside the sequential captures in {folder}")
         previous_save = saved_ms * 1_000_000
-        visits = select(stages["features"])
+        visits = select(stages["features"], control)
         orders.append(visits)
         exports[trace] = raw
         exports[Path(name) / "order.txt"] = order_bytes(visits)
         report["trials"][name] = {
             "jfr_sha256": digest(recording), "run_sha256": digest(folder / "run.json"),
             "game_time": time, "event_count": len(all_events),
-            "saved_statuses": coverage(folder, stages, time), "features": sequence_stats(visits),
+            "saved_statuses": coverage(folder, stages, time, control), "features": sequence_stats(visits, control),
             "region_sha256": {r.name: digest(r) for r in region_folder(folder).glob("*.mca")},
         }
     report["ordering"] = sequence_diff(*orders)
-    report["saves"] = compare_saves(folders, data)
+    report["saves"] = compare_saves(folders, data, control)
     report["export_sha256"] = {key.as_posix(): hashlib.sha256(value).hexdigest()
                                for key, value in exports.items()}
     exports[Path("summary.json")] = (json.dumps(report, sort_keys=True, indent=2) + "\n").encode("ascii")
@@ -370,18 +411,24 @@ def rocks(source, evidence, data, terrain, output):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--source", type=Path, default=STUDY / "one")
-    parser.add_argument("--out", type=Path, default=STUDY / "evidence")
+    parser.add_argument("--chamber", action="store_true", help="use the seed 12345 trial chamber control")
+    parser.add_argument("--source", type=Path)
+    parser.add_argument("--out", type=Path)
     parser.add_argument("--data", type=Path, default=CACHE_ROOT / JAVA_26_3.version)
     parser.add_argument("--verify", action="store_true", help="recheck the retained observations without Java")
     parser.add_argument("--forest", type=Path, help="also compare an existing isolated forest control during verification")
     parser.add_argument("--rocks", type=Path, help="write or verify a table of underground changes with --verify")
     parser.add_argument("--terrain", type=Path, default=BASE / "terrain", help="terrain baseline for --forest or --rocks")
     args = parser.parse_args()
+    control = CHAMBER if args.chamber else FOREST
+    args.source = args.source or control.study / "one"
+    args.out = args.out or control.study / "evidence"
+    if args.chamber and (args.forest or args.rocks):
+        parser.error("--forest and --rocks apply only to the seed-zero control")
     if (args.forest or args.rocks) and not args.verify:
         parser.error("--forest and --rocks require --verify")
     try:
-        result = inspect(args.source, args.out, args.data, args.verify)
+        result = inspect(args.source, args.out, args.data, args.verify, control)
         if args.forest:
             result["northern_tick_runs"] = forest_runs(args.source.resolve(), args.forest, args.terrain)
         if args.rocks:

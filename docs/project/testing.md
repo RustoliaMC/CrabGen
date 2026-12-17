@@ -319,6 +319,7 @@ First run the [independent engine checks](engine.md#verification) and compare
 [stock terrain](terrain-26.3.md). For structures enabled, start with
 [the affected trial chamber controls](structures-26.3.md) and compare
 [seeded starts and density](trial-26.3.md) independently of replay.
+Compare the [three chamber source pairs](trial-window-26.3.md#chamber-order-controls) with their recorded feature visits and ordered gravel requests.
 Check [trial chamber delivery](rustolia-26.3.md#trial-chamber-request) and
 the [nine structure records](trial-window-26.3.md) against frozen saves. Run the
 following test as each stage moves to CrabGen. Record the Rustolia and CrabGen revisions, provider,

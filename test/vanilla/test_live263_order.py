@@ -11,18 +11,46 @@ import numpy as np
 import live263_order as order
 
 
-def observations():
+def observations(control=order.FOREST):
     # One FULL spawn and a 5x5 FULL region around the force-loaded target.
     start = 1_700_000_000_000_000_000
     rows = []
     for stage, radius in order.STAGES.items():
-        for x, z in sorted(order.square(order.SPAWN, radius) | order.square(order.TARGET, radius + 2)):
+        for x, z in sorted(order.square(control.spawn_chunk, radius) | order.square(control.target, radius + 2)):
             rows.append(f"minecraft:{stage}\t{x}\t{z}\t{start}\t5\t31")
             start += 10
     return rows
 
 
 class OrderTests(unittest.TestCase):
+    def test_chamber_order_is_disjoint_from_forest_control(self):
+        control = order.CHAMBER
+        self.assertEqual(control.spawn_chunk, (6, -2))
+        rows = "\n".join(observations(control))
+        with self.assertRaisesRegex(ValueError, "Missing"):
+            order.parse(rows)
+        stages = order.parse(rows, control)
+        sources = order.select(stages["features"], control)
+        self.assertEqual(len(sources), 49)
+        stats = order.sequence_stats(sources, control)
+        self.assertEqual(set(stats["witnesses"]), set(map(str, control.witnesses)))
+        with self.assertRaisesRegex(ValueError, "Incomplete"):
+            order.select(stages["features"])
+
+    def test_structure_controls_require_start_and_references(self):
+        key = "minecraft:trial_chambers"
+        x, z = order.CHAMBER.target
+        start = dict(id=key, ChunkX=x, ChunkZ=z, Children=[{}])
+        data = dict(starts={key: start}, References={key: [x | (z << 32)]})
+        order.check_structures(data, (x, z), order.CHAMBER)
+        with self.assertRaisesRegex(ValueError, "Unexpected"):
+            order.check_structures(data, (x, z), order.FOREST)
+        with self.assertRaisesRegex(ValueError, "reference"):
+            order.check_structures(dict(data, References={key: [42]}), (x, z), order.CHAMBER)
+        start["ChunkX"] += 1
+        with self.assertRaisesRegex(ValueError, "start"):
+            order.check_structures(data, (x, z), order.CHAMBER)
+
     def test_sorted_export_excludes_spawn_and_preserves_nanoseconds(self):
         stages = order.parse("\n".join(reversed(observations())))
         self.assertEqual(len(stages["structure_starts"]), 998)
