@@ -22,6 +22,7 @@ const PILOT_SELECTORS: [&str; 10] = [
 #[derive(Clone, Copy)]
 pub(super) enum Handler {
     Ore,
+    Pile,
     Branch,
     Tree,
     Caves,
@@ -126,6 +127,7 @@ impl Features<'_> {
             Handler::Lake => self.lake.place(world, at, stream)?,
             Handler::Sulfur => self.lake.place_sulfur(world, at, stream, &self.freeze)?,
             Handler::Spring => self.springs.place(world, id, at, stream)?,
+            Handler::Pile => self.piles.place(world, id, at, stream)?,
             Handler::Ore => self.ores.place(world, id, at, stream)?,
             Handler::Deposit => self.deposits.place(world, id, at, stream)?,
             Handler::Freeze => self.freeze.place(world, at)?,
@@ -149,6 +151,8 @@ impl Features<'_> {
             Handler::Lush
         } else if self.caves.supports(id) {
             Handler::Caves
+        } else if self.piles.supports(id) {
+            Handler::Pile
         } else if self.ores.supports(id) {
             Handler::Ore
         } else if self.simple.supports(id) {

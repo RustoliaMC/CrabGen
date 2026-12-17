@@ -155,6 +155,43 @@ retained all counters and loaded adjacent terrain. After the second load
 5,475 block states differed from the offline fixture. Stock still
 executes pending work during activation.
 
+## Integrating villages and abandoned camps
+
+The sweep now dispatches [settlement templates](settlement-blocks.md),
+including all 34 referenced [placed features](branches.md) and the
+[five pile providers](piles.md). The placement stream continues through
+the nested handlers. Unhandled leaves abort the trial. The first
+integration handles [camp cushions and block entities](settlement-entities.md)
+and rejects other pool residents.
+
+Repeat the runs above with `--structures`. With `--zero`, compare one
+and four workers and mark a copy of the four-worker output before loading.
+To check the camp by itself, set `CRABGEN_DATA` to the prepared cache
+and run the following from the repository root.
+
+```sh
+cargo test --release --locked -p crabgen --lib camp_dispatch_saves_both_cushions -- --ignored
+```
+
+Both 512-block areas now have a handler for every linked structure in
+the sweep. This does not cover every possible structure in the Overworld.
+The snowy village is outside the first target. That comparison still
+has 46,810 differing block states. Seed zero now includes two cushions,
+244 block entities and 19 occupied POI slots. The 239 shared block entity
+positions agree. Seven POI slots and 265,149 of 100,663,296 blocks differ
+from its first frozen reference. Oak and birch foliage dominate. The
+only structure metadata difference is a beached shipwreck at chunk (14, 8).
+Its template Y and bounds start at 59 here and 58 in that reference.
+The second frozen reference also places it at 59.
+
+On Windows x86-64, all twelve seed-zero region files matched byte for
+byte with one and four workers. The runs took 62.13 s and 26.33 s
+respectively including save and readback. The first and second vanilla
+loads of the marked copy preserved all 1,024 target counters and every
+one of the 244 block entity payloads by position. Both loads changed
+870 blocks from the offline world, including 519 water blocks becoming
+bubble columns.
+
 ## First target-only results
 
 Windows x86-64 release build, Ryzen 7 5800X, 512 × 512 blocks. Both axes
