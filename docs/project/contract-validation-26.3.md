@@ -320,3 +320,56 @@ callbacks completed in 1.238 s with a sampled peak of seven jobs in
 the stream queue. The serial control took 3.287 s with one queued job.
 The cancellation callback took 957 ms. These observations are separate
 from production performance qualification.
+
+## Contract 0.2 on Rustolia
+
+Both the manifest and lockfile pinned the [0.2 engine](https://github.com/RustoliaMC/CrabGen/commit/6ef06cb1c4b2497dff609b6e00a6cb8fd7378382)
+with only `java-26-3`. The library test run started on
+`bceb00c0d3bee7d9be2dbd7b65abfa0d4003507b` with local changes to the
+manifest, lockfile, host documentation, input cache, activation errors
+and three replay controls. The [adapter changes](https://github.com/RustoliaMC/Rustolia/commit/97de7aeaf0a018ceac4350c02d3c31f56bf0a043)
+and [test controls](https://github.com/RustoliaMC/Rustolia/commit/d5d1bbfa0431daebc3c7efb8fd3a731aff14902e)
+were committed after the run. The Windows library selection passed all 95
+tests, including both 1,024-column terrain controls, the
+[three chamber pairs](trial-window-26.3.md#chamber-order-controls),
+[forest histories](feature-order-26.3.md#recheck-both-recordings-with-generation-heights)
+and the [spruce replay](square-26.3.md#replay-with-the-shared-host-window).
+The spruce comparison still has 54 block differences before activation.
+
+A failed load now retires its entry from each in-flight cache. Concurrent
+waiters observe the same typed engine cause through `Error::source()`.
+A later request can recompute and cache the coordinate. The host
+classifies an out-of-range light sample as a caller error. All five
+selected cache and invalid light checks passed five consecutive times.
+These tests exercise retry safety without authorizing an automatic retry.
+
+The production library and player executable then used a clean, published
+Rustolia checkout at `d5d1bbfa0431daebc3c7efb8fd3a731aff14902e`.
+No Rustolia integration changes were pending. The local CrabGen working
+tree changed during that run as tests and feature recovery work proceeded.
+The host resolved its engine from the pinned Git dependency throughout.
+The [host audit](../../test/integration/host_audit.py) checked both checkouts
+before the build and after the comparisons.
+
+All 11 live tests and six mounted comparisons passed. The two
+structure-free nine-owner windows matched every block, biome and queue.
+The structured window still had 18 stable block differences, eight
+missing gravel requests and four different block entity list orders.
+All 36 block entities matched by position on both visits. The
+two-source experiments do not change live order.
+
+| Request | Median | p95 | Peak queued jobs |
+| --- | ---: | ---: | ---: |
+| Cold player to target packet, structures off (5) | 1.647 s | 1.828 s | 1–5 at delivery |
+| Cold chamber login (1) | 8.658 s | Single observation | 2 at delivery |
+| Serial owner callbacks (9) | 342 ms | 1.193 s | 1 |
+| Concurrent owner callbacks (9) | 1.006 s | 1.208 s | 8 |
+
+Concurrent callbacks completed in 1.208 s versus 3.396 s serially.
+A running cancellation reached its rejected callback after 812 ms.
+The largest observed host process working set was 372.2 MiB. The first
+five-second tick samples for the structure-free cold joins ranged from
+16.01 to 20.52 TPS. Some snapshots included only eight region ticks.
+The same diagnostic compiler settings were used as above, with short
+single-job engine checks overlapping part of the run. These figures
+cannot establish a sustained throughput or tick budget.
