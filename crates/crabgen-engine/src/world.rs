@@ -23,7 +23,9 @@ pub struct WorldId(pub u128);
 pub struct ChunkPos(pub i32, pub i32);
 
 impl ChunkPos {
-    fn check(self, radius: i32) -> Result<(), Error> {
+    pub(super) const TERRAIN_RADIUS: i32 = 9;
+
+    pub(super) fn check(self, radius: i32) -> Result<(), Error> {
         let limit = -1_875_000 + radius..1_875_000 - radius;
         if limit.contains(&self.0) && limit.contains(&self.1) {
             Ok(())
@@ -41,7 +43,11 @@ impl ChunkPos {
     /// # Errors
     /// Rejects an origin without room for the requested terrain and neighbors.
     pub fn biome_window(self) -> Result<[Self; 9], Error> {
-        self.check(9)?;
+        self.window(Self::TERRAIN_RADIUS)
+    }
+
+    pub(super) fn window(self, radius: i32) -> Result<[Self; 9], Error> {
+        self.check(radius)?;
         Ok([0, 1, 2, 3, 4, 5, 6, 7, 8].map(|i| self.at(i)))
     }
 }
@@ -353,7 +359,7 @@ impl Worker<'_> {
         self.world
             .capabilities()
             .require(crate::Operation::Stage(Stage::Terrain))?;
-        position.check(9)?;
+        position.check(ChunkPos::TERRAIN_RADIUS)?;
         if self.world.binding.generate_structures && influences.is_none() {
             return Err(Error::MissingReferences(position));
         }

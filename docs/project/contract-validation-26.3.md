@@ -25,8 +25,9 @@ Both consumers resolved the 26.3 engine through a pinned Git dependency.
 The [Rustolia adapter](https://github.com/RustoliaMC/Rustolia/blob/1646aad23e0237cb2d529ee7faa1cee51015765e/src/generation/crabgen.rs)
 checks capabilities before creating workers. It uses the bound planner
 for fresh groups and previously visible targets. It may defer incomplete
-or unsupported work. Unexpected engine errors reach the owning request
-through the I/O error chain. Rustolia still does the final registry and
+or unsupported work. The activation adapter preserves unexpected engine errors
+in the I/O error chain. At this pin the shared input cache still converted
+failed terrain and structure loads to strings and retained failed entries. Rustolia still does the final registry and
 layout conversion, validates holder identities and controls publication.
 
 ## Reproduce the qualification

@@ -1,9 +1,9 @@
-//! Contract 0.1. Keep graph discovery separate from executable operations.
+//! Contract 0.2. Keep graph discovery separate from executable operations.
 
 use crate::{Error, Profile, Stage, World};
 
 /// Public contract (major, minor), independent of crate and Java releases.
-pub const CONTRACT_VERSION: (u16, u16) = (0, 1);
+pub const CONTRACT_VERSION: (u16, u16) = (0, 2);
 
 /// Dimension selected at binding.
 #[non_exhaustive]

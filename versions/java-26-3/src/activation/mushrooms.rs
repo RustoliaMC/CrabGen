@@ -54,8 +54,9 @@ impl Rules {
     /// Revalidate all light dependencies along with the block snapshots.
     ///
     /// # Errors
-    /// Returns the input errors of [`Self::transition`]. Defers unknown
-    /// support, unavailable light and missing neighbor states across edges.
+    /// Returns the input errors of [`Self::transition`]. A sampled light level above
+    /// 15 returns [`Error::Brightness`]. Unavailable light returns [`Error::Missing`].
+    /// Unknown support returns [`Error::Deferred`].
     pub fn transition_with_light(
         &self,
         chunk: [i32; 2],
@@ -114,6 +115,12 @@ where
                     .and_then(|o| o.raw_light.as_mut())
                     .ok_or(Error::Deferred(pos))?;
                 let value = sample(pos).ok_or(Error::Missing(pos))?;
+                if value > 15 {
+                    return Err(Error::Brightness {
+                        position: pos,
+                        value,
+                    });
+                }
                 light = Some(value);
                 value
             };

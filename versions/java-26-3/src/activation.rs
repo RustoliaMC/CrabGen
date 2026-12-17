@@ -112,6 +112,14 @@ pub enum Error {
     /// The host input exceeds the bounded postprocessing list size.
     #[error("too many postprocessing entries")]
     Count,
+    /// A sampled raw light level is outside the inclusive range 0 through 15.
+    #[error("invalid raw light {value} at {position:?}, expected 0 through 15")]
+    Brightness {
+        /// Absolute block coordinates where light was sampled.
+        position: Pos,
+        /// The invalid level returned by the host.
+        value: u8,
+    },
     /// A required neighbor or mapped state is absent.
     #[error("missing activation input at {0:?}")]
     Missing(Pos),

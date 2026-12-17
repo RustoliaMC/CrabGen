@@ -264,3 +264,36 @@ fn invalid_masks_and_request_errors_preserve_their_context() {
         })
     ));
 }
+
+#[test]
+fn source_and_target_margins_include_every_fresh_terrain_dependency() {
+    let pristine = |_| Ok::<_, ()>(Writers::default());
+    for target in [
+        ChunkPos(-1_874_989, 1_874_988),
+        ChunkPos(1_874_988, -1_874_989),
+    ] {
+        let sources = target.biome_window().unwrap();
+        let step = FeatureStep::new(&sources, pristine).unwrap();
+        step.check_target(target).unwrap();
+        for &p in step.inputs() {
+            assert!(p.biome_window().is_ok());
+        }
+        for &outer in &[sources[0], sources[8]] {
+            assert_eq!(step.check_target(outer), Err(PlanError::Bounds(outer)));
+        }
+    }
+    let invalid = ChunkPos(-1_874_991, 0);
+    let rejected = FeatureStep::new(&[invalid], |_| -> Result<Writers, ()> {
+        panic!("an inadmissible window cannot read history")
+    });
+    assert!(matches!(rejected, Err(HistoryError::Plan(PlanError::Bounds(p))) if p == invalid));
+    // An otherwise valid source cannot load a mask claiming an impossible visit.
+    let bad_mask = FeatureStep::new(&[ChunkPos(-1_874_990, 0)], |p| {
+        Ok::<_, ()>(if p == ChunkPos(-1_874_991, -1) {
+            Writers::from_bits(1 << 7).unwrap()
+        } else {
+            Writers::default()
+        })
+    });
+    assert!(matches!(bad_mask, Err(HistoryError::Plan(PlanError::Bounds(p))) if p == invalid));
+}

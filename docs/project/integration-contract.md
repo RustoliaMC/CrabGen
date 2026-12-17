@@ -1,8 +1,8 @@
-# CrabGen integration contract 0.1
+# CrabGen integration contract 0.2
 
 This is the authoritative external specification for Rust hosts using
 [`crabgen-engine`](../../crates/crabgen-engine/src/lib.rs). See the
-[calling guide](engine.md) for examples. Contract 0.1 describes a synchronous,
+[calling guide](engine.md) for examples. Contract 0.2 describes a synchronous,
 in-memory generator with **partial coverage**. A Rustolia maintainer can use
 it for fresh Java 26.3 normal Overworld terrain today. A complete, deliverable
 world still requires later work listed below.
@@ -23,7 +23,7 @@ release, generator or algorithm on a failed invocation.
 ## Installation and binding
 
 Use one direct dependency. Pin a full commit and retain the Cargo lockfile.
-The following revision includes every operation in this guide and the
+The following earlier 0.1 pin includes the initial operations and the
 [engine-only reference consumer](engine.md#reference-consumer). The
 [qualification report](contract-validation-26.3.md) distinguishes the
 first integration pin from the subsequent cache and ordering additions.
@@ -296,6 +296,13 @@ One source can read and mutate the nine columns of its 3 × 3 window.
 Adjacent sources can observe each other's earlier changes. Replaying only
 a target's direct writers on pristine terrain can lose preceding history.
 
+Reserve the fresh terrain margin of nine chunks on each axis, plus one
+for a feature source and another for a complete destination. Each source
+coordinate must be in −1,874,990 through 1,874,989 inclusive. Complete
+targets use −1,874,989 through 1,874,988. `PlanError::Bounds` rejects
+an impossible source before any loader runs. `check_target` rejects
+targets outside the complete range even if some writers are present.
+
 - `feature_263::FeaturePlan::new(&sources)` takes a nonempty, unique,
   host-supplied source order. `inputs()` lists the union of windows in first-use
   order. `execute(load, place)` loads each private `T` once and presents
@@ -339,7 +346,7 @@ angles. This helper alone does not place icebergs.
 
 ### Generation lighting, population and finalization
 
-These are required boundaries for future engine operations. Contract 0.1
+These are required boundaries for future engine operations. Contract 0.2
 has no public executor for these statuses. Use the graph above and these
 minimum publication conditions when implementing them.
 
@@ -362,7 +369,9 @@ positions from the same decorated snapshot, including a one-block border.
 The `read` callback returns `Option<StateId>` and `pending(kind, position)`
 tests the original queues. Where required, `raw_light` returns maximum sky
 and block light in 0–15 without time or weather attenuation. Preserve and
-recheck all dependencies of that light.
+recheck all dependencies of that light. When sampled, `None` means
+`IncompleteNeighborhood`. A value above 15 is `InvalidInput`. An
+unsupported survival rule remains `Unsupported` even with valid light.
 
 | Operation | Scope and result |
 | --- | --- |
@@ -383,8 +392,14 @@ after }`. Verify the expected states against the staged image in sequence.
 delay and priority. Route each accepted `Tick` by absolute destination
 while retaining order. `Plan::attempts` counts even rejected duplicates.
 `Tick::order` records relative sub-tick order across the entire attempt.
-Keep gaps when reserving this order in the host. The first request per
-`(kind, position)` wins, including earlier pending keys.
+When installing directly into a live scheduler, reserve all attempts and
+retain gaps. The first request per `(kind, position)` wins, including
+earlier pending keys. The vanilla save format preserves accepted list
+order per destination and queue but has no field for those gaps.
+Rustolia currently checks the attempt sequence, appends accepted saved
+rows and assigns consecutive orders when unpacking them. Reopening a
+save cannot recover the relative sub-tick order of equal deadlines across
+destinations. Qualify live dispatch separately from frozen queue equality.
 
 Use `activation::Kind::id()` and `delay()`. `Gravel` and `Sand` are
 block requests at delay 2, `BubbleColumn` a block request at delay 5.
@@ -477,7 +492,7 @@ the package version, Java release, DataVersion and cache fingerprint.
 Capability coverage and API stability answer different questions. A
 supported request interface may explicitly report partial coverage.
 
-| Classification | Contract 0.1 surface and migration |
+| Classification | Contract 0.2 surface and migration |
 | --- | --- |
 | **Supported** | Tested external interfaces described here. `CONTRACT_VERSION`, `PROFILES`, `profile`, `Profile`, `Step`, `Stage`, `Capabilities`, `Dimension`, `Preset`, `StructureMode`, `TerrainInputs`, `Operation`, `Support`, `open_data`, `DataError`, `Error`, `ErrorClass` and `Retry`. The documented binding, registry and coordinate operations on `DataPack`, `BlockRegistry`, `StateId`, `Biomes`, `BiomeId`, `WorldId`, `ChunkPos`, `World`, `Binding` and `Worker`. The documented `StartChunk`, `Start`, `References`, `QuartChunk`, `Terrain`, `Heightmaps` and height `Kind` views. `activation::Planner` and its public request and result records for the declared partial operation. |
 | **Experimental** | `feature_263` including `FeaturePlan`, `FeatureWindow`, `FeatureStep`, `Writers`, `Update`, `PlanError`, `RunError` and `HistoryError`. Requires external source history and placement logic. Expect revision as placement and structure progress move into the engine. `Start::tag` exposes only a pre-placement representation. |
@@ -493,6 +508,28 @@ for future non-exhaustive errors. Ship new generation capabilities with
 the corresponding contract, declaration, integration tests and matching
 stock evidence. Coordinate the host pin and removal of transitional code
 with maintainers.
+
+### Upgrading from 0.1 to 0.2
+
+The Java release, cache format, block identifiers and generation algorithms
+are unchanged. Pin the new Git revision, refresh the dependency lock,
+check `CONTRACT_VERSION == (0, 2)` and run the [independent
+consumer](engine.md#reference-consumer) and host tests before deployment.
+
+- A host exhaustively matching the transitional `activation_263::Error`
+  enum must handle the new `Brightness { position, value }` variant.
+  Prefer the supported `Error::class()` and `ErrorClass::retry()` methods.
+  Reject an out-of-range light sample and correct its source. Retain the
+  request when light is unavailable. No partial result can be installed.
+- Experimental feature planning now rejects the last source ring that
+  previously admitted receivers outside the terrain bounds. Reject
+  impossible saved writer bits as well. Validate all targets before
+  placing or publishing anything. Do not shift a request inward, clip
+  its input window or silently synthesize missing neighbors.
+- Rustolia `bceb00c0d3bee7d9be2dbd7b65abfa0d4003507b` calls the bound
+  planner and checks error classes. Its activation path has no exhaustive
+  match on the raw enum and its feature planner calls are test-only.
+  This source assessment is distinct from a successful build at a new pin.
 
 ## Rustolia ownership and migration
 

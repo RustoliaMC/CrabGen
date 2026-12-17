@@ -1,9 +1,10 @@
 //! In-memory Java 26.3 host. Set `CRABGEN_DATA_263` to a verified cache with reports.
 
 use crabgen_engine::{
-    ChunkPos, ErrorClass, Kind, Operation, QuartChunk, References, Stage, StructureMode, Support,
-    Terrain, World, WorldId,
+    CONTRACT_VERSION, ChunkPos, ErrorClass, Kind, Operation, QuartChunk, References, Stage,
+    StructureMode, Support, Terrain, World, WorldId,
     activation::{Column, Kind as TickKind},
+    feature_263::FeaturePlan,
     open_data,
 };
 use std::{
@@ -18,14 +19,27 @@ const SEED: i64 = 12345;
 const TARGET: ChunkPos = ChunkPos(1022, 1029);
 
 fn main() -> Result<()> {
+    check_contract(CONTRACT_VERSION)?;
     let path =
         env::var_os("CRABGEN_DATA_263").ok_or("Set CRABGEN_DATA_263 to a 26.3 data cache")?;
     let data = open_data(path, RELEASE)?;
     let plain = World::normal_overworld(WorldId(1), RELEASE, SEED, &data)?;
     sample(&plain)?;
+    // Validate the complete source boundary without placing any features.
+    plain.capabilities().require(Operation::FeaturePlan)?;
+    let placements = FeaturePlan::new(&TARGET.biome_window()?)?;
+    placements.check_target(TARGET)?;
+
     let structured = World::normal_overworld_with_structures(WorldId(2), RELEASE, SEED, &data)?;
     sample(&structured)?;
     plan_gravel(&plain)
+}
+
+fn check_contract(version: (u16, u16)) -> Result<()> {
+    if version != (0, 2) {
+        return Err(format!("Review engine migration before using contract {version:?}").into());
+    }
+    Ok(())
 }
 
 fn references(world: &World) -> Result<Option<References>> {

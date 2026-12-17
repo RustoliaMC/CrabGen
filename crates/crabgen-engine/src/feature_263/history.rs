@@ -125,6 +125,9 @@ impl FeatureStep {
             for bit in 0..9 {
                 let writer = ChunkPos(position.0 + bit % 3 - 1, position.1 + bit / 3 - 1);
                 let ran = before.bits() & (1 << bit) != 0;
+                if ran && writer.check(super::SOURCE_RADIUS).is_err() {
+                    return Err(HistoryError::Plan(PlanError::Bounds(writer)));
+                }
                 if completed.insert(writer, ran).is_some_and(|old| old != ran) {
                     return Err(HistoryError::Conflict { writer });
                 }
@@ -137,7 +140,7 @@ impl FeatureStep {
             }
             fresh.push(writer);
             let window = writer
-                .biome_window()
+                .window(super::SOURCE_RADIUS)
                 .map_err(|_| PlanError::Bounds(writer))?;
             for (index, receiver) in window.into_iter().enumerate() {
                 // The writer lies in the opposite direction from the receiver.
@@ -186,7 +189,7 @@ impl FeatureStep {
     /// Rejects invalid positions and targets without all nine known writers.
     pub fn check_target(&self, target: ChunkPos) -> Result<(), PlanError> {
         let writers = target
-            .biome_window()
+            .window(super::TARGET_RADIUS)
             .map_err(|_| PlanError::Bounds(target))?;
         let coverage = self.progress.get(&target).map_or(0, |p| p.after.bits());
         for (bit, writer) in writers.into_iter().enumerate() {

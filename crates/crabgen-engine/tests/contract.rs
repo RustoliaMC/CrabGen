@@ -1,11 +1,14 @@
-//! Contract 0.1 consumer checks. Cache-backed tests use the public API only.
+//! Contract 0.2 consumer checks. Cache-backed tests use the public API only.
 #![cfg(test)]
 
 #[cfg(feature = "java-26-3")]
 use crabgen_engine::DataPack;
 use crabgen_engine::{
-    CONTRACT_VERSION, ChunkPos, DataError, Dimension, Error, ErrorClass, Operation, Preset, Retry,
-    Stage, StructureMode, Support, TerrainInputs, World, WorldId, open_data,
+    CONTRACT_VERSION, ChunkPos, DataError, Error, ErrorClass, PROFILES, Retry, open_data,
+};
+#[cfg(any(feature = "java-26-3", feature = "java-26-4"))]
+use crabgen_engine::{
+    Dimension, Operation, Preset, Stage, StructureMode, Support, TerrainInputs, World, WorldId,
 };
 
 #[test]
@@ -13,11 +16,16 @@ fn cache_admission_preserves_the_class_and_source() {
     use std::error::Error as _;
     // An existing regular file is never a cache directory.
     let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
-    let release = if cfg!(feature = "java-26-3") {
-        "26.3"
-    } else {
-        "26.4"
+    let Some(profile) = PROFILES.first() else {
+        for release in ["26.3", "26.4"] {
+            assert!(matches!(
+                open_data(&file, release),
+                Err(Error::Release(name)) if name == release
+            ));
+        }
+        return;
     };
+    let release = profile.release;
     assert_eq!(
         open_data(&file, "other").unwrap_err().class(),
         ErrorClass::Unsupported
@@ -58,7 +66,7 @@ fn verified_raw_cache_is_inspectable_but_cannot_bind() {
 
 #[test]
 fn version_and_failure_routing_are_independent_of_java() {
-    assert_eq!(CONTRACT_VERSION, (0, 1));
+    assert_eq!(CONTRACT_VERSION, (0, 2));
     for (error, class, retry) in [
         (
             Error::Release("unknown".into()),
@@ -90,6 +98,7 @@ fn version_and_failure_routing_are_independent_of_java() {
     assert_eq!(ErrorClass::StaleDependencies.retry(), Retry::Refresh);
 }
 
+#[cfg(any(feature = "java-26-3", feature = "java-26-4"))]
 fn check(world: &World, structure_mode: StructureMode, terrain: TerrainInputs) {
     let caps = world.capabilities();
     let profile = caps.profile();
@@ -135,6 +144,78 @@ mod current {
         activation::{Column, Kind},
         feature_263::{FeatureStep, HistoryError, PlanError, RunError, Writers},
     };
+
+    #[test]
+    fn activation_light_failures_require_distinct_host_actions() {
+        use crabgen_engine::activation_263::Error as Activation;
+
+        let position = [2, -62, 2];
+        for (failure, class, retry) in [
+            (
+                Activation::Brightness {
+                    position,
+                    value: 16,
+                },
+                ErrorClass::InvalidInput,
+                Retry::CorrectInput,
+            ),
+            (
+                Activation::Missing(position),
+                ErrorClass::IncompleteNeighborhood,
+                Retry::CompleteInputs,
+            ),
+            (
+                Activation::Deferred(position),
+                ErrorClass::Unsupported,
+                Retry::Stop,
+            ),
+        ] {
+            let error = Error::from(failure);
+            assert_eq!(error.class(), class);
+            assert_eq!(error.class().retry(), retry);
+            assert_eq!(error.required_destination(), None);
+        }
+    }
+
+    #[test]
+    #[ignore = "requires CRABGEN_DATA_263 with reports"]
+    fn sampled_raw_light_must_fit_four_bits() {
+        let data = open_data(std::env::var_os("CRABGEN_DATA_263").unwrap(), "26.3").unwrap();
+        let world = World::normal_overworld(WorldId(9), "26.3", 0, &data).unwrap();
+        let planner = world.activation_planner().unwrap();
+        let mut marks = [const { Vec::new() }; 24];
+        marks[0].push(0x222);
+        let columns = [Column {
+            chunk: [0, 0],
+            marks: &marks,
+        }];
+        let position = [2, -62, 2];
+        let mushroom = world.blocks().default_state("brown_mushroom").unwrap();
+        let stone = world.blocks().default_state("stone").unwrap();
+        let run = |light| {
+            planner.transition_window(
+                &columns,
+                |at| Some(if at == position { mushroom } else { stone }),
+                |_, _| false,
+                |at| {
+                    assert_eq!(at, position);
+                    light
+                },
+            )
+        };
+        for invalid in [16, u8::MAX] {
+            let error = run(Some(invalid)).unwrap_err();
+            assert_eq!(error.class(), ErrorClass::InvalidInput);
+            assert_eq!(error.class().retry(), Retry::CorrectInput);
+            assert_eq!(error.required_destination(), None);
+        }
+        assert_eq!(
+            run(None).unwrap_err().class(),
+            ErrorClass::IncompleteNeighborhood
+        );
+        assert_eq!(run(Some(12)).unwrap().changes, []);
+        assert_eq!(run(Some(15)).unwrap().changes[0].position, position);
+    }
 
     #[test]
     fn stale_or_incomplete_writer_history_cannot_be_used() {

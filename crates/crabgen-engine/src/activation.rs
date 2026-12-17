@@ -35,7 +35,8 @@ impl Planner {
     /// Replay one to nine distinct columns spanning at most 3 × 3 chunks.
     /// Supply the host's visit order, unmodified registry state IDs, existing
     /// queue keys and raw light from the same snapshot including the read
-    /// border. Callbacks must be read-only. Coordinates are absolute blocks.
+    /// border. Raw light is 0 through 15. Return `None` for a missing sample.
+    /// Callbacks must be read-only. Coordinates are absolute blocks.
     ///
     /// Check current ownership of all read inputs before installing the
     /// returned changes, ticks and consumption of *all* supplied marks in

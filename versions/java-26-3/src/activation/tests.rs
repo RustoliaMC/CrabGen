@@ -582,10 +582,15 @@ fn only_marked_mushrooms_with_complete_light_may_change() {
         rules.transition_with_light([0, 0], &marks, read, empty, |_| None),
         Err(Error::Missing(pos))
     );
-    assert_eq!(
-        rules.transition_with_light([0, 0], &marks, read, empty, |_| Some(16)),
-        Err(Error::Deferred(pos))
-    );
+    for value in [16, u8::MAX] {
+        assert_eq!(
+            rules.transition_with_light([0, 0], &marks, read, empty, |_| Some(value)),
+            Err(Error::Brightness {
+                position: pos,
+                value
+            })
+        );
+    }
     let mut calls = 0;
     let changed = rules
         .transition_with_light([0, 0], &marks, read, empty, |at| {

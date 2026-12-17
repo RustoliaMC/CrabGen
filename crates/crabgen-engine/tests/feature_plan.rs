@@ -220,12 +220,23 @@ fn admission_checks_duplicates_and_world_limits_before_offsets() {
         Err(PlanError::Duplicate(ORIGIN))
     ));
     let corners = [
-        ChunkPos(-1_874_991, 1_874_990),
-        ChunkPos(1_874_990, -1_874_991),
+        ChunkPos(-1_874_990, 1_874_989),
+        ChunkPos(1_874_989, -1_874_990),
     ];
     let plan = FeaturePlan::new(&corners).unwrap();
     assert_eq!(plan.inputs().len(), 18);
-    for edge in [i32::MIN, -1_874_992, 1_874_991, i32::MAX] {
+    assert!(plan.inputs().iter().all(|p| p.biome_window().is_ok()));
+    for at in corners {
+        assert_eq!(plan.check_target(at), Err(PlanError::Bounds(at)));
+    }
+    for edge in [
+        i32::MIN,
+        -1_874_992,
+        -1_874_991,
+        1_874_990,
+        1_874_991,
+        i32::MAX,
+    ] {
         for at in [ChunkPos(edge, 0), ChunkPos(0, edge)] {
             assert!(
                 matches!(FeaturePlan::new(&[ORIGIN, at]), Err(PlanError::Bounds(pos)) if pos == at)

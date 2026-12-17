@@ -16,6 +16,11 @@ pub use history::{FeatureStep, HistoryError, Update, Writers};
 use crate::ChunkPos;
 use std::collections::{HashMap, HashSet};
 
+// Each receiver needs a full fresh terrain window. A complete destination
+// in turn needs nine admissible sources, including its diagonal neighbors.
+const SOURCE_RADIUS: i32 = ChunkPos::TERRAIN_RADIUS + 1;
+const TARGET_RADIUS: i32 = SOURCE_RADIUS + 1;
+
 /// A source order or requested destination cannot form a complete plan.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum PlanError {
@@ -97,6 +102,7 @@ impl FeaturePlan {
     /// Plan one visit per source, in the order provided by the host.
     /// Only disjoint windows may be moved past each other. Include the
     /// earlier sources whose effects must be visible to these placements.
+    /// Leave a ten-chunk margin for each source and eleven for a full target.
     ///
     /// # Errors
     /// Rejects an empty list, duplicate source or out-of-bounds dependency.
@@ -116,7 +122,7 @@ impl FeaturePlan {
                 return Err(PlanError::Duplicate(source));
             }
             let window = source
-                .biome_window()
+                .window(SOURCE_RADIUS)
                 .map_err(|_| PlanError::Bounds(source))?;
             let slots = window.map(|position| {
                 *indices.entry(position).or_insert_with(|| {
@@ -155,7 +161,7 @@ impl FeaturePlan {
     /// Fails if a source is absent or the target is outside the world.
     pub fn check_target(&self, target: ChunkPos) -> Result<(), PlanError> {
         for writer in target
-            .biome_window()
+            .window(TARGET_RADIUS)
             .map_err(|_| PlanError::Bounds(target))?
         {
             if !self.sources.contains(&writer) {

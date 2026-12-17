@@ -131,6 +131,7 @@ fn activation_failure(error: &crate::activation_263::Error) -> ErrorClass {
         | Activation::Chunk(_)
         | Activation::Window
         | Activation::Offset(_)
+        | Activation::Brightness { .. }
         | Activation::Count => ErrorClass::InvalidInput,
     }
 }

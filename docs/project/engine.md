@@ -35,7 +35,9 @@ $env:CRABGEN_DATA_263 = (Resolve-Path test/runs/data-dev/26.3).Path
 cargo run --locked -p crabgen-reference
 ```
 
-The consumer opens the verified cache with
+The consumer checks `CONTRACT_VERSION` against `(0, 2)` before reading
+data. See [the 0.2 migration notes](integration-contract.md#upgrading-from-01-to-02)
+for error handling and coordinate changes. It opens the verified cache with
 `crabgen_engine::open_data(path, "26.3")?`. It validates the sample's
 registry lookups and height before installing the result. It prints the
 summary only after acceptance.
@@ -46,6 +48,8 @@ uses nine pristine neighbors, deliberately swaps two, then rejects an
 obsolete result and recomputes on the same worker. Its single holder
 represents one request and one atomic publication. Real hosts also
 validate all read dependencies, including holders in other regions.
+The structure-free sample checks `Operation::FeaturePlan` and admits
+all nine writers of the target without running placement callbacks.
 The last line exercises the partial activation planner on a separate
 synthetic gravel mark. No server, scheduler or Anvil file is involved.
 
@@ -319,7 +323,8 @@ run the feature code or own a worker pool. See the
 [forest control](forest-26.3.md) for a case where reversing that order
 changes both the trees and the number of random draws.
 
-1. Call `FeaturePlan::new` once with the ordered sources. A source reads
+1. Call `FeaturePlan::new` once with the ordered sources. Leave ten chunks
+   free at each world edge for sources and eleven for a full target. A source reads
    and writes the nine columns in its 3 × 3 window. Every later visit
    sharing a column waits for the earlier batch. Disjoint windows can
    run on the host's existing workers.
