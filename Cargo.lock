@@ -525,7 +525,9 @@ name = "crabgen-java-26-3"
 version = "0.1.0"
 dependencies = [
  "crabgen-data",
+ "crabgen-nbt",
  "crabgen-worldgen",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

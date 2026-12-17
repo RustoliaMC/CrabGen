@@ -8,163 +8,12 @@ mod stock;
 #[path = "live_terrain/structures.rs"]
 mod structures;
 
+#[path = "../../../test/vanilla/live263_compare.rs"]
+mod checks;
+
+use checks::{Comparison, input};
 use crabgen_data::DataPack;
-use crabgen_worldgen::{
-    biomes::{BiomeId, BiomeSampler},
-    heightmaps::{Heightmaps, Kind, Rules, VOLUME},
-    terrain::{Chunk, Terrain},
-};
-use std::{collections::BTreeMap, env, path::PathBuf};
-
-fn input(name: &str) -> PathBuf {
-    let path = PathBuf::from(
-        env::var_os(name).unwrap_or_else(|| panic!("Set {name} for opt-in stock terrain tests")),
-    );
-    assert!(path.is_absolute(), "Expected an absolute path for {name}");
-    path
-}
-
-#[derive(Debug, Default)]
-struct Differences {
-    count: usize,
-    first: String,
-}
-
-#[derive(Debug, Default)]
-struct Comparison {
-    mismatches: BTreeMap<&'static str, Differences>,
-    transitions: BTreeMap<(u16, u16), usize>,
-    flagged: BTreeMap<(u16, u8, u16, u8), usize>,
-    marks: usize,
-    unique: usize,
-    marked_sections: usize,
-}
-
-fn coordinates([x, z]: [i32; 2], index: usize, width: i32) -> [i32; 3] {
-    let i = i32::try_from(index).unwrap();
-    [
-        width * x + i % width,
-        i / (width * width) - 4 * width,
-        width * z + i / width % width,
-    ]
-}
-
-impl Comparison {
-    fn record(&mut self, key: &'static str, describe: impl FnOnce() -> String) {
-        let diff = self.mismatches.entry(key).or_default();
-        if diff.count == 0 {
-            diff.first = describe();
-        }
-        diff.count += 1;
-    }
-
-    fn blocks(&mut self, chunk: &Chunk, expected: &stock::Expected) {
-        let pos = chunk.position;
-        assert_eq!(chunk.blocks.len(), VOLUME);
-        assert_eq!(chunk.updates.len(), VOLUME);
-        for (i, (&state, &raw)) in chunk.blocks.iter().zip(&expected.blocks).enumerate() {
-            if state.get() != raw {
-                *self.transitions.entry((raw, state.get())).or_default() += 1;
-                self.record("blocks", || {
-                    format!(
-                        "chunk {pos:?}, block {:?}, stock {raw}, Rust {}",
-                        coordinates(pos, i, 16),
-                        state.get()
-                    )
-                });
-            }
-            let actual = u8::from(chunk.updates[i]);
-            let flag = expected.flags[i];
-            if actual != flag {
-                *self
-                    .flagged
-                    .entry((raw, flag, state.get(), actual))
-                    .or_default() += 1;
-                self.record("flags", || {
-                    format!(
-                        "chunk {pos:?}, block {:?}, stock {flag}, Rust {actual}",
-                        coordinates(pos, i, 16)
-                    )
-                });
-            }
-            self.unique += usize::from(flag);
-        }
-    }
-
-    fn ordered(&mut self, pos: [i32; 2], actual: &stock::Marks, expected: &stock::Expected) {
-        for (section, (rust, java)) in (-4..20).zip(actual.iter().zip(&expected.marks)) {
-            if rust != java {
-                self.record("ordered_sections",||{
-                    let index=rust.iter().zip(java).position(|(a,b)|a!=b)
-                        .unwrap_or_else(||rust.len().min(java.len()));
-                    let wanted=java.get(index);
-                    let got=rust.get(index);
-                    format!("chunk {pos:?}, section {section}, event {index}, stock {wanted:?}, Rust {got:?}")
-                });
-            }
-        }
-        self.marks += expected.marks.iter().map(Vec::len).sum::<usize>();
-        self.marked_sections += expected.marks.iter().filter(|row| !row.is_empty()).count();
-    }
-
-    fn biomes(
-        &mut self,
-        chunk: &Chunk,
-        expected: &stock::Expected,
-        table: &[Option<BiomeId>],
-        sampler: &mut BiomeSampler<'_>,
-    ) {
-        let [x, z] = chunk.position;
-        assert_eq!(chunk.biomes.len(), VOLUME);
-        let quarts: Vec<_> = (-4..20)
-            .flat_map(|y| sampler.noise_section([x, y, z]).unwrap())
-            .collect();
-        for (kind, width, actual, reference) in [
-            ("quarts", 4, &quarts, &expected.quarts),
-            ("zoom", 16, &chunk.biomes, &expected.zoom),
-        ] {
-            assert_eq!(actual.len(), reference.len());
-            for (i, (&id, &number)) in actual.iter().zip(reference).enumerate() {
-                let stock_id = table[usize::from(number)];
-                if Some(id) != stock_id {
-                    self.record(kind, || {
-                        let at = coordinates([x,z], i, width);
-                        format!("chunk [{x},{z}], {kind} {at:?}, stock {number} ({stock_id:?}), Rust {id:?}")
-                    });
-                }
-            }
-        }
-    }
-
-    fn heights(&mut self, chunk: &Chunk, maps: &Heightmaps, expected: &stock::Expected) {
-        let layers = [
-            ("WORLD_SURFACE_WG", Kind::WorldSurface),
-            ("OCEAN_FLOOR_WG", Kind::OceanFloor),
-            ("WORLD_SURFACE", Kind::WorldSurface),
-            ("OCEAN_FLOOR", Kind::OceanFloor),
-            ("MOTION_BLOCKING", Kind::MotionBlocking),
-            ("MOTION_BLOCKING_NO_LEAVES", Kind::MotionBlockingNoLeaves),
-        ];
-        for ((key, kind), reference) in layers.into_iter().zip(&expected.heights) {
-            for (i, (&height, &word)) in maps.get(kind).relative().iter().zip(reference).enumerate()
-            {
-                let found = i32::from(height) - 64;
-                let stock_y = i32::from(word.cast_signed());
-                assert!((-64..=320).contains(&stock_y));
-                if found != stock_y {
-                    self.record(key, || {
-                        format!(
-                            "chunk {:?}, local ({},{}), stock {stock_y}, Rust {found}",
-                            chunk.position,
-                            i % 16,
-                            i / 16
-                        )
-                    });
-                }
-            }
-        }
-    }
-}
+use crabgen_worldgen::{heightmaps::Rules, terrain::Terrain};
 
 fn compare(case: &str, seed: i64, start: i32, side: i32) {
     let pack = DataPack::open_for(input("CRABGEN_DATA_263"), "26.3").unwrap();
@@ -193,14 +42,7 @@ fn compare(case: &str, seed: i64, start: i32, side: i32) {
         }
     }
     streams.finish();
-    eprintln!(
-        "{case}, seed {seed}, {} chunks: {comparison:?}",
-        side * side
-    );
-    assert!(
-        comparison.mismatches.is_empty(),
-        "{case} differs from stock Java 26.3"
-    );
+    comparison.finish(case, seed, usize::try_from(side * side).unwrap());
 }
 
 #[test]

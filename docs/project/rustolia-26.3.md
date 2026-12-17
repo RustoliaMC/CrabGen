@@ -61,6 +61,55 @@ The first mismatch was section −1, zero-based offset 7. Stock requested
 keeping only the first occurrence at each position, 91 of 98 entries in
 section −1 and all 1,290 in section 0 were out of order.
 
+## Original generator across both squares
+
+We expanded the same comparison to the two 512 × 512 block squares in
+[the terrain study](terrain-26.3.md). Each run generated 34 × 34 carved
+previews, using the outer ring only for biome lookup. The inner 32 × 32
+targets cover 100,663,296 blocks, 1,572,864 quart samples and 24,576
+sections per seed. The table counts differences from the stock reference.
+
+| Field | Seed 12345 | Seed 0 |
+| --- | ---: | ---: |
+| Block states | 284 in 166 chunks | 588 in 214 chunks |
+| Quart biomes | 1 | 1 |
+| Block-resolution biome lookups | 60 | 89 |
+| Surface heights, each of the two surface maps | 15 | 105 |
+| Floor heights, each of the two floor maps | 48 | 128 |
+| Motion blocking heights, each variant | 15 | 105 |
+| Postprocessing flags | 63 | 1 |
+| Ordered section lists | 725 in 494 chunks | 327 in 210 chunks |
+| Lists differing only in order | 553 | 282 |
+| Missing repeated events | 3,347 | 509 |
+
+The first block differences were deepslate becoming water at
+(16142, −1, 16141) on seed 12345 and air becoming deepslate at
+(−227, −33, −253) on seed zero. The baseline lost all 3,856 repeated
+events. Even the correct set of positions cannot establish correct order.
+
+### Two biome decisions
+
+The original host and the stock report agreed on all 7,594 ordered
+climate rows. A separate stock probe compared the six climate channels
+at the two mismatching **quart coordinates**. Both point sampling and
+volume sampling produced the same stock targets.
+
+- Seed 12345 at (4095, −4, 4053) had stock humidity 0.201298 and host
+  humidity 0.20130104. Java quantized the former to 2012. Frozen ocean
+  and lush caves tied at squared distance 24,880,144. The preceding
+  winner was frozen ocean. At 2013 the host instead preferred lush caves.
+  Replacing just humidity and replaying the previous samples restored
+  frozen ocean. A fresh cursor still chose lush caves on the tie.
+- Seed zero at (16, 4, −46) had stock erosion −0.004894074 and host
+  erosion −0.0049037826. The quantized values were −48 and −49.
+  Correcting erosion alone switched the host from forest to sulfur
+  caves, matching Java with either cursor history.
+
+These locations account for all 149 different biome lookups. The
+first affected 60 positions with no accompanying block differences.
+The other 89 positions also differed in block state. This explains
+the two biome decisions. Most block differences need separate analysis.
+
 ## Adapter checks
 
 The [engine](engine.md) at `6b753349` generated each fresh input. The

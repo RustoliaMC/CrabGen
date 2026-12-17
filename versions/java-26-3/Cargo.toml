@@ -8,7 +8,9 @@ publish = false
 
 [dependencies]
 crabgen-data = { path = "../../crates/crabgen-data" }
+crabgen-nbt = { path = "../../crates/crabgen-nbt" }
 crabgen-worldgen = { path = "../../crates/crabgen-worldgen" }
+thiserror = "2"
 
 [lints]
 workspace = true
