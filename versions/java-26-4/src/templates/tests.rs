@@ -1,8 +1,7 @@
 mod vectors;
 
 use super::*;
-use crabgen_data::DATA_VERSION;
-use crabgen_nbt::{Document, Tag, TagType, encode_gzip};
+use crabgen_nbt::{Compound, Document, Limits, Tag, TagType, encode_gzip};
 use serde_json::json;
 
 fn registry() -> BlockRegistry {
@@ -18,6 +17,46 @@ fn registry() -> BlockRegistry {
         }
     }))
     .unwrap()
+}
+
+fn decode_root(root: Compound) -> Result<Template, Error> {
+    let bytes = encode_gzip(
+        &Document {
+            root,
+            ..Document::default()
+        },
+        Limits::default(),
+    )?;
+    Template::decode(&bytes, &registry())
+}
+
+#[test]
+#[ignore = "requires CRABGEN_DATA_263 and CRABGEN_DATA"]
+fn versioned_loaders_check_cache_and_registry() {
+    let old = DataPack::open_for(std::env::var_os("CRABGEN_DATA_263").unwrap(), "26.3").unwrap();
+    let new = DataPack::open(std::env::var_os("CRABGEN_DATA").unwrap()).unwrap();
+    let blocks = BlockRegistry::load(&old).unwrap();
+    let id = "minecraft:igloo/top";
+    assert!(templates::Template::load(&old, &blocks, id).is_ok());
+    assert_eq!(blocks.data_version(), Some(old.data_version()));
+    let path = "data/minecraft/structure/igloo/top.nbt";
+    assert!(matches!(
+        Template::decode(&new.bytes(path).unwrap(), &blocks),
+        Err(Error::Registry)
+    ));
+    let newer = BlockRegistry::load(&new).unwrap();
+    assert!(matches!(
+        templates::Template::decode(&old.bytes(path).unwrap(), &newer, old.data_version()),
+        Err(Error::Registry)
+    ));
+    assert!(matches!(
+        Template::load(&old, &blocks, id),
+        Err(Error::Field("DataVersion"))
+    ));
+    assert!(matches!(
+        Template::load(&new, &blocks, id),
+        Err(Error::Registry)
+    ));
 }
 
 fn triple(pos: [i32; 3]) -> Tag {
@@ -123,7 +162,7 @@ fn rejects_duplicate_blocks_invalid_indices_and_positions() {
     ] {
         let mut root = root();
         root.insert("blocks".into(), Tag::List(TagType::Compound, blocks));
-        assert!(read::template(root, &registry()).is_err());
+        assert!(decode_root(root).is_err());
     }
 }
 
@@ -138,7 +177,7 @@ fn rejects_inconsistent_palettes_and_other_versions() {
     ] {
         let mut root = root();
         root.insert(key.into(), value);
-        assert!(read::template(root, &registry()).is_err());
+        assert!(decode_root(root).is_err());
     }
     let mut root = root();
     root.remove("palette");
@@ -147,7 +186,7 @@ fn rejects_inconsistent_palettes_and_other_versions() {
         "palettes".into(),
         Tag::List(TagType::List, vec![palette(), extra]),
     );
-    assert!(read::template(root, &registry()).is_err());
+    assert!(decode_root(root).is_err());
 }
 
 #[test]

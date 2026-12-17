@@ -18,5 +18,6 @@ pub mod heightmaps;
 pub mod material;
 pub mod placement;
 pub mod surface;
+pub mod templates;
 pub mod terrain;
 pub mod veins;

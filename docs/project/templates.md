@@ -12,6 +12,9 @@ Open a [verified cache with reports](version-data.md), then create one
 `Template::load(&data, &registry, "minecraft:igloo/top")` resolves a name
 in `data/minecraft/structure`. The `minecraft:` namespace is optional.
 `Template::decode(bytes, &registry)` accepts an in-memory gzip stream.
+Both paths reject a registry bound to another DataVersion. A registry
+created from a standalone report has no release identity. Use the verified
+cache and `load` at the provider boundary.
 
 - `size()` gives the original X, Y and Z dimensions.
 - `palettes()` returns the state IDs of each palette in file order.
@@ -22,8 +25,12 @@ in `data/minecraft/structure`. The `minecraft:` namespace is optional.
 - `entities()` returns precise positions, integer anchors and raw entity
   compounds. The two position fields have separate transformation rules.
 
-The [parser](../../versions/java-26-4/src/templates/read.rs) requires
-data version 5136, positive dimensions, exactly one palette representation,
+The [shared reader](../../crates/crabgen-worldgen/src/templates.rs)
+checks the verified pack against the registry fingerprint before loading.
+The 26.4 wrapper requires data version 5136. The 26.3 provider uses the
+shared reader against its own data version 5023 and block registry.
+The [parser](../../crates/crabgen-worldgen/src/templates/read.rs) requires
+the expected data version, positive dimensions, exactly one palette representation,
 nonempty palettes of equal width and complete block state properties when
 specified. It checks every slot and rejects duplicate or out-of-volume
 blocks. Entity coordinates must be finite. The [NBT codec](../../crates/crabgen-nbt/src/lib.rs)
@@ -33,7 +40,7 @@ actual records, independent of the declared volume.
 
 ## Transforming pieces
 
-[Transform](../../versions/java-26-4/src/templates/transform.rs) uses
+[Transform](../../crates/crabgen-worldgen/src/templates/transform.rs) uses
 X, Y and Z coordinates. Mirror in local space first, rotate about the
 local pivot second, then add the world origin. A left-right mirror changes
 north and south. A front-back mirror changes east and west. Positive
@@ -47,7 +54,7 @@ quarter turns rotate north toward east.
   to `1 - x` while an integer block anchor goes to `-x`.
 - `bounds(size)` returns an inclusive world-space box around the full
   transformed volume, including any empty space.
-- [`state(&registry, id)`](../../versions/java-26-4/src/templates/state.rs)
+- [`state(&registry, id)`](../../crates/crabgen-worldgen/src/templates/state.rs)
   mirrors and rotates a registered state. Compute this once for each
   palette slot. Position and pivot have no effect on the state. Rules
   include directional connection names, rotation steps, rails, hinges,
@@ -114,6 +121,7 @@ try {
     Pop-Location
 }
 $env:CRABGEN_DATA = (Resolve-Path test/runs/data-dev/26.4).Path
+$env:CRABGEN_DATA_263 = (Resolve-Path test/runs/data-dev/26.3).Path
 $env:CRABGEN_TEMPLATES = Join-Path $run.FullName templates.txt
 cargo test --locked -j 3 -p crabgen-java-26-4 --release --lib templates::tests -- --include-ignored
 ```

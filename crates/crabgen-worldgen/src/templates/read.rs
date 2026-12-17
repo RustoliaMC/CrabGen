@@ -1,15 +1,16 @@
 //! Validate template-specific invariants after bounded NBT decoding.
 
 use super::{Block, Entity, Error, Template};
-use crabgen_data::{
-    DATA_VERSION,
-    blocks::{BlockRegistry, StateId},
-};
+use crabgen_data::blocks::{BlockRegistry, StateId};
 use crabgen_nbt::{Compound, Tag, TagType};
 use std::collections::BTreeSet;
 
-pub(super) fn template(mut root: Compound, registry: &BlockRegistry) -> Result<Template, Error> {
-    if root.get("DataVersion").and_then(Tag::as_int) != Some(DATA_VERSION) {
+pub(super) fn template(
+    mut root: Compound,
+    registry: &BlockRegistry,
+    data_version: i32,
+) -> Result<Template, Error> {
+    if root.get("DataVersion").and_then(Tag::as_int) != Some(data_version) {
         return Err(Error::Field("DataVersion"));
     }
     let size = triple(&root, "size")?;
