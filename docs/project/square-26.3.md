@@ -164,3 +164,45 @@ ticks and 89 fluid ticks. The first frozen reference had 10,870 block
 ticks and 668 fluid ticks. Of the missing block ticks, 10,526 were leaf
 ticks with delay zero. Those coordinates were absent from the retained
 marks. Correcting postprocessing alone cannot establish tick parity.
+
+## First complete forced capture
+
+On Windows x86-64, the initial host square (`eng8`, same generator as
+[Rustolia 0ab6f2bd](https://github.com/RustoliaMC/Rustolia/commit/0ab6f2bd20d21c76d70f56c64a6df9c20dc96043))
+took 164 seconds for four cold passes. This was an unoptimized host library
+with a separate optimized test executable. The 121 overlapping requests
+across independent saves include 3,025 decorated chunks. Use this timing
+for planning tests only. It includes startup and shutdown and uses different
+request histories from the vanilla controller.
+
+All 1,572,864 quart samples matched every stock trial. The other results
+below use the default trial order. An ordered event list counts once per
+chunk, regardless of the number of entries.
+
+| Field | Equal to all | Different from a stable result | Matches a variant | Differs from all variants |
+| --- | ---: | ---: | ---: | ---: |
+| Block states | 100,580,166 | 42,490 | 38,984 | 1,656 |
+| Block tick lists | 604 | 312 | 11 | 97 |
+| Fluid tick lists | 628 | 373 | 2 | 21 |
+| Post-processing lists | 551 | 473 | 0 | 0 |
+| Whole five-field chunks | 210 | 479 | 65 | 270 |
+
+For 275 of 1,024 chunks, at least one stock trial matched all five fields
+together. The four trials matched 246, 253, 242 and 254 chunks respectively.
+Different trials can match the same chunk. The host retained 84,802 marks.
+It stored 3,461 block ticks and 3,211 fluid ticks.
+
+| Trial | Different block states | Block ticks missing / extra | Fluid ticks missing / extra |
+| --- | ---: | ---: | ---: |
+| One processor, first | 58,859 | 64,906 / 44 | 12,548 / 1 |
+| One processor, second | 59,660 | 64,357 / 41 | 12,545 / 1 |
+| Two processors, first | 62,884 | 64,608 / 54 | 12,544 / 1 |
+| Two processors, second | 58,849 | 64,450 / 26 | 12,545 / 1 |
+
+Across the six pairs of vanilla runs the block differences ranged from
+18,117 to 27,881. The host exceeded that range in all four comparisons.
+A stable difference means only that the four selected references
+agreed. Neighbor placement order can still produce different valid
+inputs to a feature. Track [tree edge callbacks](https://github.com/RustoliaMC/CrabGen/issues/201)
+separately from [activation](https://github.com/RustoliaMC/CrabGen/issues/194)
+and compare the same five fields after each change.
