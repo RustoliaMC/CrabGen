@@ -115,6 +115,9 @@ for all 42 missing fluid ticks. Two other owners at (1022, 1029) and
 (1022, 1030) still lacked eight gravel ticks between them. The host
 stored eight block ticks and 18 fluid ticks across the window.
 
+The [dry lichen replay](lichen-26.3.md) checks two marked sites on the
+eastern edge of the owner with pending work.
+
 The cold window matched both controls at 884,579 block positions and
 one control at another 126. The 31 stable differences included 13 dirt
 versus sand states, 11 water sources versus bubbles, three lapis ore

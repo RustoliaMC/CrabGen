@@ -1,4 +1,5 @@
 mod edge;
+mod lichen;
 mod shapes;
 mod window;
 
@@ -10,6 +11,8 @@ use std::{collections::BTreeMap, env, fs, path::PathBuf};
 fn rules() -> Rules {
     Rules {
         dragging: StateId::new(6),
+        dry_lichen: [None; 64],
+        polished_tuff: None,
         air: StateId::new(0),
         supports: vec![mushrooms::Support::Unknown, mushrooms::Support::Solid],
         states: vec![

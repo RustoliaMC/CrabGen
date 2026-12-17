@@ -129,6 +129,7 @@ impl Rules {
         }
         let mut states = Vec::with_capacity(blocks.state_count());
         let mut dragging = None;
+        let mut dry_lichen = [None; 64];
         let mut supports = Vec::with_capacity(blocks.state_count());
         for index in 0..blocks.state_count() {
             let id = StateId::new(u16::try_from(index).map_err(|_| Error::Registry)?);
@@ -140,12 +141,22 @@ impl Rules {
             }
             // Only columns created by this pass have known support. An
             // existing bubble column remains outside the verified subset.
-            states.push(Cell::classify(state));
+            let cell = Cell::classify(state);
+            if let Cell::Lichen {
+                attached,
+                wet: false,
+            } = cell
+            {
+                dry_lichen[usize::from(attached)] = Some(id);
+            }
+            states.push(cell);
             supports.push(super::mushrooms::Support::of(state.name()));
         }
         Ok(Self {
             states,
             supports,
+            dry_lichen,
+            polished_tuff: blocks.default_state("minecraft:polished_tuff"),
             air: blocks
                 .default_state("minecraft:air")
                 .ok_or(Error::Registry)?,

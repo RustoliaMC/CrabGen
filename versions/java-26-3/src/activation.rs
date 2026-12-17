@@ -1,6 +1,6 @@
 //! Ordered postprocessing for fresh normal Overworld chunks.
 //!
-//! This planner handles confined water and lava sources and unchanged shapes.
+//! This planner handles confined fluids and a verified subset of shape changes.
 //! It never mutates its input. The owner either applies the entire plan once
 //! to the same revision or retains the original marks for later processing.
 //! [`Rules::transition`] handles one column. [`Rules::transition_window`]
@@ -8,6 +8,7 @@
 
 mod blocks;
 mod bubbles;
+mod lichen;
 mod mushrooms;
 mod window;
 pub use bubbles::{Change, Transition};
@@ -17,7 +18,7 @@ mod tests;
 
 use blocks::Cell;
 use crabgen_data::blocks::StateId;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 type Pos = [i32; 3];
 const DOWN: Pos = [0, -1, 0];
@@ -122,6 +123,8 @@ pub struct Rules {
     dragging: StateId,
     air: StateId,
     supports: Vec<mushrooms::Support>,
+    dry_lichen: [Option<StateId>; 64],
+    polished_tuff: Option<StateId>,
 }
 
 // A trace sink used by the independent stock replay. Production uses ().
@@ -140,7 +143,7 @@ impl Trace for () {}
 struct Overlay<'a> {
     destinations: Vec<[i32; 2]>,
     written: BTreeSet<Pos>,
-    removed: BTreeSet<Pos>,
+    replacements: BTreeMap<Pos, StateId>,
     changes: Vec<Change>,
     raw_light: Option<&'a mut dyn FnMut(Pos) -> Option<u8>>,
 }
@@ -245,15 +248,19 @@ where
     }
 
     fn lookup(&mut self, at: Pos) -> Result<(StateId, Cell), Error> {
-        if let Some(overlay) = &self.overlay {
-            if overlay.written.contains(&at) {
-                return Ok((self.rules.dragging, Cell::Dragging));
-            }
-            if overlay.removed.contains(&at) {
-                return Ok((self.rules.air, Cell::Air));
-            }
+        if self
+            .overlay
+            .as_ref()
+            .is_some_and(|overlay| overlay.written.contains(&at))
+        {
+            return Ok((self.rules.dragging, Cell::Dragging));
         }
-        let id = (self.read)(at).ok_or(Error::Missing(at))?;
+        let id = self
+            .overlay
+            .as_ref()
+            .and_then(|overlay| overlay.replacements.get(&at).copied())
+            .or_else(|| (self.read)(at))
+            .ok_or(Error::Missing(at))?;
         let state = self
             .rules
             .states
@@ -303,6 +310,7 @@ where
             // Confined default lava skips the water-only bubble check.
             Cell::Lava => Ok(()),
             Cell::Mushroom => self.mushroom(pos, id),
+            Cell::Lichen { attached, wet } => self.lichen(pos, id, attached, wet),
             Cell::Other => Err(Error::Deferred(pos)),
             _ => self.shapes(pos, state),
         }
@@ -331,7 +339,7 @@ where
     }
 
     fn shapes(&mut self, pos: Pos, state: Cell) -> Result<(), Error> {
-        for (index, face) in SHAPES.into_iter().enumerate() {
+        for face in SHAPES {
             let neighbor = self.neighbor(add(pos, face))?;
             match state {
                 Cell::Grass { snowy } if face == UP => {
@@ -369,14 +377,6 @@ where
                     }
                     if face == DOWN {
                         self.schedule(Kind::BubbleColumn, pos);
-                    }
-                }
-                Cell::Lichen { attached, wet } => {
-                    if wet {
-                        self.schedule(Kind::Water, pos);
-                    }
-                    if attached & (1 << index) != 0 && !neighbor.sturdy() {
-                        return Err(Error::Deferred(pos));
                     }
                 }
                 Cell::Magma

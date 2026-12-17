@@ -133,7 +133,7 @@ where
             after: self.rules.air,
         };
         let overlay = self.overlay.as_mut().ok_or(Error::Deferred(pos))?;
-        overlay.removed.insert(pos);
+        overlay.replacements.insert(pos, change.after);
         overlay.changes.push(change);
         self.trace.change(change);
         Ok(())
