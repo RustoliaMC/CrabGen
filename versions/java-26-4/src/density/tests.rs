@@ -1,5 +1,6 @@
 //! Small, cache-independent checks that run without a private profile.
 use super::*;
+use crabgen_worldgen::random::{RandomSource, Xoroshiro};
 
 fn example() -> Router {
     let nodes = vec![
@@ -32,6 +33,7 @@ fn example() -> Router {
         },
     ];
     Router {
+        key: Xoroshiro::new(0).fork_positional(),
         nodes,
         names: BTreeMap::new(),
         climate: [Id(3); 6],

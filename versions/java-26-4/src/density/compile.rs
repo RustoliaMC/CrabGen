@@ -44,6 +44,7 @@ pub(super) fn overworld(data: &DataPack, seed: i64) -> Result<Router> {
         graph.named(&format!("minecraft:overworld/ore_vein/{field}"))?;
     }
     Ok(Router {
+        key: graph.key,
         nodes: graph.nodes,
         names: graph.names,
         climate,
@@ -261,28 +262,7 @@ impl Compiler<'_> {
     }
 
     fn normal(&self, id: &str) -> Result<NormalNoise> {
-        let v = self.data.worldgen("noise", id)?;
-        let modifiers = if v.get("amplitude_modifiers").is_some() {
-            list(&v, "amplitude_modifiers")?
-                .iter()
-                .map(|a| a.as_f64().ok_or(Error::Field("amplitude_modifiers")))
-                .collect::<Result<Vec<_>>>()?
-        } else {
-            Vec::new()
-        };
-        let octave_count = match v.get("octave_count") {
-            None => 1,
-            Some(_) => u8::try_from(integer(&v, "octave_count")?)
-                .map_err(|_| Error::Field("octave_count"))?,
-        };
-        let params = NoiseParameters {
-            base_octave: integer(&v, "base_octave")?,
-            octave_count,
-            base_amplitude: double(&v, "base_amplitude")?,
-            amplitude_modifiers: &modifiers,
-            ..NoiseParameters::default()
-        };
-        Ok(NormalNoise::new(&mut self.key.by_name(id), params)?)
+        normal(self.data, self.key, id)
     }
 
     fn blended(&self, v: &Value) -> Result<Node> {
@@ -298,6 +278,32 @@ impl Compiler<'_> {
             params,
         )?)))
     }
+}
+
+pub(super) fn normal(data: &DataPack, key: XoroshiroFactory, id: &str) -> Result<NormalNoise> {
+    let v = data.worldgen("noise", id)?;
+    let modifiers = if v.get("amplitude_modifiers").is_some() {
+        list(&v, "amplitude_modifiers")?
+            .iter()
+            .map(|a| a.as_f64().ok_or(Error::Field("amplitude_modifiers")))
+            .collect::<Result<Vec<_>>>()?
+    } else {
+        Vec::new()
+    };
+    let octave_count = match v.get("octave_count") {
+        None => 1,
+        Some(_) => {
+            u8::try_from(integer(&v, "octave_count")?).map_err(|_| Error::Field("octave_count"))?
+        }
+    };
+    let params = NoiseParameters {
+        base_octave: integer(&v, "base_octave")?,
+        octave_count,
+        base_amplitude: double(&v, "base_amplitude")?,
+        amplitude_modifiers: &modifiers,
+        ..NoiseParameters::default()
+    };
+    Ok(NormalNoise::new(&mut key.by_name(id), params)?)
 }
 
 fn grid(v: &Value) -> Result<Grid> {

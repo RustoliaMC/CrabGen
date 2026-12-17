@@ -2,6 +2,9 @@
 
 pub mod aquifer;
 pub mod biomes;
+pub mod carvers;
 pub mod density;
+pub mod extensions;
 pub mod heightmaps;
+pub mod surface;
 pub mod veins;
