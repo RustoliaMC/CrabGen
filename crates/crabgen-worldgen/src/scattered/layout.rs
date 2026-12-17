@@ -17,17 +17,6 @@ impl Layout<'_> {
         );
     }
 
-    pub(super) fn monument(&mut self) -> Result<(), Error> {
-        let [x, _, z] = self.origin;
-        let chunk = [x >> 4, z >> 4];
-        let building = crabgen_worldgen::monument::Site::new(chunk)
-            .ok_or(Error::Chunk(chunk))?
-            .building(&mut self.random)?;
-        self.bounds = Some(building.bounds());
-        self.children.push(building.child());
-        Ok(())
-    }
-
     pub(super) fn hut(&mut self) -> Result<(), Error> {
         self.scattered("tesh", [7, 7, 9], &["Witch", "Cat"])
     }

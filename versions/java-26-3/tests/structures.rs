@@ -1,4 +1,4 @@
-//! Fresh selected families against the stock Java 26.3 owner and reference halo.
+//! Fresh normal Overworld starts against the stock Java 26.3 owner and reference halo.
 
 #![cfg(test)]
 
@@ -11,10 +11,10 @@ use checks::{Owners, input, position, rows};
 use crabgen_data::DataPack;
 use crabgen_java_26_3::{
     overworld,
-    structures::{Error, Linked, Start, Structures},
+    structures::{Error, Linked, SUPPORTED_SETS, Start, Structures},
 };
 use crabgen_nbt::{Compound, Tag};
-use crabgen_worldgen::{placement::pack, templates::Bounds};
+use crabgen_worldgen::{placement::pack, starts, templates::Bounds};
 use std::collections::BTreeSet;
 
 fn affecting(id: &str) -> bool {
@@ -27,19 +27,6 @@ fn affecting(id: &str) -> bool {
                 | "minecraft:trial_chambers"
                 | "minecraft:trail_ruins"
                 | "minecraft:pillager_outpost"
-        )
-}
-
-fn supported(id: &str) -> bool {
-    affecting(id)
-        || id.starts_with("minecraft:ruined_portal")
-        || matches!(
-            id,
-            "minecraft:mineshaft"
-                | "minecraft:monument"
-                | "minecraft:mineshaft_mesa"
-                | "minecraft:ocean_ruin_warm"
-                | "minecraft:ocean_ruin_cold"
         )
 }
 
@@ -63,14 +50,6 @@ fn generate(provider: &Structures<'_>, targets: &[[i32; 2]]) -> Vec<Start> {
     starts
 }
 
-fn filter(input: &Compound) -> Compound {
-    input
-        .iter()
-        .filter(|(name, _)| supported(name))
-        .map(|(key, value)| (key.clone(), value.clone()))
-        .collect()
-}
-
 fn compare_owner(pos: [i32; 2], expected: &Compound, starts: &[Start]) {
     let mut tags = Compound::new();
     let mut bounds = Compound::new();
@@ -81,15 +60,15 @@ fn compare_owner(pos: [i32; 2], expected: &Compound, starts: &[Start]) {
         assert!(tags.insert(id.into(), Tag::Compound(start.tag())).is_none());
     }
     let saved = expected["structures"].as_compound().unwrap();
-    let wanted = filter(saved["starts"].as_compound().unwrap());
+    let wanted = saved["starts"].as_compound().unwrap();
     assert_eq!(
         tags.keys().collect::<Vec<_>>(),
         wanted.keys().collect::<Vec<_>>(),
         "starts {pos:?}"
     );
     assert_eq!(
-        bounds,
-        filter(expected["bounds"].as_compound().unwrap()),
+        &bounds,
+        expected["bounds"].as_compound().unwrap(),
         "bounds {pos:?}"
     );
     for (id, tag) in tags {
@@ -135,8 +114,8 @@ fn compare_links(provider: &Structures<'_>, pos: [i32; 2], expected: &Compound, 
         .map(|(id, v)| (id.clone(), Tag::LongArray(v.clone())))
         .collect::<Compound>();
     assert_eq!(
-        references,
-        filter(saved["References"].as_compound().unwrap()),
+        &references,
+        saved["References"].as_compound().unwrap(),
         "references {pos:?}"
     );
     for (id, values) in &actual {
@@ -186,19 +165,6 @@ fn fresh_structure_halos_and_terrain() {
         ));
         checks::structures(&pack, &terrain, case, targets, |owners, pos| {
             if pos == targets[0] {
-                // The original controls exercise no unrelated families.
-                for row in owners.values() {
-                    let saved = row["structures"].as_compound().unwrap();
-                    for field in ["starts", "References"] {
-                        assert!(
-                            saved[field]
-                                .as_compound()
-                                .unwrap()
-                                .keys()
-                                .all(|k| supported(k))
-                        );
-                    }
-                }
                 halo(&provider, targets, &starts, owners);
             }
             links(&provider, pos, owners[&pos], &starts).inputs
@@ -207,7 +173,7 @@ fn fresh_structure_halos_and_terrain() {
 }
 
 // Extended halos may include more than one family. Check all density
-// samples and terrain fields in addition to all supported links.
+// samples and terrain fields in addition to every start and link.
 #[test]
 #[ignore = "requires CRABGEN_DATA_263 and CRABGEN_EXTRA_STRUCTURES_263 with six extended controls"]
 fn extended_halos() {
@@ -244,7 +210,11 @@ fn extended_halos() {
 }
 
 fn family_cases(pack: &DataPack, seed: i64, cases: &[(&str, [i32; 2])]) {
-    let dir = input("CRABGEN_FAMILIES_263");
+    replay_cases("CRABGEN_FAMILIES_263", pack, seed, cases);
+}
+
+fn replay_cases(variable: &str, pack: &DataPack, seed: i64, cases: &[(&str, [i32; 2])]) {
+    let dir = input(variable);
     let terrain = overworld(pack, seed).unwrap();
     let provider = Structures::new(pack, &terrain).unwrap();
     for &(case, target) in cases {
@@ -254,6 +224,88 @@ fn family_cases(pack: &DataPack, seed: i64, cases: &[(&str, [i32; 2])]) {
             links(&provider, pos, owners[&pos], &starts).inputs
         });
     }
+}
+
+#[test]
+#[ignore = "requires CRABGEN_DATA_263 and CRABGEN_REMAINING_263 with three mansion cases"]
+fn mansion_halos() {
+    let pack = DataPack::open_for(input("CRABGEN_DATA_263"), "26.3").unwrap();
+    replay_cases(
+        "CRABGEN_REMAINING_263",
+        &pack,
+        12345,
+        &[
+            ("mansion", [390_679, -1_089_234]),
+            ("mansion_alt", [1_314_733, 1_010_426]),
+            ("mansion_rejected", [273_080, -377_790]),
+        ],
+    );
+}
+
+#[test]
+#[ignore = "requires CRABGEN_DATA_263 including all structure sets"]
+fn all_normal_overworld_sets_are_registered_once() {
+    let pack = DataPack::open_for(input("CRABGEN_DATA_263"), "26.3").unwrap();
+    let terrain = overworld(&pack, 12345).unwrap();
+    let mut expected = BTreeSet::new();
+    for path in pack.paths() {
+        let Some(key) = path
+            .strip_prefix("data/minecraft/worldgen/structure_set/")
+            .and_then(|name| name.strip_suffix(".json"))
+        else {
+            continue;
+        };
+        let name = format!("minecraft:{key}");
+        let descriptor = pack.worldgen("structure_set", &name).unwrap();
+        for row in descriptor["structures"].as_array().unwrap() {
+            let id = row["structure"].as_str().unwrap();
+            let rule = pack.worldgen("structure", id).unwrap();
+            let tag = rule["biomes"].as_str().unwrap();
+            if starts::biomes(&pack, tag)
+                .unwrap()
+                .iter()
+                .any(|key| terrain.biomes().id(key).is_some())
+            {
+                expected.insert(name.clone());
+                assert_eq!(
+                    affecting(id),
+                    rule.get("terrain_adaptation").is_some(),
+                    "{id}"
+                );
+            }
+        }
+    }
+    assert_eq!(expected.len(), 18);
+    assert_eq!(expected.len(), SUPPORTED_SETS.len());
+    assert_eq!(
+        expected,
+        SUPPORTED_SETS.map(str::to_owned).into_iter().collect()
+    );
+}
+
+#[test]
+#[ignore = "requires CRABGEN_DATA_263 and CRABGEN_REMAINING_263 with scattered structures"]
+fn scattered_halos() {
+    let pack = DataPack::open_for(input("CRABGEN_DATA_263"), "26.3").unwrap();
+    let source = "CRABGEN_REMAINING_263";
+    replay_cases(
+        source,
+        &pack,
+        0,
+        &[("treasure", [0, -22]), ("beached", [14, 8])],
+    );
+    replay_cases(
+        source,
+        &pack,
+        12345,
+        &[
+            ("temple", [-1_184_976, 970_253]),
+            ("jungle", [1_545_605, 665_892]),
+            ("igloo", [1010, 1004]),
+            ("hut", [-824_433, -989_290]),
+            ("ship", [1051, 1025]),
+        ],
+    );
 }
 
 #[test]

@@ -4,6 +4,11 @@ Build `mansions::Mansions::overworld(data, registry, seed, biomes, placements)?`
 
 ## Floor plan and layout
 
+The [shared layout](../../crates/crabgen-worldgen/src/mansions.rs)
+resolves dimensions and biome tags from the supplied release. The
+[26.3 provider](selected-structures-26.3.md#woodland-mansions) supplies
+its own placement grid and cache.
+
 The placement table checks triangular spread. The start candidate uses local X and Z equal to seven. The chosen rotation determines which four base terrain columns to sample at five-block intervals. Take their lowest occupied height, reject heights below 60, then check the biome at the resulting point.
 
 The layout continues on the seeded random stream that selected the rotation. Every query owns its own plans and stream.

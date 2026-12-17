@@ -4,7 +4,6 @@
 //! neighboring starts before calling [`structures`] to build the target chunk's
 //! structure NBT. No block placement or piece postprocessing occurs here.
 
-mod layout;
 mod references;
 mod ruins;
 #[cfg(test)]
@@ -12,11 +11,15 @@ mod tests;
 
 use crate::{
     starts::Start,
-    templates::{self, Bounds, Rotation, Template, Transform},
+    templates::{self, Bounds, Template},
 };
 use crabgen_data::{DataPack, blocks::BlockRegistry};
 use crabgen_nbt::{Compound, Tag, TagType};
-use crabgen_worldgen::random::{InvalidBound, LegacyRandom, RandomSource, WorldgenRandom};
+use crabgen_worldgen::{
+    monument,
+    random::{InvalidBound, LegacyRandom, WorldgenRandom},
+    scattered,
+};
 pub(crate) use references::linked;
 pub use references::structures;
 use ruins::Ruin;
@@ -54,6 +57,17 @@ pub enum Error {
     Duplicate(String),
 }
 
+impl From<scattered::Error> for Error {
+    fn from(value: scattered::Error) -> Self {
+        match value {
+            scattered::Error::Template(e) => Self::Template(e),
+            scattered::Error::Config(id) => Self::Config(id),
+            scattered::Error::Random(e) => Self::Random(e),
+            scattered::Error::Chunk(at) => Self::Chunk(at),
+        }
+    }
+}
+
 /// Reusable size index and seeded piece settings. Full template blocks are
 /// released immediately after validating each resource.
 #[derive(Debug)]
@@ -71,7 +85,10 @@ impl Pieces {
     ///
     /// Returns errors for invalid templates or ocean ruin parameters.
     pub fn overworld(data: &DataPack, registry: &BlockRegistry, seed: i64) -> Result<Self, Error> {
-        let mut sizes = BTreeMap::new();
+        if data.version() != "26.4" || data.data_version() != crabgen_data::DATA_VERSION {
+            return Err(Error::Config("DataVersion".into()));
+        }
+        let mut sizes = scattered::sizes(data, registry)?;
         for path in data.paths() {
             let Some(id) = path
                 .strip_prefix("data/minecraft/structure/")
@@ -79,18 +96,10 @@ impl Pieces {
             else {
                 continue;
             };
-            if !["igloo/", "shipwreck/", "underwater_ruin/"]
-                .iter()
-                .any(|prefix| id.starts_with(prefix))
-            {
+            if !id.starts_with("underwater_ruin/") {
                 continue;
             }
             let size = Template::load(data, registry, id)?.size();
-            // Larger ships need a separate early terrain adjustment. No
-            // stock 26.4 ship exceeds this X or Y threshold.
-            if id.starts_with("shipwreck/") && (size[0] > 32 || size[1] > 32) {
-                return Err(Error::Config(id.into()));
-            }
             sizes.insert(id.to_owned(), size);
         }
         Ok(Self {
@@ -118,36 +127,40 @@ impl Pieces {
             return Err(Error::Point(start.position));
         }
         let chunk = [x >> 4, z >> 4];
-        let mut random = WorldgenRandom::new(LegacyRandom::new(0));
-        random.set_large_feature_seed(self.seed, chunk[0], chunk[1]);
-        let mut layout = Layout {
-            source: self,
-            random,
-            origin: [x - 8, 90, z - 8],
-            children: Vec::new(),
-            bounds: None,
+        let fresh = || {
+            let mut random = WorldgenRandom::new(LegacyRandom::new(0));
+            random.set_large_feature_seed(self.seed, chunk[0], chunk[1]);
+            random
         };
-        match start.structure.as_str() {
-            "minecraft:buried_treasure" => layout.treasure(),
-            "minecraft:desert_pyramid" => layout.desert()?,
-            "minecraft:jungle_pyramid" => layout.jungle()?,
-            "minecraft:swamp_hut" => layout.hut()?,
-            "minecraft:monument" => layout.monument()?,
-            "minecraft:igloo" => layout.igloo()?,
-            "minecraft:shipwreck" => layout.ship(false)?,
-            "minecraft:shipwreck_beached" => layout.ship(true)?,
-            "minecraft:ocean_ruin_cold" => layout.ruins(&self.cold)?,
-            "minecraft:ocean_ruin_warm" => layout.ruins(&self.warm)?,
-            _ => return Err(Error::Unsupported(start.structure.clone())),
-        }
-        let bounds = layout
-            .bounds
-            .ok_or_else(|| Error::Config(start.structure.clone()))?;
+        let (bounds, children) = match start.structure.as_str() {
+            "minecraft:monument" => {
+                let building = monument::Site::new(chunk)
+                    .ok_or(Error::Chunk(chunk))?
+                    .building(&mut fresh())?;
+                (building.bounds(), vec![building.child()])
+            }
+            "minecraft:ocean_ruin_cold" | "minecraft:ocean_ruin_warm" => {
+                let rule = if start.structure == "minecraft:ocean_ruin_cold" {
+                    &self.cold
+                } else {
+                    &self.warm
+                };
+                let layout =
+                    rule.generate(&mut fresh(), chunk, |id| self.sizes.get(id).copied())?;
+                (layout.bounds(), layout.children())
+            }
+            id => {
+                let kind =
+                    scattered::Kind::from_id(id).ok_or_else(|| Error::Unsupported(id.into()))?;
+                let layout = kind.generate(self.seed, chunk, &self.sizes)?;
+                (layout.bounds(), layout.into_children())
+            }
+        };
         Ok(Generated::new(
             chunk,
             start.structure.clone(),
             bounds,
-            layout.children,
+            children,
         ))
     }
 }
@@ -211,72 +224,5 @@ impl Generated {
             ("references".into(), Tag::Int(0)),
             ("Children".into(), Tag::List(TagType::Compound, children)),
         ])
-    }
-}
-
-struct Layout<'a> {
-    source: &'a Pieces,
-    random: WorldgenRandom<LegacyRandom>,
-    origin: [i32; 3],
-    children: Vec<Compound>,
-    bounds: Option<Bounds>,
-}
-
-impl Layout<'_> {
-    fn rotation(&mut self) -> Result<Rotation, Error> {
-        Ok(match self.random.next_int_bound(4)? {
-            0 => Rotation::None,
-            1 => Rotation::Clockwise90,
-            2 => Rotation::Clockwise180,
-            _ => Rotation::Counterclockwise90,
-        })
-    }
-
-    fn add(&mut self, piece: &str, orientation: i32, bounds: Bounds, mut fields: Compound) {
-        self.bounds = Some(self.bounds.map_or(bounds, |old| Bounds {
-            min: std::array::from_fn(|i| old.min[i].min(bounds.min[i])),
-            max: std::array::from_fn(|i| old.max[i].max(bounds.max[i])),
-        }));
-        fields.extend([
-            ("id".into(), Tag::String(format!("minecraft:{piece}"))),
-            ("GD".into(), Tag::Int(0)),
-            ("O".into(), Tag::Int(orientation)),
-            (
-                "BB".into(),
-                Tag::IntArray([bounds.min, bounds.max].concat()),
-            ),
-        ]);
-        self.children.push(fields);
-    }
-
-    fn template(
-        &mut self,
-        piece: &str,
-        id: &str,
-        transform: Transform,
-        mut fields: Compound,
-    ) -> Result<(), Error> {
-        let size = self
-            .source
-            .sizes
-            .get(id)
-            .ok_or_else(|| Error::Config(id.into()))?;
-        let bounds = transform.bounds(*size)?;
-        let [x, y, z] = transform.origin;
-        let rotation = match transform.rotation {
-            Rotation::None => "NONE",
-            Rotation::Clockwise90 => "CLOCKWISE_90",
-            Rotation::Clockwise180 => "CLOCKWISE_180",
-            Rotation::Counterclockwise90 => "COUNTERCLOCKWISE_90",
-        };
-        fields.extend([
-            ("TPX".into(), Tag::Int(x)),
-            ("TPY".into(), Tag::Int(y)),
-            ("TPZ".into(), Tag::Int(z)),
-            ("Template".into(), Tag::String(format!("minecraft:{id}"))),
-            ("Rot".into(), Tag::String(rotation.to_owned())),
-        ]);
-        self.add(piece, 2, bounds, fields);
-        Ok(())
     }
 }

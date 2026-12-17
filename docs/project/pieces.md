@@ -57,7 +57,7 @@ integer boxes and single-precision ruin integrity.
 | Ocean monument | A single 58 × 23 × 58 building starting at chunk minimum minus 29 on X and Z, Y 39. Interior rooms are reconstructed during placement. |
 | Ocean ruin | Warm template or cold brick, cracked and mossy overlays, with possible satellites around large ruins |
 
-[Scattered pieces](../../versions/java-26-4/src/pieces/layout.rs) retain
+[Scattered pieces](../../crates/crabgen-worldgen/src/scattered/layout.rs) retain
 their original width, height and depth when their bounding boxes turn.
 [Ocean ruin clusters](../../crates/crabgen-worldgen/src/ocean_ruin.rs)
 draw all eight candidate positions before choosing four through eight

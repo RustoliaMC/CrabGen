@@ -154,6 +154,15 @@ pub fn legacy_outpost(seed: i64, [x, z]: [i32; 2], bound: i32) -> Result<bool, I
     Ok(random.next_int_bound(bound)? == 0)
 }
 
+/// The historical `legacy_type_2` treasure test draws once with the
+/// fixed salt 10387320, independent of the placement grid salt.
+#[must_use]
+pub fn legacy_treasure(seed: i64, [x, z]: [i32; 2], frequency: f32) -> bool {
+    let mut random = WorldgenRandom::new(LegacyRandom::new(0));
+    random.set_large_feature_with_salt(seed, x, z, 10_387_320);
+    random.next_float() < frequency
+}
+
 /// Does an inclusive, already adjusted start box overlap the target's
 /// horizontal footprint? Y is irrelevant to reference creation.
 #[must_use]

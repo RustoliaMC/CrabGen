@@ -262,20 +262,11 @@ fn text<'a>(value: &'a Value, key: &'static str) -> Result<&'a str, Error> {
     value[key].as_str().ok_or(Error::Field(key))
 }
 
-// SinglePieceStructure tests offsets equal to the full dimensions, even when
-// this reaches another chunk. The threshold is inclusive at sea level.
 fn high_enough(
-    [cx, cz]: [i32; 2],
+    chunk: [i32; 2],
     width: i32,
     depth: i32,
-    mut surface: impl FnMut([i32; 2]) -> Result<i32, Error>,
+    surface: impl FnMut([i32; 2]) -> Result<i32, Error>,
 ) -> Result<bool, Error> {
-    for dx in [0, width] {
-        for dz in [0, depth] {
-            if surface([cx * 16 + dx, cz * 16 + dz])? < 63 {
-                return Ok(false);
-            }
-        }
-    }
-    Ok(true)
+    crabgen_worldgen::scattered::high_enough(chunk, width, depth, surface)
 }
