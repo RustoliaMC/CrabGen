@@ -291,7 +291,7 @@ impl Form {
         Ok(PathBuf::from(&self.world))
     }
 
-    fn resources(&self) -> Result<(PathBuf, NonZeroUsize), String> {
+    pub(super) fn resources(&self) -> Result<(PathBuf, NonZeroUsize), String> {
         if self.cache.is_empty() {
             return Err("Choose a prepared 26.4 data cache with reports.".into());
         }
@@ -374,7 +374,7 @@ impl Form {
                 }
             }
             Mode::Inspect => self.inspection.request(self.world_path()?)?,
-            Mode::Maintain => self.maintenance.request(self.world_path()?)?,
+            Mode::Maintain => self.maintenance.request(self)?,
             Mode::Verify => Request::Verify {
                 world: self.world_path()?,
                 area: self.selection()?,

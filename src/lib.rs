@@ -4,6 +4,7 @@ pub mod action;
 pub mod benchmark;
 pub mod create;
 pub mod decorated;
+pub mod expand;
 pub mod palette;
 pub mod profile;
 pub mod save;

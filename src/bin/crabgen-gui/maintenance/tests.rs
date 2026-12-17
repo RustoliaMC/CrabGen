@@ -18,13 +18,19 @@ fn edit_forms_always_preview_and_confirmed_commands_are_distinct() {
         dimension: Dimension::End,
         ..Maintenance::default()
     };
-    for kind in [Kind::Trim, Kind::Compact, Kind::Recover] {
+    let input = Form {
+        world: "-Stopped world".into(),
+        cache: "-Cache with spaces".into(),
+        threads: "2".into(),
+        ..Form::default()
+    };
+    for kind in [Kind::Trim, Kind::Compact, Kind::Recover, Kind::Expand] {
         form.kind = kind;
         for filtered in [true, false] {
             form.filtered = filtered;
             for side in [Side::Outside, Side::Inside] {
                 form.side = side;
-                let request = form.request("-Stopped world".into()).unwrap();
+                let request = form.request(&input).unwrap();
                 replay(&request);
                 if kind == Kind::Trim {
                     let args = crate::command::arguments(&request).unwrap();
@@ -43,6 +49,13 @@ fn edit_forms_always_preview_and_confirmed_commands_are_distinct() {
                         change,
                         mode: Mode::Apply("ab".repeat(32).parse().unwrap()),
                     },
+                    Request::Maintenance(maintenance::Request::Expand {
+                        request,
+                        confirm: None,
+                    }) => maintenance::Request::Expand {
+                        request,
+                        confirm: Some("cd".repeat(32).parse().unwrap()),
+                    },
                     Request::Maintenance(maintenance::Request::Pending(world)) => {
                         maintenance::Request::Recover(world)
                     }
@@ -56,12 +69,16 @@ fn edit_forms_always_preview_and_confirmed_commands_are_distinct() {
 
 #[test]
 fn malformed_filters_block_trim_only() {
+    let input = Form {
+        world: "world".into(),
+        ..Form::default()
+    };
     let mut form = Maintenance {
         kind: Kind::Trim,
         ticks: "-1".into(),
         ..Maintenance::default()
     };
-    assert!(form.request("world".into()).is_err());
+    assert!(form.request(&input).is_err());
     form.filtered = false;
-    assert!(form.request("world".into()).is_ok());
+    assert!(form.request(&input).is_ok());
 }

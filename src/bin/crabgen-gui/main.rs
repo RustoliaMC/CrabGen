@@ -158,10 +158,14 @@ impl Desktop {
                 if let Ok(Request::Create(world)) = &request {
                     self.form.queue.enqueue(ui, world);
                 }
+                let label = if self.form.mode == Mode::Maintain && self.form.maintenance.expanding()
+                {
+                    "Preview expansion"
+                } else {
+                    self.form.mode.submit()
+                };
                 ui.add_enabled_ui(request.is_ok(), |ui| {
-                    if ui
-                        .add_sized(size, theme::primary(self.form.mode.submit()))
-                        .clicked()
+                    if ui.add_sized(size, theme::primary(label)).clicked()
                         && let Ok(request) = request
                     {
                         self.launch(ui, request);
@@ -461,10 +465,7 @@ fn status(ui: &mut Ui, worker: &Worker) {
             (p.completed, p.total)
         }
         Some(Progress::Maintenance(stage)) => {
-            ui.horizontal_wrapped(|ui| {
-                ui.spinner();
-                ui.label(stage.to_string());
-            });
+            maintenance::progress(ui, stage);
             return;
         }
         Some(Progress::Inspection {

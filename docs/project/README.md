@@ -59,6 +59,7 @@ offline on **Windows and Linux x86-64**. Server-specific exports are
 | [CLI](../user-guide/commands.md) and [egui](../../src/bin/crabgen-gui/main.rs) | Plan nine shapes, create individual saves or [concurrent batches](scheduler.md#concurrent-world-creation), list versions, benchmark terrain, inspect metadata and verify records. |
 | [Chunk dependencies](chunk-dependencies.md) | Inspect stages and saved records for a direct full request and a forced ticket. |
 | [Inherited settings](inheritance.md) | Read and fingerprint saved options and the active dimension’s clock-adjusted difficulty. |
+| [Expanding a stopped world](expansion.md) | Inherit inputs and fill missing terrain after approval. Check supported partial transitions and repeat behavior. |
 | [Expansion inputs](expansion-inputs.md) | Validate selected records and fingerprint the region inventory for the target and support area. |
 | [Expansion checkpoint](expansion-ledger.md) | Commit ordered groups and reconcile interrupted expansion receipts under one session. |
 | [Missing region slots](append.md) | Validate and publish one group of new terrain, entity and POI records while retaining existing full chunks. |

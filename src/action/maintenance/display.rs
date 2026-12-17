@@ -1,5 +1,6 @@
 //! Keep reports bounded to one exact region group, with no live filesystem reads.
 use super::{Operation, Preview, Report, Side, Stage, engine, fmt};
+use crate::{decorated::Phase, expand::Progress};
 
 impl fmt::Display for Stage {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -14,8 +15,24 @@ impl fmt::Display for Stage {
                 "Committed {} of {} groups · {} chunks removed · {} bytes reclaimed",
                 p.completed, p.total, p.removed_chunks, p.reclaimed_bytes
             ),
-            Self::Recovery => write!(f, "Recovering interrupted maintenance"),
+            Self::Expanding(Progress::Generating(phase)) => phase_status(f, "Generating", *phase),
+            Self::Expanding(Progress::Replaying(phase)) => {
+                phase_status(f, "Checking earlier partial records", *phase)
+            }
+            Self::Expanding(stage) => stage.fmt(f),
+            Self::Recovery => write!(f, "Recovering interrupted work"),
         }
+    }
+}
+
+fn phase_status(f: &mut fmt::Formatter<'_>, label: &str, phase: Phase) -> fmt::Result {
+    write!(f, "{label} · ")?;
+    match phase {
+        Phase::Prepare => f.write_str("Preparing structure starts"),
+        Phase::Terrain => f.write_str("Generating terrain"),
+        Phase::Decoration { done, total } => write!(f, "Decorated {done} of {total} columns"),
+        Phase::Lighting => f.write_str("Lighting and encoding targets"),
+        Phase::Neighbors => f.write_str("Encoding support records"),
     }
 }
 
@@ -152,6 +169,26 @@ impl fmt::Display for Report {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Preview(preview) => preview.fmt(f),
+            Self::ExpansionPreview(preview) => preview.fmt(f),
+            Self::Expanded(report) if !report.completed() => write!(
+                f,
+                "{report}\nCommitted groups stay saved. Check recovery before previewing remaining work."
+            ),
+            Self::Expanded(report) => report.fmt(f),
+            Self::ExpansionPending(world) => write!(
+                f,
+                "Pending expansion in {}. Keep the world stopped and back it up. Confirm recovery to resolve only the interrupted transaction.",
+                world.display()
+            ),
+            Self::ExpansionRecovered(None) => write!(
+                f,
+                "Expansion recovery finished. No committed progress to report. Preview remaining work again."
+            ),
+            Self::ExpansionRecovered(Some(p)) => write!(
+                f,
+                "Recovered interrupted {} expansion. Completed {} of {} groups · {} inserted · {} advanced · {} full chunks preserved.\nReview a new preview before any remaining work.",
+                p.dimension, p.completed, p.total, p.inserted, p.promoted, p.skipped_full
+            ),
             Self::Pending {
                 world,
                 pending: true,
@@ -161,7 +198,7 @@ impl fmt::Display for Report {
                 world.display()
             ),
             Self::Pending { pending: false, .. } => {
-                write!(f, "No pending maintenance. No files changed.")
+                write!(f, "No pending maintenance or expansion. No files changed.")
             }
             Self::Recovered(None) => write!(
                 f,

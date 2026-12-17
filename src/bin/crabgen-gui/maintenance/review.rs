@@ -61,6 +61,22 @@ impl Review {
                     pending: true,
                 },
             ) if path == world => Some(Job::Recover(world.clone())),
+            (Job::Pending(world), Report::ExpansionPending(path)) if path == world => {
+                Some(Job::Recover(world.clone()))
+            }
+            (
+                Job::Expand {
+                    request,
+                    confirm: None,
+                },
+                Report::ExpansionPreview(preview),
+            ) if request == &preview.request => {
+                let token = preview.token()?;
+                (self.token.parse::<Token>() == Ok(token)).then(|| Job::Expand {
+                    request: request.clone(),
+                    confirm: Some(token),
+                })
+            }
             (
                 Job::Edit {
                     world,
@@ -83,6 +99,22 @@ impl Review {
                 })
             }
             _ => None,
+        }
+    }
+
+    fn confirmation(&mut self, ui: &mut Ui, token: Token) {
+        ui.separator();
+        if ui.button("Copy approval token").clicked() {
+            ui.ctx().copy_text(token.to_string());
+        }
+        ui.label("Paste the full token to approve every group");
+        ui.add(
+            TextEdit::singleline(&mut self.token)
+                .char_limit(128)
+                .desired_width(f32::INFINITY),
+        );
+        if !self.token.is_empty() && self.token.parse::<Token>() != Ok(token) {
+            ui.colored_label(theme::CORAL, "The token must exactly match this preview.");
         }
     }
 
@@ -109,19 +141,7 @@ impl Review {
             (Job::Edit { change, .. }, Report::Preview(preview))
                 if !preview.plan.groups().is_empty() =>
             {
-                ui.separator();
-                if ui.button("Copy approval token").clicked() {
-                    ui.ctx().copy_text(preview.token().to_string());
-                }
-                ui.label("Paste the full token to approve every group");
-                ui.add(
-                    TextEdit::singleline(&mut self.token)
-                        .char_limit(128)
-                        .desired_width(f32::INFINITY),
-                );
-                if !self.token.is_empty() && self.token.parse::<Token>() != Ok(preview.token()) {
-                    ui.colored_label(theme::CORAL, "The token must exactly match this preview.");
-                }
+                self.confirmation(ui, preview.token());
                 match change {
                     Change::Compact => "Apply compaction",
                     Change::Trim {
@@ -134,7 +154,14 @@ impl Review {
                     } => "Delete inside selection",
                 }
             }
-            (Job::Pending(_), Report::Pending { pending: true, .. }) => "Recover interrupted work",
+            (Job::Expand { confirm: None, .. }, Report::ExpansionPreview(preview)) => {
+                self.confirmation(ui, preview.token()?);
+                "Apply expansion"
+            }
+            (
+                Job::Pending(_),
+                Report::Pending { pending: true, .. } | Report::ExpansionPending(_),
+            ) => "Recover interrupted work",
             _ => return None,
         };
         ui.checkbox(
@@ -225,6 +252,73 @@ mod tests {
         review.reset();
         assert!(review.authorized(&job, &report).is_none());
         assert!(!root.join("session.lock").exists());
+    }
+
+    #[test]
+    fn expansion_consent_is_bound_to_the_exact_current_request() {
+        use crabgen::{
+            action::{
+                maintenance::{Expansion, ExpansionPreview},
+                selection::{Adjustment, Anchor},
+            },
+            expand,
+            selection::{Selection, Shape, Size},
+        };
+        let area = Selection::centered(Shape::Circle, [-8, 8], Size::Side(16)).unwrap();
+        let request = Expansion {
+            world: "base".into(),
+            data: "a cache".into(),
+            dimension: Dimension::Nether,
+            anchor: Anchor::Area(area),
+            adjustment: Adjustment::None,
+            threads: NonZeroUsize::MIN,
+        };
+        let job = Job::Expand {
+            request: request.clone(),
+            confirm: None,
+        };
+        let mut result = Report::ExpansionPreview(Box::new(ExpansionPreview {
+            area,
+            request,
+            plan: expand::Preview {
+                token: [12; 32],
+                settings: WorldSettings::normal(0),
+                dimension: Dimension::Nether,
+                targets: expand::Counts {
+                    missing: 1,
+                    ..expand::Counts::default()
+                },
+                support: expand::Counts::default(),
+            },
+        }));
+        let mut state = Review {
+            token: "0c".repeat(32),
+            ..Review::default()
+        };
+        assert!(state.authorized(&job, &result).is_none());
+        state.reviewed = true;
+        assert!(matches!(
+            state.authorized(&job, &result),
+            Some(Job::Expand {
+                confirm: Some(_),
+                ..
+            })
+        ));
+        state.token.push('a');
+        assert!(state.authorized(&job, &result).is_none());
+        state.token.pop();
+        let mut edited = job.clone();
+        if let Job::Expand { request, .. } = &mut edited {
+            request.data = "different cache".into();
+        }
+        assert!(state.authorized(&edited, &result).is_none());
+        if let Report::ExpansionPreview(view) = &mut result {
+            view.plan.targets = expand::Counts {
+                full: 1,
+                ..expand::Counts::default()
+            };
+        }
+        assert!(state.authorized(&job, &result).is_none());
     }
 
     #[test]

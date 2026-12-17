@@ -1,8 +1,9 @@
 # Using CrabGen
 
 CrabGen calculates how many Minecraft chunks intersect a selection, measures
-terrain generation, creates experimental Java 26.4 saves and reads
-existing ones. **Create** and **Batch** each require a new folder per world.
+terrain generation and creates experimental Java 26.4 saves. **Create** and
+**Batch** each require a new folder per world. Use **Maintain → Expand**
+to preview filling an unfinished area of a stopped world.
 
 ## Build and run
 
@@ -221,6 +222,38 @@ supply the corresponding shape, width, depth and center. Check the selection
 before clicking **Verify chunks**. See [inspect and verify](commands.md#inspect-and-verify)
 for how to read the results. Both tools are read-only.
 **Versions** → **List versions** runs the equivalent of `crabgen versions`.
+
+### Expand an existing world
+
+**Stop Minecraft, the server and other editors. Make an independent
+backup before confirming any changes.** Expansion is experimental.
+Existing full chunks stay intact. Terrain, lighting and structures can
+have seams where generated chunks meet saved ones.
+
+1. Choose **Maintain → Expand**. Select the folder containing `level.dat`
+   and one dimension. CrabGen inherits the saved generation settings.
+   The existing spawn stays in place and no second bonus chest is added.
+2. Set a [shape and anchor](#plan-other-shapes-or-inspect-existing-coverage).
+   Include at most 32 intersected chunks per axis. Choose a
+   [prepared 26.4 data cache with reports](../project/version-data.md#prepare-a-cache)
+   and a positive **CPU workers** count.
+3. Click **Preview expansion**. Check the world, dimension, shape,
+   coordinates and coverage. **Targets** are the chunks requested at full
+   status. **Support** counts neighbors needed by generation. The preview
+   reads saved data and does not open the cache. If every target is full,
+   no approval is offered.
+4. If the entire scope is correct, choose **Copy approval token**, paste
+   the complete token, select the review checkbox and choose **Apply
+   expansion**. This may write support records outside the selected shape.
+   If an existing partial record cannot be verified, stop and inspect the
+   world before trying again.
+5. Follow progress or choose **Cancel**. Already committed groups remain
+   saved. Use **Maintain → Recover** to check interrupted work, then review
+   a fresh preview before continuing.
+
+**Copy command** reproduces the read-only [expansion preview](commands.md#expand).
+**Copy confirmed command** becomes available only after explicit review.
+Changing the form clears the approval. Run one expansion at a time on a save.
 
 ### Maintain an existing world
 
