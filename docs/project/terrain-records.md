@@ -82,8 +82,9 @@ entries in matching-prefix sections, all within six blocks of the edge
 facing the inner chunks. All 64 repetitions came from these additions.
 Three other sections at Y = 0 lacked 3, 6 and 4 isolated marks respectively,
 in chunks (1004, 1034), (1004, 1035) and (1004, 1036). All three referenced
-trial chambers. Structure influence is a candidate explanation for these
-13 missing marks and remains unverified.
+trial chambers. [Replaying the saved structure inputs](structure-inputs.md)
+removed all 13 discrepancies. The adjusted terrain lists are exact prefixes
+of the saved lists. The 744 additional requests still need attribution.
 
 A chunk's own status cannot rule out writes from neighboring decorations.
 At block X = 16078, Z = 16428, section Y = 3 of terrain chunk (1004, 1026)
