@@ -1,25 +1,44 @@
 //! Data entry for each action.
 
 use crate::{
-    form::{Form, Mode, Seed},
+    form::{ExtraSquare, Form, Mode, Seed},
     theme::{self, CORAL, MUTED},
 };
 use crabgen::profile::{Dimension, Preset};
 use eframe::egui::{ComboBox, RichText, TextEdit, Ui};
 
+fn coordinates(ui: &mut Ui, side: &mut String, x: &mut String, z: &mut String) {
+    ui.columns(3, |cols| {
+        for (col, (label, value)) in
+            cols.iter_mut()
+                .zip([("Side (blocks)", side), ("Center X", x), ("Center Z", z)])
+        {
+            col.label(label);
+            col.add(TextEdit::singleline(value).desired_width(f32::INFINITY));
+        }
+    });
+}
+
+fn additional(ui: &mut Ui, label: &str, area: &mut ExtraSquare) {
+    if area.enabled {
+        ui.push_id(label, |ui| {
+            ui.label(format!("{label} square"));
+            coordinates(ui, &mut area.side, &mut area.x, &mut area.z);
+        });
+    }
+}
+
 pub(super) fn fields(ui: &mut Ui, form: &mut Form) {
     if form.mode.has_square() {
-        theme::title(ui, "Square selection");
-        ui.columns(3, |cols| {
-            for (col, (label, value)) in cols.iter_mut().zip([
-                ("Side (blocks)", &mut form.side),
-                ("Center X", &mut form.x),
-                ("Center Z", &mut form.z),
-            ]) {
-                col.label(label);
-                col.add(TextEdit::singleline(value).desired_width(f32::INFINITY));
-            }
-        });
+        theme::title(
+            ui,
+            if form.mode == Mode::Create {
+                "Overworld square"
+            } else {
+                "Square selection"
+            },
+        );
+        coordinates(ui, &mut form.side, &mut form.x, &mut form.z);
         ui.horizontal_wrapped(|ui| {
             theme::note(ui, "Side");
             let choices = if form.mode == Mode::Create {
@@ -143,7 +162,17 @@ fn folder(ui: &mut Ui, label: &str, value: &mut String) {
 }
 
 fn create(ui: &mut Ui, form: &mut Form) {
-    theme::title(ui, "New Overworld");
+    ui.horizontal_wrapped(|ui| {
+        ui.checkbox(&mut form.creation.nether.enabled, "Include the Nether");
+        ui.checkbox(&mut form.creation.end.enabled, "Include the End");
+    });
+    if form.creation.nether.enabled || form.creation.end.enabled {
+        theme::note(ui, "Use the block coordinates of each dimension.");
+        additional(ui, "Nether", &mut form.creation.nether);
+        additional(ui, "End", &mut form.creation.end);
+    }
+    ui.separator();
+    theme::title(ui, "New world");
     ui.colored_label(CORAL, "Experimental · Partial vanilla parity");
     theme::note(
         ui,

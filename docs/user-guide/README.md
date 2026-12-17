@@ -1,7 +1,7 @@
 # Using CrabGen
 
 CrabGen calculates how many Minecraft chunks intersect a square, measures
-terrain generation, creates experimental Overworld saves and reads
+terrain generation, creates experimental Java 26.4 saves and reads
 existing ones. Only **Create** writes a world. It requires a new folder.
 
 ## Build and run
@@ -83,6 +83,9 @@ single quotes in PowerShell paths.
    **Center X** and **Center Z** `0`, and **Seed** `0`. Leave
    **Overworld preset** on `normal` and **Generate structures** on.
    For another world, choose `large_biomes`, `amplified` or `superflat`. The **Coverage** card counts full targets.
+   Optionally select **Include the Nether**, **Include the End** or both.
+   Each starts with a 128-block side at its own origin. Set each side and
+   center independently. Check the total and the chunk ranges in **Coverage**.
 3. Under **Parent folder**, select **Browse** and choose an existing
    directory. Set **World and new folder name** to a name that does
    not exist there. Under **26.4 data cache**, select the prepared
@@ -93,13 +96,18 @@ single quotes in PowerShell paths.
 5. Select **Create world**. The app shows the active phase. **Cancel**
    can stop generation and verification up to the start of publication.
    After success choose **Verify this world** and then **Verify chunks**
-   for a second read-only check.
+   for a second read-only check. With additional dimensions, select
+   **Verify Overworld**, **Verify Nether** or **Verify End** to open
+   **Verify** with the corresponding square and settings.
 
 With the parent folder `.` and the default name the equivalent command is
 
 ```sh
 crabgen create "./CrabGen world" 512 0 0 --data test/runs/data-dev/26.4 --name "CrabGen world" --seed 0 --threads 4
 ```
+
+With both optional squares at their defaults the CLI command also includes
+`--nether 128 0 0 --end 128 0 0`. No coordinate scaling is applied.
 
 **Copy command** preserves the resolved seed. Change the destination
 before running it a second time. Use an experimental world for testing.

@@ -139,3 +139,23 @@ fn stock_states_and_order() {
     }
     assert_eq!(parsed, reference);
 }
+
+#[test]
+fn short_dimension_top_and_floor_positions() {
+    let rules = rules();
+    let mut cells = vec![AIR; 65_536];
+    cells[0] = StateId::new(1);
+    cells[65_535] = StateId::new(2);
+    let doc = rules.record_256([-1, 1], &cells).unwrap().unwrap();
+    let sections = doc.root["Sections"].as_compound().unwrap();
+    for (sy, at) in [("0", [-16, 0, 16]), ("15", [-1, 255, 31])] {
+        let entries = sections[sy].as_compound().unwrap()["Records"]
+            .as_list()
+            .unwrap();
+        assert_eq!(
+            entries[0].as_compound().unwrap()["pos"],
+            Tag::IntArray(at.to_vec())
+        );
+    }
+    assert!(rules.record_256([0, 0], &cells[1..]).is_err());
+}

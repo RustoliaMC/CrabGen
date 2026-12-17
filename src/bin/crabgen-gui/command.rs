@@ -130,6 +130,12 @@ fn arguments(request: &Request) -> Result<Vec<String>, &'static str> {
             if req.spawn_at_center {
                 args.push("--spawn-at-center".into());
             }
+            for (flag, area) in [("--nether", req.nether), ("--end", req.end)] {
+                if let Some(area) = area {
+                    args.push(flag.into());
+                    square(&mut args, area);
+                }
+            }
             args.extend(["--".into(), path(&req.world)?.to_owned()]);
             square(&mut args, req.area);
         }
@@ -195,6 +201,14 @@ mod tests {
                 data: "../A cache".into(),
                 seed: i64::MIN,
                 preset: Preset::Superflat,
+                nether: Some(Square {
+                    side: 64,
+                    center: [-32, 48],
+                }),
+                end: Some(Square {
+                    side: 128,
+                    center: [1280, -64],
+                }),
                 structures: false,
                 spawn_at_center: true,
             }),

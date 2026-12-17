@@ -184,7 +184,14 @@ impl Desktop {
                             .strong()
                             .color(TEXT),
                     );
-                    theme::note(ui, "chunks per world");
+                    theme::note(
+                        ui,
+                        if self.form.mode == Mode::Create {
+                            "Overworld chunks"
+                        } else {
+                            "chunks per world"
+                        },
+                    );
                 });
                 ui.separator();
                 ui.columns(2, |cols| {
@@ -196,6 +203,23 @@ impl Desktop {
                         col.monospace(format!("{}  to  {}", range.start(), range.end()));
                     }
                 });
+                if self.form.mode == Mode::Create {
+                    let creation = &self.form.creation;
+                    let mut total = chunks.chunk_count();
+                    for (label, extra) in [("Nether", &creation.nether), ("End", &creation.end)] {
+                        if let Ok(Some(area)) = extra.selected()
+                            && let Ok(plan) = area.plan()
+                        {
+                            total += plan.chunk_count();
+                            ui.separator();
+                            ui.label(format!("{label}    {} chunks", grouped(plan.chunk_count())));
+                            ui.monospace(format!("X {:?}    Z {:?}", plan.x(), plan.z()));
+                        }
+                    }
+                    if total > chunks.chunk_count() {
+                        theme::note(ui, format!("{} total target chunks", grouped(total)));
+                    }
+                }
             });
         }
     }
@@ -272,12 +296,37 @@ impl Desktop {
 
 fn verify_action(ui: &mut Ui, form: &mut Form, report: &Report) {
     let settings = match report {
-        Report::Created(created) if ui.button("Verify this world").clicked() => {
+        Report::Created(created) => {
             let Some(path) = created.world.to_str() else {
                 return;
             };
+            let mut selected = None;
+            ui.horizontal_wrapped(|ui| {
+                let label = if created.additional.is_empty() {
+                    "Verify this world"
+                } else {
+                    "Verify Overworld"
+                };
+                if ui.button(label).clicked() {
+                    selected = Some(crabgen::profile::Dimension::Overworld);
+                }
+                for report in &created.additional {
+                    if ui
+                        .button(format!("Verify {}", report.dimension.label()))
+                        .clicked()
+                    {
+                        selected = Some(report.dimension);
+                        form.side = report.area.side.to_string();
+                        form.x = report.area.center[0].to_string();
+                        form.z = report.area.center[1].to_string();
+                    }
+                }
+            });
+            let Some(dimension) = selected else {
+                return;
+            };
             path.clone_into(&mut form.world);
-            form.verify_dimension = crabgen::profile::Dimension::Overworld;
+            form.verify_dimension = dimension;
             created.settings
         }
         Report::Inspect(settings) if ui.button("Use settings in Verify").clicked() => *settings,

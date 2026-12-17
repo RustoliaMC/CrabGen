@@ -166,18 +166,19 @@ serial execution.
 
 ## What the experiment measures
 
-1. Start a fresh Overworld with the selected preset, structures enabled and automatic
+1. Start a fresh world with the selected preset, structures enabled and automatic
    empty-server pause disabled. For frozen trials, wait for acknowledgement
    of `tick freeze` before requesting chunks.
 2. Record game time. Visit batches up to 16 × 16 chunks in row order. For each
-   batch, force-load it and check every requested chunk with `execute if loaded`.
+   batch, force-load it and check every requested chunk with `execute if loaded`
+   in the selected dimension.
    Remove the tickets when every row reports ready.
 3. Flush the save, recheck game time and stop the server. Time must advance
    in normal trials and remain constant during frozen generation. Inspect
    each trial's `console.log` for startup errors, timeouts or save failures.
 4. Audit the saved seed, preset, structures flag and requested chunks. Each chunk must
    have the expected coordinates, DataVersion 5136, full status and all 24
-   Overworld sections. The comparator decodes 4,096 block states and 4,096
+   Overworld sections or 16 Nether or End sections. The comparator decodes 4,096 block states and 4,096
    biome values per section. Palette order and compound key order are ignored.
    List order is preserved. One entity comparison omits top-level UUIDs only.
 
@@ -193,7 +194,9 @@ serial execution.
   can also differ within one mode.
 
 The reader targets inline zlib Anvil records from this pilot. It covers the
-requested Overworld selection only. Startup, command polling and saving affect
+requested dimension and selection only. Use the [multi-dimension
+trials](creation.md#multi-dimension-trials) to compare a Rust save or
+test two isolated vanilla reloads of a marked copy. Startup, command polling and saving affect
 timing. The [pilot report](vanilla-26.4.md) documents the original observations
 and limitations.
 

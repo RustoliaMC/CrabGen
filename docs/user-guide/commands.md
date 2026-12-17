@@ -18,7 +18,7 @@ that a folder name starting with a dash is treated as a path.
 | Invocation | Result |
 |---|---|
 | `crabgen plan <side> [<center-x> <center-z>] [options]` | Calculate inclusive chunk ranges and total count, optionally with world settings. |
-| `crabgen create <world> <side> [<center-x> <center-z>] --data <path> --seed <value> [options]` | Write a new experimental 26.4 Overworld. |
+| `crabgen create <world> <side> [<center-x> <center-z>] --data <path> --seed <value> [options]` | Write a new experimental 26.4 world. |
 | `crabgen benchmark <side> [<center-x> <center-z>] --data <path> --seed <value> [--threads <n>]` | Measure normal 26.4 Overworld terrain in memory. Repeat `--seed` or replace it with `--random-seed`. |
 | `crabgen inspect <world>` | Read vanilla 26.4 metadata and print the version, seed, preset and structure setting. |
 | `crabgen verify <world> <side> [<center-x> <center-z>] --seed <number> [--dimension <name>] [--preset <name>] [--no-structures]` | Check a selected square of full chunks and report record counts. |
@@ -108,7 +108,7 @@ the X boundary at zero, so the selection touches two chunks.
 
 ## create
 
-**Experimental.** Creates a fresh Java 26.4 Overworld from the
+**Experimental.** Creates a fresh Java 26.4 world from the
 [prepared data cache with reports](../project/version-data.md#prepare-a-cache).
 CrabGen uses native CPU workers. Vanilla parity is partial. Expect
 differences in vegetation, structures, lighting and entities. Unsupported
@@ -116,6 +116,8 @@ feature, structure or creature paths can stop a request.
 
 ```sh
 crabgen create my-world 512 --data test/runs/data-dev/26.4 --seed 0 --threads 4
+crabgen create three-world 256 --seed 12345 --nether 128 0 0 --end 128 0 0 --data test/runs/data-dev/26.4 --threads 2
+crabgen verify three-world 128 --dimension end --seed 12345
 crabgen create flat-world 128 --data test/runs/data-dev/26.4 --seed 12345 --preset superflat
 crabgen create distant 512 16384 16384 --data test/runs/data-dev/26.4 --seed 12345 --spawn-at-center --name "Distant Pilot" --threads 4
 ```
@@ -124,6 +126,8 @@ crabgen create distant 512 16384 16384 --data test/runs/data-dev/26.4 --seed 123
 |---|---|
 | `<world>` | New world directory below an existing parent on a local filesystem supporting hard links. An existing destination is refused even if empty. |
 | `<side> [<center-x> <center-z>]` | Same block coordinates and rounding as `plan`. Defaults to center (0, 0). At most 32 intersected chunks on each axis with space for eleven dependency chunks per edge. A 512-block side requires chunk-aligned centers. |
+| `--nether <side> <x> <z>` | Add a Nether square in Nether blocks. Supply all three integers once. Off by default. |
+| `--end <side> <x> <z>` | Add an End square in End blocks. Supply all three integers once. Off by default. |
 | `--data <path>` | Required cache prepared with `--reports`. |
 | `--seed <value>` or `--random-seed` | Choose exactly one. Same signed number, text and blank rules as `plan`. Prints the resolved seed before generation. |
 | `--name <text>` | Display name, default `CrabGen world`. Rejects blank names or more than 65,535 Java modified UTF-8 bytes. |
@@ -132,16 +136,21 @@ crabgen create distant 512 16384 16384 --data test/runs/data-dev/26.4 --seed 123
 | `--no-structures` | Disable structures. Enabled by default. |
 | `--spawn-at-center` | Start the global spawn search in the center chunk. By default use vanilla's climate origin or (0, 0) on Superflat. The search can move across chunks and must finish within the full selection. |
 
+The positional square always selects the Overworld. Each optional square
+has the same size and bounds limits. The seed and structure setting apply
+to all three. There is no portal scaling. Omitting a dimension leaves its
+terrain for Minecraft to generate. Global spawn belongs to the Overworld.
+
 The command reserves the destination, records the seed and writes staging
 files there. It reads back the terrain, entities and points of interest
 before publishing `level.dat` last. Allow memory for the whole selected
-area plus three supporting rings. Do not open the folder until the command
+area plus three supporting rings per dimension. Do not open the folder until the command
 succeeds. After an interruption or disk error, keep any incomplete
 directory separate and choose a fresh path for another attempt. There
 is no automatic resume.
 
 Progress goes to standard error. Success prints the directory, seed,
-global spawn, preset, structure setting, full and supporting counts, worker
+global spawn, preset, structure setting, counts for each dimension, worker
 limit and elapsed time. The first example produced 1,024 full targets
 and 420 partial neighbors. [Verification](#inspect-and-verify) checks the
 full targets. It cannot prove parity.

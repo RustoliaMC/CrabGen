@@ -7,8 +7,8 @@ import unittest
 from nbtlib import Long
 
 import compare
-from check_decorated import DIM, check_log, compare_entities, counter, planned_area, witness
-from vanilla import SHA256
+from check_decorated import DIM, check_log, compare_entities, compare_residents, counter, planned_area, witness
+from vanilla import DIMENSIONS, SHA256
 from test_roundtrip import terrain, write_slot
 
 
@@ -23,12 +23,27 @@ class DecoratedTests(unittest.TestCase):
             # 32-chunk square starts at -1 and extends through 30.
             target = base / "copy" / path.name
             target.parent.mkdir()
-            target.write_bytes(witness(base, path, [[-1, 30]] * 2))
+            target.write_bytes(witness(path, [[-1, 30]] * 2))
             before = compare.read(base / DIM / "region", -1, -1)
             after = compare.read(target.parent, -1, -1)
             self.assertEqual(before.pop("InhabitedTime"), 0)
             self.assertEqual(after.pop("InhabitedTime"), 987654321)
             self.assertEqual(compare.canonical(before), compare.canonical(after))
+
+    def test_witness_reads_only_the_requested_dimension(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            raw = terrain()
+            raw["InhabitedTime"] = Long(0)
+            path = write_slot(base, "region", raw)
+            target = base / DIMENSIONS["end"].directory / "region" / path.name
+            target.parent.mkdir(parents=True)
+            path.rename(target)
+            copy = base / "copy" / target.name
+            copy.parent.mkdir()
+            copy.write_bytes(witness(target, [[-1, -1]] * 2))
+            self.assertEqual(compare.read(target.parent, -1, -1)["InhabitedTime"], 0)
+            self.assertEqual(compare.read(copy.parent, -1, -1)["InhabitedTime"], 987654321)
 
     def test_witness_preserves_support_outside_requested_square(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -38,7 +53,7 @@ class DecoratedTests(unittest.TestCase):
             path = write_slot(base, "region", raw)
             target = base / "copy" / path.name
             target.parent.mkdir()
-            target.write_bytes(witness(base, path, [[0, 31]] * 2))
+            target.write_bytes(witness(path, [[0, 31]] * 2))
             actual = compare.read(target.parent, -1, -1)
             self.assertEqual(compare.canonical(actual), compare.canonical(raw))
 
@@ -51,6 +66,19 @@ class DecoratedTests(unittest.TestCase):
         self.assertEqual(totals["unequal"], 1)
         with self.assertRaises(ValueError):
             compare_entities(totals, [a, a], [])
+
+    def test_residents_preserve_uuid_and_report_ambiguous_or_missing_positions(self):
+        def mob(x, uid):
+            return compare.canonical(dict(id="pig", Pos=[x, 64., 0.], UUID=uid))
+
+        a, b, c, d = [mob(float(x), x) for x in range(4)]
+        totals = Counter()
+        compare_residents(totals, [a, b, c], [mob(0., 42), c, c, d])
+        self.assertEqual(totals["pig differing UUID"], 1)
+        self.assertEqual(totals["pig pairs"], 1)
+        self.assertEqual(totals["pig generated only"], 1)
+        self.assertEqual(totals["pig reference only"], 1)
+        self.assertEqual(totals["pig ambiguous positions"], 1)
 
     def test_offline_plan_recomputes_both_axes_and_checks_seed(self):
         plan = dict(version="26.4", sha256=SHA256, seed=-7, data_version=5136,
