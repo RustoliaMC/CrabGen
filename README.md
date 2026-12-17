@@ -1,11 +1,13 @@
 # CrabGen
 
-CrabGen plans square selections and checks existing vanilla Java 26.4 saves
-offline. The Rust CLI runs without starting Minecraft or Java.
+CrabGen plans squares, benchmarks terrain generation and checks existing
+vanilla Java 26.4 saves offline. The Rust CLI runs without starting Minecraft
+or Java.
 
 **Early development.** Use [inspect and verify](docs/user-guide/commands.md#inspect-and-verify)
-to check a stopped normal Overworld. Terrain generation, editing existing
-saves and the desktop app are still planned.
+to check a stopped normal Overworld. The [terrain benchmark](docs/user-guide/commands.md#benchmark)
+generates carved terrain in memory using a prepared local cache. Creating
+playable saves, editing existing saves and the desktop app are still planned.
 
 ## Try the planner
 

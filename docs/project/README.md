@@ -1,6 +1,7 @@
 # CrabGen development guide
 
-Today, the [Rust CLI](../user-guide/README.md) plans and verifies squares.
+Today, the [Rust CLI](../user-guide/README.md) plans and verifies squares
+and [measures in-memory terrain](scheduler.md#terrain-benchmark).
 The [Python tools](../../test/README.md) compare stock saves and Rust copies.
 The goal for 1.0.0 is to generate **vanilla Minecraft Java Edition 26.4** saves
 offline on **Windows and Linux x86-64**. Server-specific exports are
@@ -46,7 +47,7 @@ offline on **Windows and Linux x86-64**. Server-specific exports are
 |---|---|
 | [Rust library](../../src/lib.rs) | Validate square bounds, convert blocks to inclusive chunk ranges and count intersecting chunks. |
 | [Game profiles](../../src/profile.rs) | Bind coverage to a dimension, version and resolved vanilla seed and settings. |
-| [CLI](../user-guide/commands.md) | Plan squares, list game versions, inspect metadata and verify records. |
+| [CLI](../user-guide/commands.md) | Plan squares, list game versions, benchmark terrain, inspect metadata and verify records. |
 | [Save reader](../../src/save.rs) | Read normal Overworld metadata, check sections and [decode palettes](../../src/palette.rs). |
 | [NBT](../../crates/crabgen-nbt/README.md) | Read and write bounded binary data and compressed world metadata. |
 | [Anvil](../../crates/crabgen-anvil/README.md) | Validate region files, read chunk payloads and create fresh regions. |

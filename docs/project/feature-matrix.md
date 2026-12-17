@@ -27,7 +27,7 @@ Rust-generated worlds or measured end-to-end generation rates yet.
 | J1 | Multiple jobs and worlds | Partial | P07 | [Two normal Overworld jobs](scheduler.md) make concurrent progress in one pool. Verify a second dimension and conflicting writers. |
 | J2 | Lifecycle and recovery | Unimplemented | P07, P11 | Pause, restart, resume, cancel, duplicate and view history. Recover each injected failure exactly once. |
 | J3 | Resource management | Partial | P07, P13 | [Pool](scheduler.md) checks CPU caps, active jobs and transient reservations. Add full RAM, compression, storage backpressure and disk limits. |
-| J4 | Monitoring and configuration | Unimplemented | P07, P12 | Counters reconcile after resume. Intervals, silent mode, JSON, aggregate reporting and config reload work. |
+| J4 | Monitoring and configuration | Partial | P07, P12 | [Benchmark](scheduler.md#terrain-benchmark) reports aggregate terrain progress and throughput. Verify counters after resume, intervals, silent mode, JSON and config reload. |
 | J5 | Parallel generation within one job | Partial | P07, P09, P11, P13 | [One region](scheduler.md) matched all terrain arrays across 1, 2 and 4 workers with actual overlap. Verify full saves, recovery and [single-world scaling](performance.md#single-world-scaling). |
 | I1 | CLI and egui feature equivalence | Partial | P01, P12 | CLI planner exists. Every workflow uses equivalent typed requests. Copied commands reproduce settings. |
 | I2 | Background process and local IPC | Unimplemented | P07, P12 | Second terminal reconnects and controls jobs. Disconnect is harmless. Other users and incompatible clients are rejected. |

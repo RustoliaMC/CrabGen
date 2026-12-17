@@ -1,8 +1,8 @@
 # Using CrabGen
 
-CrabGen calculates how many Minecraft chunks intersect a square and reads
-existing normal Overworld saves. The current commands work offline and
-leave saves unchanged.
+CrabGen calculates how many Minecraft chunks intersect a square, measures
+terrain generation and reads existing normal Overworld saves. The current
+commands work offline and leave saves unchanged.
 
 ## Build and run
 
@@ -37,6 +37,13 @@ Use the executable directly on Windows in PowerShell
 ```
 
 On Linux, use `./target/release/crabgen plan 10000`.
+
+## Measure terrain generation
+
+After [preparing a local cache with reports](../project/version-data.md#prepare-a-cache),
+run the [benchmark](commands.md#benchmark) in release mode. You can measure one
+world across multiple CPU workers or supply multiple seeds for concurrent
+worlds. The benchmark discards each chunk after calculating its checksum.
 
 ## Check a stopped world
 
