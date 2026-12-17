@@ -173,3 +173,120 @@ test in a fresh process gave a 130.3 MiB peak working set. That figure
 includes one worker, its bound world, registry, fixture and test binary.
 The concurrent nine-request run reported nine active carving workers
 at peak. Worker count and queued requests measure different quantities.
+
+## Follow-up adapter measurements
+
+The first local run with [9c319b1](https://github.com/RustoliaMC/CrabGen/commit/9c319b1d02d116aed787e9d1947768b86523c454)
+used Rustolia `be68e2f1ed0ff674594e19ef5fbb2ca6fe62a477` with edits for
+the engine pin and cache diagnostics, stream queue sampling, mounted
+block tick dispatch and the live tests. The executable was built before
+adding the replacement and rock controls to the unit suite. The
+[qualification procedure](#reproduce-the-qualification) and compilation
+settings were unchanged. A host library test build overlapped part of
+the run. Keep these results separate from clean published runs.
+
+| Request | Median | p95 | Peak queued jobs |
+| --- | ---: | ---: | ---: |
+| Cold player to target packet, structures off (5) | 1.623 s | 1.772 s | 2–3 at delivery |
+| Cold chamber login, structures on (1) | 8.699 s | Single observation | 4 at delivery |
+| Serial owner callbacks (9) | 307 ms | 1.261 s | 1 |
+| Concurrent owner callbacks (9) | 948 ms | 1.147 s | 8 |
+
+The stream sample counts accepted terrain and plugin requests until first
+pickup. Direct handoff counts as one. A fast receiver can take work
+before the sample. Waiting for tile ownership or final installation is
+outside this measure. Serial completion took 3.511 s and concurrent
+completion took 1.147 s. Peak working set across live processes was
+403.4 MiB for the largest process. The six cold region observations
+ranged from 16.45 to 20.02 ticks per second and 0.042 to 0.914 ms per tick.
+The cancellation callback took 1.089 s. The replacement and shifted
+owner check took 1.608 s, including intervening work.
+
+All 11 live tests passed and reproduced the six mounted comparisons.
+The chamber still had 18 stable differences, eight absent gravel requests
+and four differently ordered entity lists. All 36 entity records matched
+by position at both login and rejoin. These runs do not change the
+[vanilla comparison](#java-comparison).
+
+### Corresponding host changes
+
+The following commits on `feat/crabgen-263` identify the changes in
+the tested tree. Every one pins the same
+[engine revision](https://github.com/RustoliaMC/CrabGen/commit/9c319b1d02d116aed787e9d1947768b86523c454).
+No changes were requested on upstream Rustolia.
+
+| Rustolia commit | Scope |
+| --- | --- |
+| [424d997a5fb9370ec56c3b7d09609860b993168e](https://github.com/RustoliaMC/Rustolia/commit/424d997a5fb9370ec56c3b7d09609860b993168e) | Pin, preserved cache error chain and queue measurements |
+| [a368565808d72bfa28f99cd1ef6cc91dc5db97e3](https://github.com/RustoliaMC/Rustolia/commit/a368565808d72bfa28f99cd1ef6cc91dc5db97e3) | Mounted water and bubble dispatch and guarded schedule checks |
+| [f41a3f16a7ce53b7d1f4a5b426e90a0aecf01d0f](https://github.com/RustoliaMC/Rustolia/commit/f41a3f16a7ce53b7d1f4a5b426e90a0aecf01d0f) | Replacement of an east receiver after a real two-owner result reaches the admission queue |
+| [1924a04202db6701c33ef645b3ad50746af70e16](https://github.com/RustoliaMC/Rustolia/commit/1924a04202db6701c33ef645b3ad50746af70e16) | [Rock order comparison](feature-order-26.3.md#lower-rock-control) using two independently observed histories |
+
+The local library test build used all four sets of changes over
+`be68e2f1ed0ff674594e19ef5fbb2ca6fe62a477`. It passed 80 selected cases,
+then the expanded 82 including the two 512 × 512 terrain controls
+and stage benchmark. The replacement and schedule checks also passed
+three additional times in fresh runs. The recorded order cases used the
+actual private observations, including the 61-row underground comparison.
+The separate [host audit](engine.md#record-a-host-test) confirmed a clean
+published host at the last revision with the expected locked provider.
+The tool checkout was `3e8c5a20e86c2590fae14659412146838da76306`.
+The audit alone cannot establish how a binary was built.
+
+In the [replacement control](https://github.com/RustoliaMC/Rustolia/blob/1924a04202db6701c33ef645b3ad50746af70e16/CRABGEN.md#replacement-after-activation-planning),
+the original group would have produced four source block requests and
+six east water requests. A competing edit landed on the replacement
+before dispatch resumed. The stale group changed neither queue, consumed
+no marks and preserved the edit through the retry and checkpoint.
+This controls ticket timing explicitly. The separate player and shutdown
+checks exercise normal live demand.
+
+The Rustolia fixture corresponding to the [clocked stock control](scheduled-ticks-26.3.md)
+exposed an unguarded block pass in a local regression test over
+`1646aad23e0237cb2d529ee7faa1cee51015765e` with the history and stream instrumentation
+present. At the updated pin, a missing dispatcher and a neighboring
+writer both protected the prepared requests. The upper bubble and outlet
+changed at tick 5, with no replay on restart. This host revision still
+retained supported gravel and sand which Java consumed at tick 2.
+That discrepancy belongs to the [host execution issue](https://github.com/RustoliaMC/CrabGen/issues/222).
+
+### Whole owner square
+
+A 32 × 32 owner run at X and Z 1008 through 1039 used the same local
+live test executable built before the publication of the four commits
+above. The host checkout was clean at `1924a04202db6701c33ef645b3ad50746af70e16`
+during this run. The [comparison](square-26.3.md) used the
+structure-free seed 12345 square and four corresponding frozen Java
+trials. The four direct owner passes bypassed the streaming queue.
+
+All 1,572,864 quart biomes matched. Of 1,024 owners, 386 were identical
+across the five measured fields to every trial and 130 agreed with
+observed variants. Another 303 differed where stock was consistent and
+205 had differences outside the observed variants. There were 37,755
+stable block differences, 1,593 unobserved block variants and 18,425
+remaining marks on 94 owners. The aggregate 516 matches and mark counts
+repeat the pre-contract control. This is a parity baseline, independent
+of interface acceptance.
+
+### Published host repeat
+
+A separate repeat linked a fresh live test executable on clean
+Rustolia `1924a04202db6701c33ef645b3ad50746af70e16` against the existing
+host library built from the corresponding local production sources
+described above. This was an incremental check. The reused library
+predates the two test-only additions. The before and after audits
+agreed on the engine pin `9c319b1d02d116aed787e9d1947768b86523c454`,
+one 26.3 provider, no default features and no local Rustolia edits.
+The tool checkout at `3e8c5a20e86c2590fae14659412146838da76306`
+had documentation edits to this report, the integration specification,
+roadmap and feature matrix. The CrabGen workspace checks ran concurrently.
+
+All 11 live tests and six queue comparisons passed again. The chamber
+reproduced all 36 entity records by position before and after restart
+and the same ordering and parity differences. The five structure-free
+cold packet latencies had median 1.722 s and p95 2.199 s. The cold
+chamber packet arrived after 9.163 s. The nine simultaneous owner
+callbacks completed in 1.238 s with a sampled peak of seven jobs in
+the stream queue. The serial control took 3.287 s with one queued job.
+The cancellation callback took 957 ms. These observations are separate
+from production performance qualification.

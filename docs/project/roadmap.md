@@ -74,7 +74,7 @@ dimensions and platforms. The 26.4 pilot remains a control for 26.4 only.
 
 ## Public integration contract
 
-**G4 is in progress and required for 1.0.0 alongside G1–G3.** The
+**G4 is required for 1.0.0 alongside G1–G3.** The
 [integration contract](integration-contract.md) is authoritative for
 external callers. Keep the [engine guide](engine.md) focused on practical
 setup and examples. Track measured support in the [feature matrix](feature-matrix.md).
@@ -105,20 +105,21 @@ through review. The remaining generation work includes
 [population](https://github.com/RustoliaMC/CrabGen/issues/221) and
 [host tick execution](https://github.com/RustoliaMC/CrabGen/issues/222).
 
-Close this milestone only when all of the following have reviewable evidence.
+**Initial contract 0.1 qualified on 2026-12-17.** Use the linked evidence
+to review or repeat each acceptance check.
 
-- [ ] A single authoritative public integration specification exists.
-- [ ] Rustolia can discover executable capabilities programmatically.
-- [ ] Every currently supported generation operation has documented guarantees.
-- [ ] Lifecycle, ownership, failure and concurrency responsibilities are explicit.
-- [ ] Public API compatibility expectations are established.
-- [ ] An independent consumer compiles and exercises the engine.
-- [ ] Automated contract tests protect existing functionality.
-- [ ] The Rustolia feature branch demonstrates the documented integration.
-- [ ] Unsupported stages and remaining parity gaps are publicly tracked.
-- [ ] A maintainer-facing integration guide is ready for review.
+- [x] The [public integration specification](integration-contract.md) is authoritative.
+- [x] Rustolia can [discover executable capabilities](integration-contract.md#discovering-capabilities) programmatically.
+- [x] [Stage contracts](integration-contract.md#operations) specify the guarantees of current operations.
+- [x] [Lifecycle and publication](integration-contract.md#live-requests-cancellation-and-publication), [ownership](integration-contract.md#rustolia-ownership-and-migration) and [failures](integration-contract.md#failures-and-retry) cover concurrent requests.
+- [x] The [pre-1.0 policy](integration-contract.md#public-api-stability-before-10) defines compatibility.
+- [x] An [independent consumer](engine.md#reference-consumer) builds and exercises the engine.
+- [x] The [automated checks](engine.md#verification) cover the public contract and existing providers.
+- [x] The [isolated Rustolia integration](contract-validation-26.3.md) demonstrates the documented API.
+- [x] [Open generation and parity work](feature-matrix.md) remains publicly tracked.
+- [x] The [maintainer guide](engine.md) is ready for review.
 
-The initial milestone can close while parity work continues. Keep the contract
+Continue both primary workstreams after this checkpoint. Keep the contract
 current through release. Full vanilla parity remains a separate release requirement.
 
 ## P01 · Domain and version contracts
