@@ -264,7 +264,9 @@ comparison separate from unit tests that use production Rust code.
 ### Live generation in Rustolia
 
 First run the [independent engine checks](engine.md#verification) and compare
-[stock terrain](terrain-26.3.md). Run the following test as each stage
+[stock terrain](terrain-26.3.md). For structures enabled, start with
+[the affected trial chamber controls](structures-26.3.md). Run the
+following test as each stage
 moves to CrabGen. Record the Rustolia and CrabGen revisions, provider,
 settings, seed, coordinates and which implementation ran each stage.
 

@@ -10,11 +10,13 @@ import numpy as np
 from prepare_data import JAVA_26_3, verify
 
 
+# Seed, minimum chunk X and Z, width and depth in chunks.
 CASES = {
-    "pilot": (12345, 1024, 1),
-    "negative": (0, -1, 1),
-    "square": (12345, 1008, 32),
-    "zero": (0, -16, 32),
+    "pilot": (12345, 1024, 1024, 1, 1),
+    "negative": (0, -1, -1, 1, 1),
+    "square": (12345, 1008, 1008, 32, 32),
+    "zero": (0, -16, -16, 32, 32),
+    "trial": (12345, 1022, 1029, 1, 2),
 }
 VOLUME = 16 * 16 * 384
 
@@ -25,9 +27,8 @@ def require(condition, message):
 
 
 def requests(case):
-    seed, start, count = CASES[case]
-    side = range(start, start + count)
-    return [(seed, x, z) for z in side for x in side]
+    seed, x0, z0, width, depth = CASES[case]
+    return [(seed, x, z) for z in range(z0, z0 + depth) for x in range(x0, x0 + width)]
 
 
 def read_exact(stream, size):
