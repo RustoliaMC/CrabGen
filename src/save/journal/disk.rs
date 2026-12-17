@@ -79,7 +79,11 @@ pub(super) fn activate(dir: &Path, ledger: &Ledger) -> Result<(), Error> {
     }
     if ledger.after.is_some() {
         let previous = read(&active)?;
-        if previous.id != ledger.id || previous.plan != ledger.plan || previous.after.is_some() {
+        if previous.id != ledger.id
+            || previous.plan != ledger.plan
+            || previous.addition != ledger.addition
+            || previous.after.is_some()
+        {
             return Err(Error::Changed(active));
         }
     } else if session::present(&active, false)? {
@@ -104,6 +108,7 @@ pub(super) struct Workspace {
     pub marker: Option<(&'static str, Ledger)>,
     pub backups: Vec<Key>,
     pub draft: bool,
+    fresh: Vec<(std::path::PathBuf, Vec<std::path::PathBuf>)>,
 }
 
 impl Workspace {
@@ -112,10 +117,12 @@ impl Workspace {
             marker: None,
             backups: Vec::new(),
             draft: false,
+            fresh: Vec::new(),
         };
         if !session::present(dir, true)? {
             return Ok(result);
         }
+        let mut fresh = Vec::new();
         for item in fs::read_dir(dir).map_err(io_error(dir))? {
             let path = item.map_err(io_error(dir))?.path();
             let invalid = || Error::Invalid(path.clone());
@@ -123,6 +130,10 @@ impl Workspace {
                 .file_name()
                 .and_then(|s| s.to_str())
                 .ok_or_else(invalid)?;
+            if let Some(store) = super::STORES.into_iter().find(|s| s.directory() == name) {
+                fresh.push((path, store));
+                continue;
+            }
             match name {
                 ACTIVE | COMMITTED => {
                     if result.marker.is_some() {
@@ -159,10 +170,23 @@ impl Workspace {
         if (prepared && result.draft) || (!prepared && !result.backups.is_empty()) {
             return Err(Error::Invalid(dir.to_owned()));
         }
+        for (path, store) in fresh {
+            let Some((ACTIVE, ledger)) = &result.marker else {
+                return Err(Error::Invalid(path));
+            };
+            let files = super::append::publish::scratch(&path, store, ledger)?;
+            result.fresh.push((path, files));
+        }
         Ok(result)
     }
 
     pub(super) fn cleanup(&self, dir: &Path) -> Result<(), Error> {
+        for (folder, files) in &self.fresh {
+            for path in files {
+                mutate(path, || fs::remove_file(path))?;
+            }
+            mutate(folder, || fs::remove_dir(folder))?;
+        }
         if self.draft {
             let path = dir.join(DRAFT);
             mutate(&path, || fs::remove_file(&path))?;

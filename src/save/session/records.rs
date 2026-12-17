@@ -253,18 +253,37 @@ pub(crate) fn slot_info(
     else {
         return Ok((Status::Absent, None));
     };
+    record_info(&bytes, path, pos, store, dimension, false)
+}
+
+pub(crate) fn record_info(
+    bytes: &[u8],
+    path: &Path,
+    pos: ChunkPos,
+    store: Store,
+    dimension: Dimension,
+    generated: bool,
+) -> Result<(Status, Option<u64>), Error> {
     let error = |source| Error::Record {
         path: path.to_owned(),
         pos,
         source,
     };
-    let document = crabgen_nbt::decode(&bytes, crabgen_nbt::Limits::default())
+    let mut document = crabgen_nbt::decode(bytes, crabgen_nbt::Limits::default())
         .map_err(|e| error(RecordError::Nbt(e)))?;
     let status = match save::record::validate(&document, pos, store, dimension) {
         Ok(()) => Status::Full,
         Err(RecordError::Incomplete(status)) if known(&status) => Status::Partial(status),
         Err(source) => return Err(error(source)),
     };
+    if generated && matches!(status, Status::Partial(_)) {
+        // Generator output includes all sections even at the terrain stage.
+        // Validate the complete palettes without changing the caller's bytes.
+        document
+            .root
+            .insert("status".into(), Tag::String("minecraft:full".into()));
+        save::record::validate(&document, pos, store, dimension).map_err(error)?;
+    }
     match store {
         Store::Terrain => compatible(path, pos, &document.root)?,
         Store::Entities => ancillary::entities(&document.root).map_err(error)?,

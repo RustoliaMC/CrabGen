@@ -5,6 +5,7 @@
 //! Save receipts durably by transaction ID before [`Receipt::acknowledge`].
 //! Keep other writers, including standalone Anvil editors, stopped throughout.
 
+pub mod append;
 mod disk;
 mod files;
 mod ledger;
@@ -60,6 +61,12 @@ pub enum Error {
     /// A duplicate, missing, incomplete, orphaned or out-of-region chunk.
     #[error("Invalid transaction target at chunk ({}, {})",.0.x,.0.z)]
     Target(ChunkPos),
+    /// A partial destination does not match an explicitly supplied prior generation.
+    #[error("No matching partial baseline at chunk ({}, {})",.0.x,.0.z)]
+    Baseline(ChunkPos),
+    /// Generated input has an unsupported stage or would overwrite the same or a later stage.
+    #[error("Unsupported generation stage transition at chunk ({}, {})",.0.x,.0.z)]
+    Stage(ChunkPos),
     /// An approved input or required rollback file has changed.
     #[error("Save transaction identity changed at {}",.0.display())]
     Changed(PathBuf),
@@ -91,6 +98,8 @@ pub enum Operation {
     Compact,
     /// Remove explicitly selected full chunks and compact all present stores.
     Trim,
+    /// Insert absent chunks and advance verified generator-owned partials.
+    Append,
 }
 
 /// Aggregate logical sizes and counts across the three stores.
@@ -267,7 +276,7 @@ pub(super) fn apply_mask(
 pub(super) fn pending_token(root: &Path) -> Result<Option<[u8; 32]>, Error> {
     Ok(disk::Workspace::read(&root.join(DIRECTORY))?
         .marker
-        .map(|(_, ledger)| ledger.plan.token()))
+        .map(|(_, ledger)| ledger.receipt().token))
 }
 
 /// Durable result to deduplicate by [`Self::id`] in a job checkpoint.
@@ -286,6 +295,8 @@ pub struct Receipt {
     pub operation: Operation,
     /// Exact deleted slots in local Z rows, low bit at local X zero.
     pub removed: Box<[u32; 32]>,
+    /// Terrain classifications for an additive generation request.
+    pub appended: Option<Box<append::Masks>>,
     /// Committed logical counts and sizes.
     pub summary: Summary,
 }

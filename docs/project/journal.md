@@ -1,11 +1,11 @@
 # Recovering a bounded save transaction
 
 `save::journal` coordinates one region coordinate of one stopped Java 26.4
-dimension. It can compact an existing group or remove explicitly enumerated
-full terrain chunks and their optional entities and points of interest.
-Each operation compacts every present store in that group. An empty store
-retains its 8 KiB header. There are no generation, metadata or arbitrary
-path writes in this layer.
+dimension. It supports compaction, deletion of explicitly enumerated full
+chunks and [additive generation results](append.md). Compaction and trim
+repack every present store in the group. Append repacks stores receiving
+new data and can create missing native files. Deleting the last record
+retains an 8 KiB header. The journal never writes world metadata.
 
 The group limit is three MCA files, 3,072 external MCC files and 1,024
 terrain slots. Record validation uses the [writer session](../../src/save/session.rs)
@@ -46,7 +46,7 @@ Chunk counts count terrain once.
 ## On-disk decisions
 
 The reserved world directory is `.crabgen-journal/`. It may remain empty.
-Each present MCA has its own persistent Anvil lock directory. A previous
+An existing MCA opened for editing has a persistent Anvil lock directory. A previous
 independent Anvil edit blocks the preview. Filesystem identity and raw
 contents must match on reentry. Journal entries have numeric store and slot
 keys. Recovery reconstructs canonical names without accepting stored paths.
@@ -58,7 +58,7 @@ This checksum detects corruption and does not authenticate malicious input.
 | Empty workspace | `Clean`. Nothing pending. |
 | Only private `draft` | No live edits. Discard the interrupted draft. |
 | `active` with original inventory | Finish discarding any Anvil staging after verifying the originals. |
-| `active` with both inventories | Validate all current files and required backups, recover inner Anvil work, then restore the original group. |
+| `active` with both inventories | Validate all current files and required backups, recover inner Anvil work, then restore old files and remove verified additions. |
 | `committed` | Verify the complete result. Return the same receipt at every recovery until acknowledged. |
 
 A flushed, synced and reread draft replaces the active marker before

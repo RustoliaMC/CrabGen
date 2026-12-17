@@ -1,14 +1,28 @@
 //! One world decision spans three independent Anvil transactions.
 //! All changed originals remain reachable until the caller checkpoints.
+use super::append::{
+    Addition,
+    stage::{Staged, Stores},
+};
 use super::{
     Cancellation, DIRECTORY, Error, Files, Key, Ledger, Plan, Receipt, Recovery, Session,
     disk::{self, COMMITTED, Workspace},
     files::{self, Stamp, View},
 };
-use crabgen_anvil::{Limits, PreparedEdit, RegionEdit};
+use crabgen_anvil::{Limits, RegionEdit};
 use std::{fs, path::Path};
 
 pub(super) fn apply(session: &Session, plan: &Plan, stop: &Cancellation) -> Result<Receipt, Error> {
+    execute(session, plan, None, stop, || prepare(session, plan, stop))
+}
+
+pub(super) fn execute(
+    session: &Session,
+    plan: &Plan,
+    addition: Option<Addition>,
+    stop: &Cancellation,
+    prepare: impl FnOnce() -> Result<(Stores, Files), Error>,
+) -> Result<Receipt, Error> {
     files::cancelled(Some(stop))?;
     verify_world(session, plan)?;
     let root = session.root();
@@ -18,11 +32,12 @@ pub(super) fn apply(session: &Session, plan: &Plan, stop: &Cancellation) -> Resu
     let mut ledger = Ledger {
         id,
         plan: plan.clone(),
+        addition,
         after: None,
     };
     disk::create(session)?;
     disk::activate(&dir, &ledger)?;
-    let (staged, after) = prepare(session, plan, stop)?;
+    let (staged, after) = prepare()?;
     verify_set(session, plan, &plan.before, View::Staged)?;
     ledger.after = Some(after);
     disk::activate(&dir, &ledger)?;
@@ -35,19 +50,14 @@ pub(super) fn apply(session: &Session, plan: &Plan, stop: &Cancellation) -> Resu
     // Cancellation is deferred from this point through the commit decision.
     for (key, edit) in staged {
         verify_world(session, plan)?;
-        disk::boundary(&key.path(root, &plan.scope))?;
-        edit.commit()?;
+        edit.publish(key, root, &plan.scope, after)?;
     }
     verify_set(session, plan, after, View::Published)?;
     disk::commit(&dir, &ledger)?;
     Ok(ledger.receipt())
 }
 
-fn prepare(
-    session: &Session,
-    plan: &Plan,
-    stop: &Cancellation,
-) -> Result<(Vec<(Key, PreparedEdit)>, Files), Error> {
+fn prepare(session: &Session, plan: &Plan, stop: &Cancellation) -> Result<(Stores, Files), Error> {
     let mut staged = Vec::new();
     let mut after = plan.before.clone();
     after.retain(|key, _| !key.deleted(&plan.scope));
@@ -79,7 +89,7 @@ fn prepare(
         }
         total += verified.report().after_bytes;
         deleted += verified.report().deletions as u64;
-        staged.push((key, verified));
+        staged.push((key, Staged::Existing(Box::new(verified))));
     }
     if total != plan.summary.after_bytes || deleted != u64::from(plan.summary.deletions) {
         return Err(Error::Changed(session.root().to_owned()));
@@ -107,7 +117,7 @@ fn backup(
     disk::sync(dir)
 }
 
-fn check(path: &Path, expected: Stamp) -> Result<(), Error> {
+pub(super) fn check(path: &Path, expected: Stamp) -> Result<(), Error> {
     if Stamp::read(path, expected.len, true)? != expected {
         return Err(Error::Changed(path.to_owned()));
     }
@@ -127,7 +137,12 @@ fn current(session: &Session, plan: &Plan, view: View) -> Result<Files, Error> {
     files::inventory(session.root(), &plan.scope, None, view)
 }
 
-fn verify_set(session: &Session, plan: &Plan, expected: &Files, view: View) -> Result<(), Error> {
+pub(super) fn verify_set(
+    session: &Session,
+    plan: &Plan,
+    expected: &Files,
+    view: View,
+) -> Result<(), Error> {
     let actual = current(session, plan, view)?;
     if let Some(&key) = actual
         .keys()
@@ -220,9 +235,6 @@ pub(super) fn recover(session: &Session) -> Result<Recovery, Error> {
 fn rollback_keys(session: &Session, dir: &Path, ledger: &Ledger) -> Result<Vec<Key>, Error> {
     let plan = &ledger.plan;
     let actual = current(session, plan, View::Rollback)?;
-    if let Some(&key) = actual.keys().find(|key| !plan.before.contains_key(key)) {
-        return Err(Error::Changed(key.path(session.root(), &plan.scope)));
-    }
     let mut rollback = Vec::new();
     for (&key, &old) in &plan.before {
         if actual.get(&key) == Some(&old) {
@@ -237,6 +249,18 @@ fn rollback_keys(session: &Session, dir: &Path, ledger: &Ledger) -> Result<Vec<K
         check(&key.backup(dir), old)?;
         rollback.push(key);
     }
+    // Restore references to old files first. Then remove new headers
+    // before removing their newly introduced sidecars.
+    for (&key, stamp) in actual
+        .iter()
+        .rev()
+        .filter(|(key, _)| !plan.before.contains_key(key))
+    {
+        if ledger.after.as_ref().and_then(|after| after.get(&key)) != Some(stamp) {
+            return Err(Error::Changed(key.path(session.root(), &plan.scope)));
+        }
+        rollback.push(key);
+    }
     Ok(rollback)
 }
 
@@ -244,6 +268,16 @@ fn restore(session: &Session, dir: &Path, ledger: &Ledger, key: Key) -> Result<(
     let plan = &ledger.plan;
     verify_world(session, plan)?;
     let path = key.path(session.root(), &plan.scope);
+    if !plan.before.contains_key(&key) {
+        let expected = ledger
+            .after
+            .as_ref()
+            .and_then(|after| after.get(&key))
+            .ok_or_else(|| Error::Changed(path.clone()))?;
+        check(&path, *expected)?;
+        disk::mutate(&path, || fs::remove_file(&path))?;
+        return disk::sync(path.parent().ok_or_else(|| Error::Invalid(path.clone()))?);
+    }
     let backup = key.backup(dir);
     let old = plan
         .before
