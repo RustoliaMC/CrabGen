@@ -196,6 +196,31 @@ impl<'a> Window<'a> {
         Ok(())
     }
 
+    /// Schedule the first tick for this position and block type, with delay zero.
+    ///
+    /// # Errors
+    ///
+    /// Rejects unknown states and missing destination chunks.
+    pub fn schedule_block(&mut self, at: Pos, state: StateId) -> Result<(), ores::Error> {
+        let registry = self.features.source.blocks();
+        let block = registry
+            .state(state)
+            .and_then(|entry| registry.default_state(entry.name()))
+            .ok_or(ores::Error::Write(at))?;
+        let pending = &mut self.chunk_mut(at)?.ticks;
+        if !pending
+            .iter()
+            .any(|tick| tick.at == at && tick.block == block)
+        {
+            pending.push(BlockTick {
+                at,
+                block,
+                delay: 0,
+            });
+        }
+        Ok(())
+    }
+
     /// Insert or replace a normalized block entity payload.
     ///
     /// # Errors

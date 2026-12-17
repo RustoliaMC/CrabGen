@@ -106,7 +106,7 @@ impl<'a, W: OreWorld, F: FnMut(u8, i32)> Spread<'a, W, F> {
                     .filter(|h| (-64..=320).contains(h))
                     .ok_or(decoration::Error::MissingHeight(layer, [x, z]))?
                     - 1;
-                let y = if matches!(self.portal.level, Level::Buried) {
+                let y = if matches!(self.portal.level, Level::Buried | Level::Nether) {
                     origin.min(height)
                 } else {
                     height
@@ -131,7 +131,7 @@ impl<'a, W: OreWorld, F: FnMut(u8, i32)> Spread<'a, W, F> {
             .state_info(self.read(at)?)?
             .default;
         if state == self.blocks.air
-            || state == self.blocks.lava
+            || (state == self.blocks.lava && !matches!(self.portal.level, Level::Nether))
             || state == self.blocks.obsidian
             || self.blocks.protected.contains(&state)
         {

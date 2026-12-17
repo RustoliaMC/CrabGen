@@ -42,6 +42,7 @@ pub mod multiface;
 pub mod neighborhood;
 pub mod nether;
 pub mod nether_features;
+pub mod nether_ruins;
 pub mod ores;
 pub mod outcrops;
 pub mod pieces;
