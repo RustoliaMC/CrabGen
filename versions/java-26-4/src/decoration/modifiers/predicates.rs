@@ -261,7 +261,7 @@ impl Scan {
                 return Ok(true);
             }
             at[1] += self.step;
-            if !(-64..=319).contains(&at[1]) {
+            if !(state.chain.min_y..=319).contains(&at[1]) {
                 return Ok(false);
             }
             if !allowed(*at)? {

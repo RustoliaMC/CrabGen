@@ -1,5 +1,6 @@
-//! Interpret the pinned Overworld's supported top-level placement chains.
+//! Interpret the pinned Overworld, Nether and End placement chains.
 
+mod layers;
 mod nested;
 mod predicates;
 mod providers;
@@ -80,6 +81,7 @@ enum Modifier {
     HeightRange(Height),
     Heightmap(HeightSource),
     InSquare,
+    Fixed([i32; 3]),
     Chance(f32),
     Cuboid(Cuboid),
     Choose(Vec<[Offset; 3]>),
@@ -123,6 +125,23 @@ impl Modifier {
                 HeightSource::parse(&value["heightmap"]).map(Self::Heightmap)
             }
             Some("minecraft:in_square") => Ok(Self::InSquare),
+            Some("minecraft:fixed_placement") => {
+                let Some([position]) = value["positions"].as_array().map(Vec::as_slice) else {
+                    return Err(Error::Field("single fixed position"));
+                };
+                let Some([x, y, z]) = position.as_array().map(Vec::as_slice) else {
+                    return Err(Error::Field("fixed coordinates"));
+                };
+                let pos = [integer(x)?, integer(y)?, integer(z)?];
+                if !(0..256).contains(&pos[1])
+                    || [pos[0], pos[2]]
+                        .into_iter()
+                        .any(|n| !(-30_000_000..30_000_000).contains(&n))
+                {
+                    return Err(Error::Field("fixed position bounds"));
+                }
+                Ok(Self::Fixed(pos))
+            }
             Some("minecraft:offset") => Self::axes(value).map(Self::Offset),
             Some("minecraft:cuboid") => Cuboid::parse(value).map(Self::Cuboid),
             Some("minecraft:random_chance") => nested::chance(&value["chance"]).map(Self::Chance),
@@ -197,7 +216,11 @@ impl Modifier {
             }
             Self::Heightmap(source) => {
                 at[1] = height(*source)?;
-                at[1] > -64
+                at[1] > state.chain.min_y
+            }
+            Self::Fixed(pos) => {
+                *at = *pos;
+                x >> 4 == pos[0] >> 4 && z >> 4 == pos[2] >> 4
             }
             Self::InSquare => {
                 at[0] += random.next_int_bound(16)?;
@@ -230,6 +253,8 @@ struct Chain {
     feature: String,
     biomes: u64,
     modifiers: Result<Vec<Modifier>, String>,
+    min_y: i32,
+    layers: Option<layers::Layers>,
 }
 
 impl Chain {
@@ -285,6 +310,8 @@ impl Chain {
             feature,
             biomes,
             modifiers,
+            min_y: -64,
+            layers: None,
         })
     }
 }
@@ -340,7 +367,7 @@ impl<C: PlacementContext> Traversal<'_, C> {
     }
 }
 
-/// Compiled placement chains and the matching Overworld schedule.
+/// Compiled placement chains and the matching dimension schedule.
 #[derive(Debug)]
 pub struct Modifiers {
     schedule: Decoration,
@@ -375,12 +402,30 @@ impl Modifiers {
         Self::compile(data, Some(blocks))
     }
 
+    /// Compile the normal End placement chains, including the fixed platform.
+    ///
+    /// # Errors
+    /// Rejects missing resources or unsupported placement definitions.
+    pub fn end(data: &DataPack) -> Result<Self, Error> {
+        Self::dimension(data, Decoration::end(data)?, None, 0)
+    }
+
     fn compile(data: &DataPack, blocks: Option<&BlockRegistry>) -> Result<Self, Error> {
-        let schedule = Decoration::overworld(data)?;
+        Self::dimension(data, Decoration::overworld(data)?, blocks, -64)
+    }
+
+    fn dimension(
+        data: &DataPack,
+        schedule: Decoration,
+        blocks: Option<&BlockRegistry>,
+        min_y: i32,
+    ) -> Result<Self, Error> {
         let mut chains = BTreeMap::new();
         for slot in schedule.slots.iter().filter(|s| s.kind == Kind::Feature) {
             let value = data.worldgen("placed_feature", &slot.id)?;
-            chains.insert(slot.id.clone(), Chain::parse(&value, slot.biomes, blocks)?);
+            let mut chain = Chain::parse(&value, slot.biomes, blocks)?;
+            chain.min_y = min_y;
+            chains.insert(slot.id.clone(), chain);
         }
         let full = if let Some(registry) = blocks {
             Some(Box::new(Full {
@@ -471,11 +516,19 @@ impl Modifiers {
             .map_err(|name| Error::Unsupported(name.clone(), entry.id.to_owned()))?;
         let [x, z] = chunk.map(|c| 16 * c);
         random.set_seed(entry.seed);
-        Traversal {
+        let mut traversal = Traversal {
             chain,
             catalog: self,
             context,
+        };
+        if let Some(layers) = &chain.layers {
+            let mut placed = false;
+            for pos in layers.positions(&traversal, [x, z], random)? {
+                placed |= traversal.visit(modifiers, pos, random, &mut place)?;
+            }
+            Ok(placed)
+        } else {
+            traversal.visit(modifiers, [x, chain.min_y, z], random, &mut place)
         }
-        .visit(modifiers, [x, -64, z], random, &mut place)
     }
 }
