@@ -39,8 +39,11 @@ Rustolia request.
 [stock terrain comparisons](terrain-26.3.md) cover fresh, structure-free
 terrain. The [isolated host mapping](rustolia-26.3.md) matches both
 squares. The [first live player request](rustolia-26.3.md#integrated-requests-and-restart)
-reached the client and survived an edit and restart. Postprocessing, running
-cancellation and stale holder replacement remain open.
+reached the client and survived an edit and restart. A [trial chamber
+request](rustolia-26.3.md#trial-chamber-request) also passed the packet,
+start and restart checks. The [movement test](window-26.3.md#movement-into-a-retained-column)
+covers queue-only changes on a retained owner. Wider postprocessing,
+running cancellation and stale holder replacement remain open.
 
 ### First 26.3 comparison
 

@@ -113,6 +113,9 @@ order. `References::density` exposes the resulting samples inside this
 target for verification. This proves only the terrain input. It cannot
 infer an order for placing structures or invoking callbacks.
 
+The [structure-enabled player test](rustolia-26.3.md#trial-chamber-request)
+exercises this path through placement, packet delivery and restart.
+
 ## Fields at the host boundary
 
 - Resolve each block state once by its full namespaced key and all state
