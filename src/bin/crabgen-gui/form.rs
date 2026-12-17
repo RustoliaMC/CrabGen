@@ -17,17 +17,19 @@ pub(super) enum Mode {
     Benchmark,
     Inspect,
     Verify,
+    Maintain,
     Versions,
 }
 
 impl Mode {
-    pub(super) const ALL: [Self; 7] = [
+    pub(super) const ALL: [Self; 8] = [
         Self::Plan,
         Self::Create,
         Self::Batch,
         Self::Benchmark,
         Self::Inspect,
         Self::Verify,
+        Self::Maintain,
         Self::Versions,
     ];
     pub(super) const fn title(self) -> &'static str {
@@ -38,6 +40,7 @@ impl Mode {
             Self::Benchmark => "Benchmark",
             Self::Inspect => "Inspect",
             Self::Verify => "Verify",
+            Self::Maintain => "Maintain",
             Self::Versions => "Versions",
         }
     }
@@ -57,6 +60,7 @@ impl Mode {
             Self::Benchmark => "Run benchmark",
             Self::Inspect => "Inspect world",
             Self::Verify => "Verify chunks",
+            Self::Maintain => "Preview maintenance",
             Self::Versions => "List versions",
         }
     }
@@ -159,6 +163,7 @@ pub(super) struct Form {
     pub queue: crate::queue::Queue,
     pub planning: crate::planning::Planning,
     pub inspection: crate::inspection::Inspection,
+    pub maintenance: crate::maintenance::Maintenance,
     pub side: String,
     pub x: String,
     pub z: String,
@@ -185,6 +190,7 @@ impl Default for Form {
             queue: crate::queue::Queue::default(),
             planning: crate::planning::Planning::default(),
             inspection: crate::inspection::Inspection::default(),
+            maintenance: crate::maintenance::Maintenance::default(),
             side: "512".into(),
             x: "0".into(),
             z: "0".into(),
@@ -309,6 +315,7 @@ impl Form {
                 }
             }
             Mode::Inspect => self.inspection.request(self.world_path()?)?,
+            Mode::Maintain => self.maintenance.request(self.world_path()?)?,
             Mode::Verify => Request::Verify {
                 world: self.world_path()?,
                 area: self.area()?,

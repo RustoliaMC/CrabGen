@@ -25,6 +25,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
+pub(super) fn world_id(root: &Path, dimension: Dimension) -> Result<[u8; 32], Error> {
+    files::world(root, dimension)
+}
+
 const DIRECTORY: &str = ".crabgen-journal";
 const STORES: [Store; 3] = [Store::Terrain, Store::Entities, Store::Poi];
 
@@ -223,12 +227,47 @@ impl Plan {
         if approved != self.token() {
             return Err(Error::Approval);
         }
-        session.revalidate()?;
-        if Self::preview(session.root(), self.scope, Some(stop))? != *self {
-            return Err(Error::Changed(session.root().to_owned()));
-        }
-        transaction::apply(session, self, stop)
+        apply_mask(
+            session,
+            self.scope.dimension,
+            self.scope.region,
+            self.scope.removed,
+            approved,
+            stop,
+        )
     }
+}
+
+// A multi-region preview keeps a digest and mask per group. Build the
+// locked inventory once and publish that same verified plan.
+pub(super) fn apply_mask(
+    session: &mut Session,
+    dimension: Dimension,
+    region: RegionPos,
+    removed: [u32; 32],
+    approved: [u8; 32],
+    stop: &Cancellation,
+) -> Result<Receipt, Error> {
+    session.revalidate()?;
+    let plan = Plan::preview(
+        session.root(),
+        Scope {
+            dimension,
+            region,
+            removed,
+        },
+        Some(stop),
+    )?;
+    if plan.token() != approved {
+        return Err(Error::Changed(session.root().to_owned()));
+    }
+    transaction::apply(session, &plan, stop)
+}
+
+pub(super) fn pending_token(root: &Path) -> Result<Option<[u8; 32]>, Error> {
+    Ok(disk::Workspace::read(&root.join(DIRECTORY))?
+        .marker
+        .map(|(_, ledger)| ledger.plan.token()))
 }
 
 /// Durable result to deduplicate by [`Self::id`] in a job checkpoint.

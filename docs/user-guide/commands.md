@@ -8,10 +8,11 @@ These examples assume `crabgen` is on your PATH. If you are running from the
 repository root, replace `crabgen` with `cargo run --locked --`. See the
 [user guide](README.md) for build instructions.
 
-The [desktop app](README.md#desktop-app) has a tab for each command.
-**Copy command** includes explicit center coordinates and resolved seeds.
-For `create`, `inspect` and `verify`, it inserts `--` before the world directory so
-that a folder name starting with a dash is treated as a path.
+The [desktop app](README.md#desktop-app) groups `compact`, `trim` and
+`recover` under **Maintain**. **Copy command** includes explicit center
+coordinates and resolved seeds. For positional world directories it inserts
+`--` before the directory so a folder name starting with a dash is treated
+as a path.
 
 ## Commands and options
 
@@ -27,6 +28,9 @@ that a folder name starting with a dash is treated as a path.
 | `crabgen inspect <world> --scan --region <x> <z> [options]` | Check the 1,024 chunk slots in one region. |
 | `crabgen inspect <world> --scan <selection-options> [options]` | Inspect a shaped selection and report missing terrain. |
 | `crabgen verify <world> <side> [<center-x> <center-z>] --seed <number> [--dimension <name>] [--preset <name>] [--no-structures]` | Check a selected square of full chunks and report record counts. |
+| `crabgen trim <world> <selection-options> [options]` | Preview removal of eligible chunks in one dimension. Defaults to outside the selection. |
+| `crabgen compact <world> [options]` | Preview reclaiming space across one dimension while retaining all records. |
+| `crabgen recover <world> [--confirm-recovery]` | Check for an interrupted maintenance operation or explicitly resolve it. |
 | `crabgen versions` | List recognized Minecraft versions, save data versions and supported operations. |
 | `crabgen`, `crabgen -h`, `crabgen --help` | Print usage and available commands. |
 | `crabgen <command> --help` | Print that command's arguments and options. |
@@ -365,12 +369,97 @@ Record counts can differ between trials. Verification does not check every
 registry ID, lighting, gameplay behavior or whether terrain matches the seed.
 It never regenerates or repairs missing chunks.
 
+## trim, compact and recover
+
+**Stop Minecraft and every editor. Make an independent backup first.**
+A confirmed trim permanently removes selected full chunks and their
+associated entities, points of interest and external records. This can
+delete player builds. CrabGen does not regenerate removed chunks or
+repair references from other chunks.
+
+Use a native [supported 26.4 save](../project/session.md#writer-contract)
+on a local filesystem with working file locks and hard links. Keep the
+world stopped from the first preview through completion or recovery.
+The following examples are all read-only.
+
+```sh
+crabgen trim my-world --shape circle --radius 5k --spawn --outside --max-inhabited-time 0
+crabgen trim my-world --corners -512 0 -1 511 --inside --dry-run
+crabgen compact my-world --dimension nether
+crabgen recover my-world
+```
+
+### Choose what to change
+
+`compact` checks every existing region in one dimension, including
+regions with no free sectors, and repacks the stores together. `trim`
+requires [named selection options](#shapes-and-saved-worlds), such as
+`--side 512 --center -256 256`, `--spawn --radius 5k` or `--border`.
+The positional world directory supplies the saved anchors. A trim also
+compacts all stores in each affected region.
+
+| Option | Applies to | Meaning |
+|---|---|---|
+| `--dimension <name>` | `trim`, `compact` | One of `overworld` (default), `nether` or `end`. There is no portal scaling. |
+| `--outside` or `--inside` | `trim` | Delete outside the selected shape by default. Use `--inside` to target its interior instead. |
+| `--max-inhabited-time <ticks>` | `trim` | Include only chunks with a known nonnegative inhabited time **at or below** this integer threshold. The default is **0 ticks**. |
+| `--all-inhabited` | `trim` | Disable the time filter. This includes full chunks with unknown or high inhabited time. Incompatible with `--max-inhabited-time`. |
+| `--dry-run` | All three | Explicit read-only preview. This is the default. |
+| `--page <n>` | `trim`, `compact` | Show exact details of region group `n` in a dry run. Page numbering starts at 1. |
+| `--confirm <token>` | `trim`, `compact` | Apply the entire current plan after checking its 64 hexadecimal digits. Incompatible with `--page` and `--dry-run`. |
+| `--confirm-recovery` | `recover` | Resolve interrupted work after checking the pending status. Incompatible with `--dry-run`. |
+
+Partial chunks always stay in place. Both interfaces start with a
+zero-tick threshold, which preserves positive and unknown times. A missing,
+negative or wrongly typed `InhabitedTime` counts as unknown. **Even a
+zero-tick chunk can include player changes.** Clear **Limit inhabited
+time** in the desktop or specify `--all-inhabited` in the CLI to remove
+this protection. Review a new preview after changing the filter.
+Invalid, orphaned or incompatible records stop maintenance.
+
+### Review and confirm
+
+1. Run the intended operation without a confirmation flag. Check the
+   world, dimension, selection and side. The summary shows all affected
+   groups, files, chunks and records. The total deletions include the
+   removed terrain and any associated records.
+2. Review each group with `--page <n>`. The listed stores share the
+   region file name. Chunk X ranges are inclusive at the stated chunk Z.
+   For a trim the ranges identify deletions. For compaction they identify
+   occupied terrain. Logical bytes reclaimed exclude staging, history
+   and filesystem allocation overhead. Leave space for a temporary copy
+   of a complete region group.
+3. If every page is correct and the approval token is unchanged, run the
+   same command with `--confirm <token>` in place of `--dry-run` or
+   `--page <n>`. Substitute all 64 digits printed after **Approval token**.
+   **Confirmation applies to every affected group**, regardless of which
+   page was displayed. An empty plan needs no approval.
+4. CrabGen recalculates the plan and checks approval under the world
+   lock. If the inputs have changed, stop and review a new preview.
+   Progress counts committed groups. Keep the world stopped until the
+   command finishes.
+
+### Recover interrupted work
+
+A failure or cancellation can leave committed groups in place. To check
+for outstanding work, run `crabgen recover my-world`. If maintenance is
+pending, preserve a backup including the transaction files. With the
+world still stopped, `crabgen recover my-world --confirm-recovery`
+resolves the active transaction and retires the interrupted request.
+Review a fresh preview before rerunning the rest.
+
+Recovery does not undo earlier committed groups. A separate transaction
+owned by another writer must be resolved by that writer. If recovery
+reports a conflict, preserve the save and its journals. Never remove
+lock, journal or checkpoint files to bypass an error. See
+[maintenance and recovery](../project/maintenance.md) for details.
+
 ## Output and exit codes
 
 | Exit code | Meaning | Stream |
 |---|---|---|
 | `0` | Requested report, help or version information printed successfully. Missing and partial terrain are normal `inspect` findings. | Standard output |
-| `1` | Save read or validation failure, corrupt, unsupported or orphaned scan records, seed mismatch, cache error, creation failure, incomplete batch or benchmark failure. | Standard error for preflight failures. Completed inspection reports and dispatched batch outcomes appear on standard output. |
+| `1` | Save read or validation failure, corrupt, unsupported or orphaned scan records, stale approval, incomplete maintenance, recovery failure, seed mismatch, cache error, creation failure, incomplete batch or benchmark failure. | Standard error for preflight failures. Inspection reports, committed progress summaries and dispatched batch outcomes appear on standard output. |
 | `2` | Unknown command, missing or invalid arguments, or out-of-bounds planning selection. | Standard error |
 
 For example, `crabgen plan 0` exits with code 2 and prints

@@ -148,7 +148,9 @@ world is ready while other jobs still hold the session.
 ## Commit and recovery
 
 [Group transactions](journal.md) implement staged trim and compaction for
-one region across the three data stores. Generation checkpoints, metadata
+one region across the three data stores. [Maintenance](maintenance.md) adds
+multi-region previews and resumable recovery of committed work. A destructive
+operation needs a new review after interruption. Generation checkpoints, metadata
 updates and an enduring job catalog are separate work.
 
 A checkpoint must identify the exact world, canonical paths,

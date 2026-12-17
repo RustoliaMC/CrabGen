@@ -237,11 +237,21 @@ pub(crate) fn read(
     store: Store,
     dimension: Dimension,
 ) -> Result<Status, Error> {
+    slot_info(region, path, pos, store, dimension).map(|(status, _)| status)
+}
+
+pub(crate) fn slot_info(
+    region: &mut Region,
+    path: &Path,
+    pos: ChunkPos,
+    store: Store,
+    dimension: Dimension,
+) -> Result<(Status, Option<u64>), Error> {
     let Some(bytes) = region
         .read(pos, Limits::default())
         .map_err(|e| Error::save(path, e))?
     else {
-        return Ok(Status::Absent);
+        return Ok((Status::Absent, None));
     };
     let error = |source| Error::Record {
         path: path.to_owned(),
@@ -260,7 +270,11 @@ pub(crate) fn read(
         Store::Entities => ancillary::entities(&document.root).map_err(error)?,
         Store::Poi => ancillary::points(&document.root, pos, dimension).map_err(error)?,
     }
-    Ok(status)
+    let inhabited = match document.root.get("InhabitedTime") {
+        Some(Tag::Long(ticks)) => u64::try_from(*ticks).ok(),
+        _ => None,
+    };
+    Ok((status, inhabited))
 }
 
 fn known(status: &str) -> bool {

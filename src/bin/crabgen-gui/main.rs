@@ -9,6 +9,7 @@ mod command;
 mod form;
 mod inputs;
 mod inspection;
+mod maintenance;
 mod planning;
 mod queue;
 mod settings;
@@ -100,6 +101,7 @@ impl Desktop {
                                 .corner_radius(6);
                             if ui.add_sized([98.0, 36.0], button).clicked() {
                                 self.form.mode = mode;
+                                self.form.maintenance.review.reset();
                                 self.copied = None;
                                 self.result = None;
                                 ui.ctx().request_repaint();
@@ -135,6 +137,7 @@ impl Desktop {
             if self.last.as_ref() != request.as_ref().ok() {
                 self.result = None;
                 self.copied = None;
+                self.form.maintenance.review.reset();
                 self.last = request.as_ref().ok().cloned();
             }
             if let Err(message) = &request {
@@ -161,20 +164,21 @@ impl Desktop {
                         .clicked()
                         && let Ok(request) = request
                     {
-                        self.result = None;
-                        match Worker::launch(request) {
-                            Ok(worker) => {
-                                self.worker = Some(worker);
-                            }
-                            Err(error) => {
-                                self.result = Some(Outcome::Failed(error.to_string()));
-                            }
-                        }
-                        ui.ctx().request_repaint();
+                        self.launch(ui, request);
                     }
                 });
             }
         });
+    }
+
+    fn launch(&mut self, ui: &Ui, request: Request) {
+        self.result = None;
+        self.form.maintenance.review.reset();
+        match Worker::launch(request) {
+            Ok(worker) => self.worker = Some(worker),
+            Err(error) => self.result = Some(Outcome::Failed(error.to_string())),
+        }
+        ui.ctx().request_repaint();
     }
 
     fn coverage(&self, ui: &mut Ui) {
@@ -235,41 +239,26 @@ impl Desktop {
         }
     }
 
-    fn details(&mut self, ui: &mut Ui) {
-        self.coverage(ui);
-        if let Some(worker) = &self.worker {
-            theme::card(ui, |ui| {
-                if self.form.mode == Mode::Batch {
-                    self.form.queue.progress(ui, worker);
-                } else {
-                    status(ui, worker);
-                }
-            });
-        }
-        if let Some(result) = &self.result {
-            theme::card(ui, |ui| {
-                theme::tag(ui, "RESULT");
-                match result {
-                    Outcome::Cancelled => theme::note(ui, "Operation cancelled."),
-                    Outcome::Failed(message) => {
-                        ui.colored_label(CORAL, message);
-                    }
-                    Outcome::Finished(report) => {
-                        ui.add(
-                            egui::Label::new(RichText::new(report.to_string()).monospace())
-                                .wrap()
-                                .selectable(true),
-                        );
-                        verify_action(ui, &mut self.form, report);
-                    }
-                }
-            });
-        }
+    fn command(&mut self, ui: &mut Ui) {
         if let Some(request) = &self.last {
             theme::card(ui, |ui| {
                 let shell = Shell::local();
                 theme::tag(ui, "CLI COMMAND");
-                match shell.render(request) {
+                let mut page;
+                let shown = if matches!(request, Request::Maintenance(_)) {
+                    page = request.clone();
+                    if let Request::Maintenance(crabgen::action::maintenance::Request::Edit {
+                        mode: crabgen::action::maintenance::Mode::Preview(ref mut number),
+                        ..
+                    }) = page
+                    {
+                        *number = self.form.maintenance.review.page_number();
+                    }
+                    &page
+                } else {
+                    request
+                };
+                match shell.render(shown) {
                     Ok(command) => {
                         egui::Frame::new()
                             .fill(BASE)
@@ -305,8 +294,52 @@ impl Desktop {
                 }
             });
         }
+    }
+
+    fn details(&mut self, ui: &mut Ui) {
+        self.coverage(ui);
+        if let Some(worker) = &self.worker {
+            theme::card(ui, |ui| {
+                if self.form.mode == Mode::Batch {
+                    self.form.queue.progress(ui, worker);
+                } else {
+                    status(ui, worker);
+                }
+            });
+        }
+        let mut confirmed = None;
+        if let Some(result) = &self.result {
+            theme::card(ui, |ui| {
+                theme::tag(ui, "RESULT");
+                match result {
+                    Outcome::Cancelled => theme::note(ui, "Operation cancelled."),
+                    Outcome::Failed(message) => {
+                        ui.colored_label(CORAL, message);
+                    }
+                    Outcome::Finished(Report::Maintenance(report)) => {
+                        confirmed =
+                            self.form
+                                .maintenance
+                                .review
+                                .show(ui, self.last.as_ref(), report);
+                    }
+                    Outcome::Finished(report) => {
+                        ui.add(
+                            egui::Label::new(RichText::new(report.to_string()).monospace())
+                                .wrap()
+                                .selectable(true),
+                        );
+                        verify_action(ui, &mut self.form, report);
+                    }
+                }
+            });
+        }
+        if let Some(request) = confirmed {
+            self.launch(ui, request);
+        }
+        self.command(ui);
         if !self.form.mode.has_square()
-            && self.form.mode != Mode::Batch
+            && !matches!(self.form.mode, Mode::Batch | Mode::Maintain)
             && self.result.is_none()
             && self.worker.is_none()
         {
@@ -427,6 +460,13 @@ fn status(ui: &mut Ui, worker: &Worker) {
                 p.elapsed.as_secs_f64()
             ));
             (p.completed, p.total)
+        }
+        Some(Progress::Maintenance(stage)) => {
+            ui.horizontal_wrapped(|ui| {
+                ui.spinner();
+                ui.label(stage.to_string());
+            });
+            return;
         }
         Some(Progress::Inspection {
             dimension,

@@ -64,22 +64,13 @@ impl Inventory {
                 Absence::EmptySlots => "vacant slots",
             };
             let region = gap.mask.position();
-            for (z, &row) in (region.z() * 32..).zip(gap.mask.rows()) {
-                let mut bits = row;
-                while bits != 0 {
-                    let first = bits.trailing_zeros();
-                    let last = first + (bits >> first).trailing_ones() - 1;
-                    let x = region.x() * 32;
-                    let lo = x + first.cast_signed();
-                    let hi = x + last.cast_signed();
-                    self.missing.push(format!(
-                        "region/{}  chunk X {lo}..={hi}  Z {z}  {why}",
-                        region.file_name()
-                    ));
-                    if self.missing.len() >= limit {
-                        return Ok(());
-                    }
-                    bits &= !(u32::MAX >> (31 - last));
+            for (z, lo, hi) in super::super::ranges(region, gap.mask.rows()) {
+                self.missing.push(format!(
+                    "region/{}  chunk X {lo}..={hi}  Z {z}  {why}",
+                    region.file_name()
+                ));
+                if self.missing.len() >= limit {
+                    return Ok(());
                 }
             }
         }

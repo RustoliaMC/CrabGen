@@ -12,31 +12,7 @@ fn run(cli: Cli) -> Result<ExitCode, Box<dyn Error>> {
         Cli::command().print_help()?;
         return Ok(ExitCode::SUCCESS);
     };
-    if let Request::Benchmark { area, seeds, .. } = &request {
-        eprintln!("Java 26.4 normal Overworld terrain and checksum only. No save will be written.");
-        eprintln!(
-            "{} chunks per world    Seeds {:?}",
-            area.plan()?.chunk_count(),
-            seeds
-        );
-    }
-    if let Request::Create(job) = &request {
-        eprintln!(
-            "Experimental Java 26.4 {} Overworld. Partial vanilla parity. Seed {}",
-            job.preset, job.seed
-        );
-    }
-    if let Request::Batch(batch) = &request {
-        eprintln!("Experimental Java 26.4 saves. Partial vanilla parity.");
-        for (i, job) in batch.worlds.iter().enumerate() {
-            eprintln!(
-                "World {}    {}    Seed {}",
-                i + 1,
-                job.world.display(),
-                job.seed
-            );
-        }
-    }
+    announce(&request)?;
     let start = std::time::Instant::now();
     let mut next = Duration::from_secs(1);
     let report = request.run(&Cancellation::default(), |event| {
@@ -45,6 +21,13 @@ fn run(cli: Cli) -> Result<ExitCode, Box<dyn Error>> {
         }
         if let Progress::Batch(index, state) = event {
             eprintln!("[{}] {state}", index + 1);
+        }
+        if let Progress::Maintenance(stage) = event
+            && (!matches!(stage, action::maintenance::Stage::Committed(_))
+                || start.elapsed() >= next)
+        {
+            eprintln!("{stage}");
+            next = start.elapsed() + Duration::from_secs(1);
         }
         if let Progress::Inspection {
             dimension,
@@ -73,10 +56,54 @@ fn run(cli: Cli) -> Result<ExitCode, Box<dyn Error>> {
     })?;
     println!("{report}");
     Ok(match report {
+        action::Report::Maintenance(report) if report.interrupted() => ExitCode::FAILURE,
         action::Report::Inspection(report) if report.has_errors() => ExitCode::FAILURE,
         action::Report::Batch(batch) if batch.saved() != batch.outcomes.len() => ExitCode::FAILURE,
         _ => ExitCode::SUCCESS,
     })
+}
+
+fn announce(request: &Request) -> Result<(), Box<dyn Error>> {
+    if let Request::Benchmark { area, seeds, .. } = request {
+        eprintln!("Java 26.4 normal Overworld terrain and checksum only. No save will be written.");
+        eprintln!(
+            "{} chunks per world    Seeds {:?}",
+            area.plan()?.chunk_count(),
+            seeds
+        );
+    }
+    if let Request::Create(job) = request {
+        eprintln!(
+            "Experimental Java 26.4 {} Overworld. Partial vanilla parity. Seed {}",
+            job.preset, job.seed
+        );
+    }
+    if let Request::Batch(batch) = request {
+        eprintln!("Experimental Java 26.4 saves. Partial vanilla parity.");
+        for (i, job) in batch.worlds.iter().enumerate() {
+            eprintln!(
+                "World {}    {}    Seed {}",
+                i + 1,
+                job.world.display(),
+                job.seed
+            );
+        }
+    }
+    if let Request::Maintenance(job) = request {
+        use action::maintenance::{Mode, Request as Maintenance};
+        if matches!(
+            job,
+            Maintenance::Edit {
+                mode: Mode::Apply(_),
+                ..
+            } | Maintenance::Recover(_)
+        ) {
+            eprintln!(
+                "Maintenance requested. Keep the world stopped and an independent backup available."
+            );
+        }
+    }
+    Ok(())
 }
 
 fn main() -> ExitCode {
@@ -97,10 +124,14 @@ fn main() -> ExitCode {
     match run(cli) {
         Ok(status) => status,
         Err(message) => {
-            if message
-                .downcast_ref::<action::Error>()
-                .is_some_and(|e| !matches!(e, action::Error::Plan(_) | action::Error::Selection(_)))
-            {
+            if message.downcast_ref::<action::Error>().is_some_and(|e| {
+                !matches!(
+                    e,
+                    action::Error::Plan(_)
+                        | action::Error::Selection(_)
+                        | action::Error::Page { .. }
+                )
+            }) {
                 eprintln!("{message}");
                 return ExitCode::FAILURE;
             }

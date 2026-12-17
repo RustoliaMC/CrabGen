@@ -4,6 +4,7 @@
 //! A request contains only resolved seeds. Replaying it never draws new seeds.
 
 pub mod inspection;
+pub mod maintenance;
 pub mod selection;
 
 use crate::{
@@ -35,7 +36,27 @@ impl Square {
     }
 }
 
-/// One offline request. Only creation writes a new save.
+/// Consecutive X ranges in increasing Z and X order within one region.
+fn ranges(
+    region: crabgen_anvil::RegionPos,
+    rows: &[u32; 32],
+) -> impl Iterator<Item = (i32, i32, i32)> {
+    let x = region.x() * 32;
+    (region.z() * 32..).zip(rows).flat_map(move |(z, &row)| {
+        let mut bits = row;
+        std::iter::from_fn(move || {
+            if bits == 0 {
+                return None;
+            }
+            let first = bits.trailing_zeros();
+            let last = first + (bits >> first).trailing_ones() - 1;
+            bits &= !(u32::MAX >> (31 - last));
+            Some((z, x + first.cast_signed(), x + last.cast_signed()))
+        })
+    })
+}
+
+/// One offline request. Maintenance writes require explicit confirmation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Request {
     /// Resolve shape geometry, optionally reading a stopped world.
@@ -66,6 +87,8 @@ pub enum Request {
     Inspect(PathBuf),
     /// Read-only inventory or selection scan of stopped world records.
     Inspection(inspection::Request),
+    /// Preview, confirm or recover maintenance on a stopped world.
+    Maintenance(maintenance::Request),
     /// Validate selected records against a 26.4 dimension profile.
     Verify {
         /// Requested block area.
@@ -94,6 +117,8 @@ pub enum Progress {
     Batch(usize, create::batch::State),
     /// Aggregate in-memory terrain progress.
     Benchmark(benchmark::Progress),
+    /// Stopped-world maintenance phase or committed progress.
+    Maintenance(maintenance::Stage),
     /// Read-only scan of a dimension in a stopped save.
     Inspection {
         /// Dimension currently being inspected.
@@ -138,6 +163,8 @@ pub enum Report {
     Inspect(WorldSettings),
     /// Metadata, record totals and limited diagnostics.
     Inspection(Box<inspection::Report>),
+    /// Dry-run preview, committed progress or recovery status.
+    Maintenance(Box<maintenance::Report>),
     /// Counts of successfully validated records.
     Verify(Dimension, save::Coverage),
     /// Supported game profiles in this build.
@@ -168,6 +195,15 @@ pub enum Error {
     /// Detailed read-only inspection could not finish.
     #[error(transparent)]
     Inspection(#[from] save::inspect::Error),
+    /// Maintenance failed or confirmation is stale.
+    #[error(transparent)]
+    Maintenance(#[from] save::maintenance::Error),
+    /// A preview page is beyond the available region groups.
+    #[error("Choose a maintenance page from 1 through {pages}")]
+    Page {
+        /// Total pages in this preview.
+        pages: usize,
+    },
     /// User stopped the operation.
     #[error("Operation cancelled")]
     Cancelled,
@@ -237,6 +273,8 @@ impl Request {
                 };
             }
             Self::Inspect(world) => Report::Inspect(save::inspect(&world)?.settings),
+            // A late cancellation must not hide already committed groups.
+            Self::Maintenance(request) => return request.run(stop, publish),
             Self::Inspection(request) => match request.run(stop, publish) {
                 Err(Error::Inspection(save::inspect::Error::Cancelled)) => {
                     return Err(Error::Cancelled);
@@ -323,6 +361,7 @@ impl fmt::Display for Report {
             }
             Self::Selection(report) => report.fmt(f)?,
             Self::Inspection(report) => report.fmt(f)?,
+            Self::Maintenance(report) => report.fmt(f)?,
             Self::Benchmark(seeds, report) => format_benchmark(f, seeds, report)?,
             Self::Created(report) => report.fmt(f)?,
             Self::Batch(report) => report.fmt(f)?,

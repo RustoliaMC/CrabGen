@@ -63,6 +63,7 @@ pub(super) fn fields(ui: &mut Ui, form: &mut Form) {
         Mode::Create => create(ui, form),
         Mode::Batch => form.queue.fields(ui),
         Mode::Inspect | Mode::Verify => world(ui, form),
+        Mode::Maintain => form.maintenance.fields(ui, &mut form.world),
         Mode::Versions => {
             theme::title(ui, "Available profiles");
             theme::note(
