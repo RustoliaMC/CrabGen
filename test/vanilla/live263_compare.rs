@@ -276,9 +276,26 @@ pub(super) fn structures(
     source: &Terrain,
     case: &str,
     targets: &[[i32; 2]],
+    select: impl FnMut(&Owners<'_>, [i32; 2]) -> Inputs,
+) {
+    structures_at(
+        &input("CRABGEN_STRUCTURES_263"),
+        pack,
+        source,
+        case,
+        targets,
+        select,
+    );
+}
+
+pub(super) fn structures_at(
+    directory: &std::path::Path,
+    pack: &DataPack,
+    source: &Terrain,
+    case: &str,
+    targets: &[[i32; 2]],
     mut select: impl FnMut(&Owners<'_>, [i32; 2]) -> Inputs,
 ) {
-    let directory = &input("CRABGEN_STRUCTURES_263");
     let seed = source.seed();
     let path = directory.join(format!("{case}.structures.nbt"));
     let limits = Limits::default();

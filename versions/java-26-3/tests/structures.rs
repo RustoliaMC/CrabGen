@@ -13,17 +13,18 @@ use crabgen_java_26_3::{
     overworld,
     structures::{Error, Start, Structures},
 };
-use crabgen_nbt::{Compound, Limits, Tag, decode};
+use crabgen_nbt::{Compound, Tag};
 use crabgen_worldgen::{placement::pack, templates::Bounds};
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    fs,
-};
+use std::collections::BTreeSet;
 
 fn supported(id: &str) -> bool {
     matches!(
         id,
-        "minecraft:mineshaft" | "minecraft:mineshaft_mesa" | "minecraft:trial_chambers"
+        "minecraft:mineshaft"
+            | "minecraft:mineshaft_mesa"
+            | "minecraft:trial_chambers"
+            | "minecraft:ocean_ruin_warm"
+            | "minecraft:ocean_ruin_cold"
     )
 }
 
@@ -148,6 +149,19 @@ fn fresh_structure_halos_and_terrain() {
         ));
         checks::structures(&pack, &terrain, case, targets, |owners, pos| {
             if pos == targets[0] {
+                // The original controls exercise no unrelated families.
+                for row in owners.values() {
+                    let saved = row["structures"].as_compound().unwrap();
+                    for field in ["starts", "References"] {
+                        assert!(
+                            saved[field]
+                                .as_compound()
+                                .unwrap()
+                                .keys()
+                                .all(|k| supported(k))
+                        );
+                    }
+                }
                 halo(&provider, targets, &starts, owners);
             }
             provider.linked(pos, &starts).unwrap().inputs
@@ -155,39 +169,39 @@ fn fresh_structure_halos_and_terrain() {
     }
 }
 
-// Extended halos can contain unrelated terrain-affecting structures.
-// Only the selected families' owners and links are asserted here.
-fn extra(provider: &Structures<'_>, case: &str, seed: i64, target: [i32; 2]) {
-    let starts = generate(provider, &[target]);
-    let path = input("CRABGEN_EXTRA_STRUCTURES_263").join(format!("{case}.structures.nbt"));
-    let limits = Limits::default();
-    assert!(path.metadata().unwrap().len() <= u64::try_from(limits.max_bytes).unwrap());
-    let root = decode(&fs::read(path).unwrap(), limits).unwrap().root;
-    assert_eq!(root["DataVersion"].as_int(), Some(5023));
-    assert_eq!(root["seed"].as_long(), Some(seed));
-    let owners = rows(&root, "owners")
-        .map(|row| (position(row), row))
-        .collect::<BTreeMap<_, _>>();
-    halo(provider, &[target], &starts, &owners);
-    let mut counts = BTreeMap::new();
-    for start in &starts {
-        *counts.entry(start.id()).or_insert(0_usize) += 1;
-    }
-    eprintln!("{case} {target:?} {counts:?}");
-}
-
+// Extended halos may include monuments and ruined portals. They have
+// no terrain adjustment. Check all density samples and terrain fields.
 #[test]
-#[ignore = "requires CRABGEN_DATA_263 and CRABGEN_EXTRA_STRUCTURES_263 with mine, mesa and rejected"]
+#[ignore = "requires CRABGEN_DATA_263 and CRABGEN_EXTRA_STRUCTURES_263 with six extended controls"]
 fn extended_halos() {
     let pack = DataPack::open_for(input("CRABGEN_DATA_263"), "26.3").unwrap();
-    for seed in [12345, 0] {
+    let dir = input("CRABGEN_EXTRA_STRUCTURES_263");
+    for (seed, cases) in [
+        (
+            12345,
+            [
+                ("mine", [1029, 1017]),
+                ("mesa", [1_695_175, -480_231]),
+                ("cold", [1021, 1020]),
+            ],
+        ),
+        (
+            0,
+            [
+                ("rejected", [-480_707, -146_474]),
+                ("warm", [-797_358, 645_129]),
+                ("cluster", [-142_893, -646_675]),
+            ],
+        ),
+    ] {
         let terrain = overworld(&pack, seed).unwrap();
         let provider = Structures::new(&pack, &terrain).unwrap();
-        if seed == 12345 {
-            extra(&provider, "mine", seed, [1029, 1017]);
-            extra(&provider, "mesa", seed, [1_695_175, -480_231]);
-        } else {
-            extra(&provider, "rejected", seed, [-480_707, -146_474]);
+        for (case, target) in cases {
+            let starts = generate(&provider, &[target]);
+            checks::structures_at(&dir, &pack, &terrain, case, &[target], |owners, pos| {
+                halo(&provider, &[target], &starts, owners);
+                provider.linked(pos, &starts).unwrap().inputs
+            });
         }
     }
 }

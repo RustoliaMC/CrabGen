@@ -59,7 +59,7 @@ integer boxes and single-precision ruin integrity.
 
 [Scattered pieces](../../versions/java-26-4/src/pieces/layout.rs) retain
 their original width, height and depth when their bounding boxes turn.
-[Ocean ruin clusters](../../versions/java-26-4/src/pieces/ruins.rs)
+[Ocean ruin clusters](../../crates/crabgen-worldgen/src/ocean_ruin.rs)
 draw all eight candidate positions before choosing four through eight
 attempts without replacement. Each candidate gets a rotation before the
 overlap check against the main footprint. Only accepted candidates draw

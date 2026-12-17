@@ -40,6 +40,24 @@ aligned down to the noise quart. Resolving nested biome tags from the
 also has ice caves. Room entrances, corridor flags, rail and spider
 choices, crossings and stairs remain in expansion order.
 
+## Ocean ruins
+
+The [26.3 selector](../../versions/java-26-3/src/structures/ruins.rs)
+loads the linear spacing-20 grid with separation 8 and salt 14357621.
+A candidate retries warm and cold variants in weighted order. A single
+unzoomed biome cursor checks the center column from quart Y −17 through 79
+until a biome matches, then rechecks at the floor quart. The ocean floor
+comes from the base column before structures, carving or surface materials.
+The cold selector has six biomes and the warm selector has three.
+
+An accepted ruin uses a fresh large-feature stream. The [shared planner](../../crates/crabgen-worldgen/src/ocean_ruin.rs)
+places the origin at Y 90 regardless of the floor height sampled for
+eligibility. It chooses rotation, size and template, then tries satellites
+for a selected large cluster. Collision tests use a 16 × 1 × 16 main
+footprint and 6 × 1 × 7 satellite footprints. The saved reference box
+uses the union of actual rotated template dimensions. Cold pieces retain
+the brick, cracked and mossy overlays in order, each with its own integrity.
+
 ## Replay
 
 Capture the three [original controls](structures-26.3.md) first.
@@ -60,10 +78,11 @@ mineshaft at (1029, 1017). The complete start and 133 child tags matched
 the stock pre-placement NBT. Its bounds spanned blocks (16406, 3, 16208)
 through (16520, 26, 16345). The seed-zero control at (−1, −1) had no starts.
 
-Run the additional natural mine cases in a separate capture directory.
+Run the six additional natural cases in a separate capture directory.
+Each comparison uses the same release and seed as its corresponding JVM control.
 
 ```powershell
-.venv/Scripts/python.exe test/vanilla/live263_structures.py --out test/runs/live263/mines-ocean --cases mine mesa rejected --data test/runs/data-dev/26.3
+.venv/Scripts/python.exe test/vanilla/live263_structures.py --out test/runs/live263/mines-ocean --cases mine mesa rejected cold warm cluster --data test/runs/data-dev/26.3
 $env:CRABGEN_EXTRA_STRUCTURES_263 = (Resolve-Path test/runs/live263/mines-ocean).Path
 cargo test --locked --release -p crabgen-java-26-3 --test structures extended_halos -- --ignored --nocapture
 ```
@@ -74,5 +93,23 @@ normal and mesa starts in the mesa halo. The four networks contained
 At seed 0, (−480707, −146474) passed the frequency gate and both biome
 checks rejected the start. All three cases matched their mineshaft
 references, including 18 nonempty links in the two positive neighborhoods.
-The extended test checks the supported families' owner NBT, adjusted
-bounds and reference order independently of unrelated structures.
+The extended test also compares the cold ruin at (1021, 1020), the warm
+ruin at (−797358, 645129) and the seven-piece warm cluster at
+(−142893, −646675). The cold start uses three overlays. The isolated
+warm start uses one template. The extended halos include unrelated
+monuments and ruined portals, which have no terrain adjustment. Only the
+supported families' tags, adjusted bounds and references are checked in
+these extra cases.
+
+| Cases | Owner positions | Reference queries | Links | Terrain chunks | Ordered marks |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Pilot, negative and trial | 1,102 | 30 | 21 | 4 | 50 |
+| Mine, mesa and rejected | 1,083 | 27 | 18 | 3 | 91 |
+| Cold, warm and cluster | 1,083 | 27 | 19 | 3 | 201 |
+
+Counts include repeated coordinates across captures. The release replay
+matched every start and link in all three original owner halos. All ten
+targets matched the selected density inputs and per-block density bits,
+983,040 block states, zoomed biome IDs and update flags, 15,360 quart
+biomes, six heightmaps per chunk and 342 ordered marks. Nine of the 84
+marks on the mine target repeated earlier offsets.

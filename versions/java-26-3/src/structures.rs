@@ -5,13 +5,16 @@
 //! having completed the structure stages. This module places no blocks.
 
 mod mineshaft;
+mod ruins;
+use ruins::OceanRuins;
+pub use ruins::RuinError;
 
 use crate::{PROFILE, trial};
 use crabgen_data::DataPack;
 use crabgen_nbt::{Compound, Tag, TagType};
 use crabgen_worldgen::{
     beardifier::{Inputs, InvalidBox},
-    mineshaft as mine, placement,
+    mineshaft as mine, ocean_ruin, placement,
     templates::Bounds,
     terrain::Terrain,
 };
@@ -19,7 +22,7 @@ use mineshaft::Mineshafts;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Implemented structure sets in query order.
-pub const SUPPORTED_SETS: [&str; 2] = [mine::SET, trial::ID];
+pub const SUPPORTED_SETS: [&str; 3] = [mine::SET, ocean_ruin::SET, trial::ID];
 
 /// Failed to resolve or link the selected 26.3 structure families.
 #[derive(Debug, thiserror::Error)]
@@ -39,6 +42,9 @@ pub enum Error {
     /// The mineshaft candidate could not be generated.
     #[error(transparent)]
     Mine(#[from] mine::Error),
+    /// The ocean ruin candidate could not be generated.
+    #[error(transparent)]
+    Ruin(#[from] RuinError),
     /// A requested owner or target is outside the Overworld.
     #[error("structure chunk outside the Overworld at {0:?}")]
     Chunk([i32; 2]),
@@ -55,6 +61,7 @@ pub enum Error {
 pub struct Structures<'a> {
     seed: i64,
     mines: Mineshafts<'a>,
+    ruins: OceanRuins<'a>,
     trials: trial::TrialChambers<'a>,
 }
 
@@ -73,6 +80,7 @@ impl<'a> Structures<'a> {
         Ok(Self {
             seed: terrain.seed(),
             mines: Mineshafts::new(data, terrain)?,
+            ruins: OceanRuins::new(data, terrain)?,
             trials: trial::TrialChambers::new(data, terrain)?,
         })
     }
@@ -94,6 +102,9 @@ impl<'a> Structures<'a> {
         let mut found = Vec::new();
         if let Some(start) = self.mines.in_chunk(chunk)? {
             found.push(owner(Family::Mine(start)));
+        }
+        if let Some(start) = self.ruins.in_chunk(chunk)? {
+            found.push(owner(Family::Ruin(start)));
         }
         if let Some(start) = self.trials.in_chunk(chunk)? {
             found.push(owner(Family::Trial(start)));
@@ -145,6 +156,7 @@ impl<'a> Structures<'a> {
 #[derive(Debug)]
 enum Family {
     Mine(mine::Start),
+    Ruin(ocean_ruin::Start),
     Trial(trial::Start),
 }
 
@@ -162,6 +174,7 @@ impl Start {
     pub fn id(&self) -> &'static str {
         match &self.family {
             Family::Mine(start) => start.id(),
+            Family::Ruin(start) => start.id(),
             Family::Trial(_) => trial::ID,
         }
     }
@@ -177,6 +190,7 @@ impl Start {
     pub fn bounds(&self) -> Bounds {
         match &self.family {
             Family::Mine(start) => start.bounds(),
+            Family::Ruin(start) => start.bounds(),
             Family::Trial(start) => start.bounds(),
         }
     }
@@ -188,7 +202,7 @@ impl Start {
     /// Rejects inverted child bounds.
     pub fn contribute(&self, inputs: &mut Inputs) -> Result<(), InvalidBox> {
         match &self.family {
-            Family::Mine(_) => Ok(()),
+            Family::Mine(_) | Family::Ruin(_) => Ok(()),
             Family::Trial(start) => start.contribute(inputs),
         }
     }
@@ -199,6 +213,7 @@ impl Start {
         let children = match &self.family {
             Family::Trial(start) => return start.tag(),
             Family::Mine(start) => start.children(),
+            Family::Ruin(start) => start.children(),
         };
         let children = children.into_iter().map(Tag::Compound).collect();
         Compound::from([
