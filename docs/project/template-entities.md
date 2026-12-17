@@ -1,9 +1,9 @@
-# Java 26.4 igloo and marine entity records
+# Java 26.4 structure template entity records
 
 The [placement converter](../../versions/java-26-4/src/template_entities.rs)
 and [entity helpers](../../src/save/entities/templates.rs) interpret effects
-from the [template engine](template-blocks.md) for fresh igloos, shipwrecks
-and cold ocean ruins. Process the effects in their original order.
+from the [template engine](template-blocks.md) for fresh igloos, shipwrecks,
+cold ocean ruins and trial chambers. Process the effects in their original order.
 
 ## Blocks and markers
 
@@ -30,6 +30,40 @@ ordinary lines and drop out on serialization. Suspicious gravel uses a
 `minecraft:brushable_block` entity with its archaeology table and seed.
 These rules cover the stock payloads. They do not implement arbitrary
 custom sign components, inventories or processors.
+
+## Trial chamber block entities
+
+Pass [trial chamber effects](trial-blocks.md) through the same
+`template_entities::block` function. The [trial converter](../../versions/java-26-4/src/template_entities/trial.rs)
+uses the oriented state to identify the block entity. All stock trial
+chamber blocks requiring a block entity supply a template payload.
+
+- Persist container loot tables and nonzero seeds. Discard the temporary
+  seed for ordinary inventories. Preserve the hopper transfer cooldown
+  and the dispenser's supplied item stack.
+- Preserve all four decorative pot sherds and either its single item
+  stack or its loot assignment.
+- Keep both normal and ominous trial spawner registry keys for the same
+  spawner family.
+- Preserve the vault key item. Omit the default normal reward table and
+  retain the ominous table. Both vault types start with empty
+  `server_data` and `shared_data` compounds.
+
+The [trial replay](../../versions/java-26-4/src/template_entities/tests/trial.rs)
+compares `template_entities::block` to the result of a stock instance's
+`loadWithComponents` and `saveWithFullMetadata`. All 904 assignments in
+six natural starts matched exactly, including 274 pots, 155 dispensers,
+149 vaults, 115 barrels, 105 trial spawners, 70 hoppers and 36 chests.
+A separate scan accepted the 45 non-marker block entity inputs in the
+191 stock trial templates. Neither check advances simulation or asserts
+that subsequent world writes leave each entity intact.
+
+Follow the [trial probe instructions](trial-blocks.md) to set
+`CRABGEN_TRIAL_BLOCKS` and `CRABGEN_DATA`, then run the conversion tests.
+
+```powershell
+cargo test --locked -j 3 -p crabgen-java-26-4 --lib -- template_entities::tests::trial --include-ignored
+```
 
 ## Residents and drowned
 

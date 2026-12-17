@@ -1,3 +1,5 @@
+mod trial;
+
 use super::*;
 use crabgen_worldgen::random::Xoroshiro;
 

@@ -1,7 +1,8 @@
-//! Stock 26.4 igloo, shipwreck and ocean ruin payloads at placement time.
+//! Stock 26.4 igloo, marine and trial chamber payloads at placement time.
 
 #[cfg(test)]
 mod tests;
+mod trial;
 
 use crate::spawn_traits::SpawnTraits;
 use crabgen_data::blocks::{BlockRegistry, StateId};
@@ -35,7 +36,7 @@ pub enum Error {
 /// bed has no block entity. Apply [`loot`] for subsequent chest markers.
 ///
 /// The result contains full metadata except the full-chunk packing flag.
-/// This handles only the stock igloo, shipwreck and cold ruin payloads.
+/// Handles stock igloo, shipwreck, cold ruin and trial chamber payloads.
 /// Keep the result through property changes and discard it on replacement.
 ///
 /// # Errors
@@ -52,10 +53,16 @@ pub fn block(
         return Ok((name == "minecraft:chest").then(|| empty_chest(at)));
     };
     let id = match name {
-        "minecraft:chest" => "minecraft:chest",
+        "minecraft:chest"
+        | "minecraft:furnace"
+        | "minecraft:brewing_stand"
+        | "minecraft:dispenser"
+        | "minecraft:barrel"
+        | "minecraft:hopper"
+        | "minecraft:decorated_pot"
+        | "minecraft:trial_spawner"
+        | "minecraft:vault" => name,
         "minecraft:suspicious_gravel" => "minecraft:brushable_block",
-        "minecraft:furnace" => "minecraft:furnace",
-        "minecraft:brewing_stand" => "minecraft:brewing_stand",
         "minecraft:oak_wall_sign" => "minecraft:sign",
         _ => return Err(Error::State(state)),
     };
@@ -66,20 +73,16 @@ pub fn block(
     }
     let mut out = metadata(at, id);
     match id {
-        "minecraft:chest" | "minecraft:brushable_block" => {
-            let seed = match input.remove("LootTableSeed") {
-                Some(Tag::Long(seed)) => seed,
-                Some(_) => return Err(Error::Field("LootTableSeed")),
-                None => 0,
-            };
-            match input.remove("LootTable") {
-                Some(Tag::String(table)) if !table.is_empty() => add_loot(&mut out, &table, seed),
-                None if id == "minecraft:chest" => {
-                    out.insert("Items".into(), items(&mut input)?);
-                }
-                _ => return Err(Error::Field("LootTable")),
-            }
+        "minecraft:chest"
+        | "minecraft:brushable_block"
+        | "minecraft:barrel"
+        | "minecraft:dispenser"
+        | "minecraft:hopper"
+        | "minecraft:decorated_pot" => {
+            container(id, &mut input, &mut out)?;
         }
+        "minecraft:vault" => trial::vault(&mut input, &mut out)?,
+        "minecraft:trial_spawner" => trial::spawner(&mut input, &mut out)?,
         "minecraft:furnace" => {
             for key in [
                 "lit_time_remaining",
@@ -105,9 +108,36 @@ pub fn block(
             out.insert("total_fuel".into(), Tag::Int(20));
             out.insert("speed_multiplier".into(), Tag::Float(1.0));
         }
-        _ => sign(&mut input, &mut out)?,
+        "minecraft:sign" => sign(&mut input, &mut out)?,
+        _ => return Err(Error::State(state)),
     }
     Ok(Some(out))
+}
+
+fn container(id: &str, input: &mut Compound, out: &mut Compound) -> Result<(), Error> {
+    let seed = match input.remove("LootTableSeed") {
+        Some(Tag::Long(seed)) => seed,
+        Some(_) => return Err(Error::Field("LootTableSeed")),
+        None => 0,
+    };
+    match input.remove("LootTable") {
+        Some(Tag::String(table)) if !table.is_empty() => add_loot(out, &table, seed),
+        None if id == "minecraft:decorated_pot" => (),
+        None if id != "minecraft:brushable_block" => {
+            out.insert("Items".into(), items(input)?);
+        }
+        _ => return Err(Error::Field("LootTable")),
+    }
+    if id == "minecraft:hopper" {
+        let Some(value @ Tag::Int(_)) = input.remove("TransferCooldown") else {
+            return Err(Error::Field("TransferCooldown"));
+        };
+        out.insert("TransferCooldown".into(), value);
+    }
+    if id == "minecraft:decorated_pot" {
+        trial::pot(input, out)?;
+    }
+    Ok(())
 }
 
 fn metadata([x, y, z]: [i32; 3], id: &str) -> Compound {
