@@ -15,6 +15,10 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Self {
+        Self::for_version(VERSION, DATA_VERSION)
+    }
+
+    fn for_version(version: &str, data_version: i32) -> Self {
         let root = tempdir().unwrap();
         let template = [0x1f, 0x8b, 0xff];
         for (name, data) in [(DENSITY, FORMULA), (TEMPLATE, &template[..])] {
@@ -26,7 +30,7 @@ impl Fixture {
         let d = digest(FORMULA);
         let index = format!("{t}  {TEMPLATE}\n{d}  {DENSITY}\n");
         let manifest = json!({
-            "schema": 1, "version": VERSION, "data_version": DATA_VERSION,
+            "schema": 1, "version": version, "data_version": data_version,
             "reports": false, "files": {TEMPLATE: t, DENSITY: d},
             "fingerprint": digest(index.as_bytes()),
         })
@@ -41,7 +45,10 @@ impl Fixture {
     fn open(&self) -> Result<DataPack, Error> {
         load(
             self.root.path(),
+            VERSION,
             &[Profile {
+                version: VERSION,
+                data_version: DATA_VERSION,
                 manifest: &self.pin,
                 reports: false,
             }],
@@ -147,4 +154,50 @@ fn directory_links_are_not_followed() {
     fs::rename(root.join("data"), other.path().join("data")).unwrap();
     std::os::unix::fs::symlink(other.path().join("data"), root.join("data")).unwrap();
     assert!(matches!(fixture.open(), Err(Error::Unexpected(_))));
+}
+
+#[test]
+fn release_binding_checks_schema_data_version_and_pinned_identity() {
+    let fixture = Fixture::for_version("26.3", 5023);
+    let mut pins = [
+        Profile {
+            version: "26.3",
+            data_version: 5023,
+            manifest: &fixture.pin,
+            reports: false,
+        },
+        Profile {
+            version: VERSION,
+            data_version: DATA_VERSION,
+            manifest: "other",
+            reports: false,
+        },
+    ];
+    let root = fixture.root.path();
+    let pack = load(root, "26.3", &pins).unwrap();
+    assert_eq!(pack.version(), "26.3");
+    assert_eq!(pack.data_version(), 5023);
+    assert!(matches!(
+        load(root, VERSION, &pins),
+        Err(Error::VersionMismatch { found: "26.3", .. })
+    ));
+    pins[0].data_version = DATA_VERSION;
+    assert!(matches!(load(root, "26.3", &pins), Err(Error::Manifest(_))));
+    pins[0].data_version = 5023;
+    pins[0].version = VERSION;
+    assert!(matches!(
+        load(root, VERSION, &pins),
+        Err(Error::Manifest(_))
+    ));
+}
+
+#[test]
+fn unsupported_version_fails_before_touching_disk() {
+    let dir = tempdir().unwrap();
+    let missing = dir.path().join("absent");
+    for version in ["", "26.2", "26.30", "26.4 ", "latest"] {
+        assert!(
+            matches!(DataPack::open_for(&missing,version),Err(Error::UnsupportedVersion(value)) if value==version)
+        );
+    }
 }
