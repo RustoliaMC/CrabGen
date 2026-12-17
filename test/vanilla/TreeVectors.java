@@ -319,7 +319,7 @@ class TreeVectors {
         var generator = new NoiseBasedChunkGenerator(source,settings);
         var probe = new TreeVectors(PalettedContainerFactory.create(registry.lookupOrThrow(Registries.BIOME)), server);
         var graph = BranchVectors.collect(source);
-        if (args[1].equals("birch")) graph.settlements(registry);
+        if (args[1].equals("birch") || args[1].equals("settlement")) graph.settlements(registry);
         var nodes = graph.originals();
         var slots = switch(args[1]) {
             case "chains" -> SLOTS;
@@ -340,6 +340,7 @@ class TreeVectors {
             case "related" -> RELATED;
             case "azalea" -> List.of("azalea_tree");
             case "birch" -> List.of("birch");
+            case "settlement" -> List.of("cherry", "orange_poplar", "red_poplar", "yellow_poplar");
             case "dark" -> DARK;
             case "tropical" -> TROPICAL;
             case "giant" -> GIANT;

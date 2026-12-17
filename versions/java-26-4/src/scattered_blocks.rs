@@ -9,6 +9,7 @@ pub use hut::HutMob;
 #[cfg(test)]
 mod tests;
 mod treasure;
+mod well;
 
 pub use crate::template_blocks::Error;
 use crate::{
@@ -103,6 +104,7 @@ pub struct ScatteredBlocks {
     seed: i64,
     desert: desert::Desert,
     jungle: jungle::Jungle,
+    well: well::Well,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -166,6 +168,7 @@ impl ScatteredBlocks {
             seed,
             desert: desert::Desert::load(registry)?,
             jungle: jungle::Jungle::load(registry)?,
+            well: well::Well::load(data, registry)?,
         })
     }
 

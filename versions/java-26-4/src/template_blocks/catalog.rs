@@ -35,6 +35,8 @@ pub(super) struct Catalog {
 impl Catalog {
     pub(super) fn new(data: &DataPack, registry: &BlockRegistry) -> Result<Self, Error> {
         let states = states::States::load(data, registry)?;
+        let logs = crate::heightmaps::tag(data, registry, "logs")
+            .map_err(crate::decoration::Error::from)?;
         let mut spikes = BTreeMap::new();
         let mut snowy = BTreeMap::new();
         let mut full = Vec::with_capacity(registry.state_count());
@@ -49,7 +51,7 @@ impl Catalog {
             // Template ordering uses a fixed full collision cube. Both
             // support faces can also be sturdy on a shorter shape.
             let info = states.get(id)?;
-            let neighbor = Neighbor::new(registry, id, info)?;
+            let neighbor = Neighbor::new(registry, id, info, logs.contains(block.name()))?;
             if let Some(wall) = neighbor.wall() {
                 walls.insert(wall, id);
             }

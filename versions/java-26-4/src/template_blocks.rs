@@ -92,6 +92,13 @@ pub enum Effect {
     },
     /// Spawn a persistent drowned at the horizontal block center.
     Drowned(Pos),
+    /// Insert one persistent resident at a mansion data marker.
+    Mansion {
+        /// Marker position. Spawn at the horizontal center of the block.
+        at: Pos,
+        /// Finalized outcome of the region draws.
+        profile: crate::mansion_blocks::Resident,
+    },
     /// Schedule a normal priority fluid update.
     FluidTick {
         /// Fluid position.

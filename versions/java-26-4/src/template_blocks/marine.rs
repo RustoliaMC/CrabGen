@@ -70,6 +70,10 @@ enum Shape {
     Gate(usize),
     Door { upper: bool, opposite: StateId },
     Falling,
+    Log,
+    Leaves(u8),
+    Chest(Chest),
+    Ladder(usize),
     BubbleBase,
     Fixed,
 }
@@ -125,6 +129,7 @@ impl Neighbor {
         registry: &BlockRegistry,
         id: StateId,
         info: states::Info,
+        log: bool,
     ) -> Result<Self, Error> {
         let block = registry.state(id).ok_or(Error::Field("neighbor"))?;
         let name = block.name().trim_start_matches("minecraft:");
@@ -135,12 +140,6 @@ impl Neighbor {
         };
         let with =
             |key: &str, value: &str| crate::feature_values::replace(registry, id, key, value);
-        let facing = || {
-            SIDES
-                .iter()
-                .position(|&side| property("facing") == Some(side))
-                .ok_or(Error::Field("facing"))
-        };
         let logged = if property("waterlogged").is_some()
             && property("type") != Some("double")
             && Self::waterloggable(name)
@@ -154,38 +153,10 @@ impl Neighbor {
         } else {
             None
         };
-        let shape = match name {
-            "sand" | "red_sand" | "gravel" | "suspicious_gravel" | "suspicious_sand" => {
-                Shape::Falling
-            }
-            "magma_block" | "soul_sand" => Shape::BubbleBase,
-            _ if name.ends_with("_stairs") => Shape::Stair(Stair {
-                facing: facing()?,
-                top: property("half") == Some("top"),
-                variants: [
-                    with("shape", "straight")?,
-                    with("shape", "inner_left")?,
-                    with("shape", "inner_right")?,
-                    with("shape", "outer_left")?,
-                    with("shape", "outer_right")?,
-                ],
-            }),
-            _ if name.ends_with("_fence") && name != "nether_brick_fence" => {
-                Shape::Fence(connections(registry, id)?)
-            }
-            _ if name.ends_with("_pane") || name == "iron_bars" => {
-                Shape::Pane(connections(registry, id)?)
-            }
-            _ if name.ends_with("_wall") => Shape::Wall(Wall::new(info.default, property)?),
-            _ if name.ends_with("_fence_gate") => Shape::Gate(facing()?),
-            _ if name.ends_with("_door") => {
-                let upper = property("half") == Some("upper");
-                Shape::Door {
-                    upper,
-                    opposite: with("half", if upper { "lower" } else { "upper" })?,
-                }
-            }
-            _ => Shape::Fixed,
+        let shape = if log {
+            Shape::Log
+        } else {
+            Shape::new(name, registry, id, info.default, property)?
         };
         let support = if matches!(
             name,
@@ -213,6 +184,130 @@ impl Neighbor {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+struct Chest {
+    base: StateId,
+    facing: usize,
+    half: usize,
+    variants: [StateId; 3],
+}
+
+impl Chest {
+    fn connected(self) -> usize {
+        (self.facing + if self.half == 1 { 1 } else { 3 }) % 4
+    }
+
+    fn update(self, other: Shape, step: Pos) -> StateId {
+        let Some(side) = STEPS.iter().position(|&dir| dir == step) else {
+            return self.variants[self.half];
+        };
+        let mut half = self.half;
+        if let Shape::Chest(adj) = other
+            && adj.base == self.base
+        {
+            if half == 0
+                && adj.half != 0
+                && adj.facing == self.facing
+                && adj.connected() == side ^ 2
+            {
+                half = 3 - adj.half;
+            }
+        } else if half != 0 && self.connected() == side {
+            half = 0;
+        }
+        self.variants[half]
+    }
+}
+
+impl Shape {
+    fn tick_delay(self, neighbor: Self) -> Option<u32> {
+        match self {
+            Self::Falling => Some(2),
+            Self::Leaves(distance) => {
+                let other_distance = match neighbor {
+                    Self::Log => 0,
+                    Self::Leaves(adj) => adj,
+                    _ => 7,
+                };
+                (distance != other_distance + 1).then_some(1)
+            }
+            _ => None,
+        }
+    }
+
+    fn new<'a>(
+        name: &str,
+        registry: &BlockRegistry,
+        id: StateId,
+        base: StateId,
+        property: impl Fn(&'static str) -> Option<&'a str>,
+    ) -> Result<Self, Error> {
+        let with =
+            |key: &str, value: &str| crate::feature_values::replace(registry, id, key, value);
+        let facing = || {
+            SIDES
+                .iter()
+                .position(|&side| property("facing") == Some(side))
+                .ok_or(Error::Field("facing"))
+        };
+        let shape = match name {
+            "ladder" => Shape::Ladder(facing()?),
+            "chest" | "trapped_chest" => Self::Chest(Chest {
+                base,
+                facing: facing()?,
+                half: match property("type") {
+                    Some("single") => 0,
+                    Some("left") => 1,
+                    Some("right") => 2,
+                    _ => return Err(Error::Field("chest type")),
+                },
+                variants: [
+                    with("type", "single")?,
+                    with("type", "left")?,
+                    with("type", "right")?,
+                ],
+            }),
+            _ if name.ends_with("_leaves") => Self::Leaves(
+                property("distance")
+                    .and_then(|d| d.parse::<u8>().ok())
+                    .filter(|d| (1..=7).contains(d))
+                    .ok_or(Error::Field("leaf distance"))?,
+            ),
+            "anvil" | "damaged_anvil" | "chipped_anvil" | "sand" | "red_sand" | "gravel"
+            | "suspicious_gravel" | "suspicious_sand" => Shape::Falling,
+            "magma_block" | "soul_sand" => Shape::BubbleBase,
+            _ if name.ends_with("_stairs") => Shape::Stair(Stair {
+                facing: facing()?,
+                top: property("half") == Some("top"),
+                variants: [
+                    with("shape", "straight")?,
+                    with("shape", "inner_left")?,
+                    with("shape", "inner_right")?,
+                    with("shape", "outer_left")?,
+                    with("shape", "outer_right")?,
+                ],
+            }),
+            _ if name.ends_with("_fence") && name != "nether_brick_fence" => {
+                Shape::Fence(connections(registry, id)?)
+            }
+            _ if name.ends_with("_pane") || name == "iron_bars" => {
+                Shape::Pane(connections(registry, id)?)
+            }
+            _ if name.ends_with("_wall") => Shape::Wall(Wall::new(base, property)?),
+            _ if name.ends_with("_fence_gate") => Shape::Gate(facing()?),
+            _ if name.ends_with("_door") => {
+                let upper = property("half") == Some("upper");
+                Shape::Door {
+                    upper,
+                    opposite: with("half", if upper { "lower" } else { "upper" })?,
+                }
+            }
+            _ => Shape::Fixed,
+        };
+        Ok(shape)
+    }
+}
+
 fn connections(registry: &BlockRegistry, id: StateId) -> Result<[[StateId; 2]; 4], Error> {
     let mut result = [[id; 2]; 4];
     for (i, key) in SIDES.iter().enumerate() {
@@ -233,6 +328,12 @@ impl<W: OreWorld, F: FnMut(&mut W, Effect) -> Result<(), Error>> Placement<'_, W
         let catalog = &self.template.catalog;
         let current = catalog.neighbor(state)?;
         let neighbor = catalog.neighbor(other)?;
+        if let Shape::Ladder(face) = current.shape
+            && step == STEPS[face ^ 2]
+            && neighbor.support & (STURDY << face) == 0
+        {
+            return Ok(catalog.air);
+        }
         if current.logged == Some(state) {
             (self.sink)(
                 self.world,
@@ -240,6 +341,17 @@ impl<W: OreWorld, F: FnMut(&mut W, Effect) -> Result<(), Error>> Placement<'_, W
                     at,
                     state: catalog.water,
                     delay: 5,
+                },
+            )?;
+        }
+        if let Some(delay) = current.shape.tick_delay(neighbor.shape) {
+            let block = catalog.states.get(state)?.default;
+            (self.sink)(
+                self.world,
+                Effect::BlockTick {
+                    at,
+                    state: block,
+                    delay,
                 },
             )?;
         }
@@ -273,18 +385,7 @@ impl<W: OreWorld, F: FnMut(&mut W, Effect) -> Result<(), Error>> Placement<'_, W
             {
                 catalog.air
             }
-            Shape::Falling => {
-                let block = catalog.states.get(state)?.default;
-                (self.sink)(
-                    self.world,
-                    Effect::BlockTick {
-                        at,
-                        state: block,
-                        delay: 2,
-                    },
-                )?;
-                state
-            }
+            Shape::Chest(chest) => chest.update(neighbor.shape, step),
             _ if state == catalog.water
                 && step[1] == -1
                 && matches!(neighbor.shape, Shape::BubbleBase) =>
@@ -365,6 +466,31 @@ impl<W: OreWorld, F: FnMut(&mut W, Effect) -> Result<(), Error>> Placement<'_, W
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn paired_chests_split_and_rejoin_only_on_their_own_side() {
+        let variants = [10, 11, 12].map(StateId::new);
+        let left = Chest {
+            base: variants[0],
+            facing: 0,
+            half: 1,
+            variants,
+        };
+        let right = Chest { half: 2, ..left };
+        let single = Chest { half: 0, ..left };
+        assert_eq!(left.update(Shape::Fixed, STEPS[1]), variants[0]);
+        assert_eq!(left.update(Shape::Fixed, STEPS[3]), variants[1]);
+        assert_eq!(single.update(Shape::Chest(right), STEPS[1]), variants[1]);
+        assert_eq!(single.update(Shape::Chest(right), STEPS[3]), variants[0]);
+        assert_eq!(single.update(Shape::Chest(left), STEPS[3]), variants[2]);
+    }
+
+    #[test]
+    fn settled_leaves_skip_redundant_ticks_only_at_the_expected_distance() {
+        assert_eq!(Shape::Leaves(1).tick_delay(Shape::Log), None);
+        assert_eq!(Shape::Leaves(2).tick_delay(Shape::Leaves(1)), None);
+        assert_eq!(Shape::Leaves(7).tick_delay(Shape::Fixed), Some(1));
+    }
 
     #[test]
     fn straight_walls_have_no_post_unless_supported_above() {

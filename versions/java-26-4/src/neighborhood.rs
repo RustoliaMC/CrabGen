@@ -79,7 +79,10 @@ pub enum Error {
     /// Ocean monument placement failed.
     #[error(transparent)]
     Monument(#[from] crate::monument_blocks::Error),
-    /// A sulfur spring template failed.
+    /// Stronghold placement or activation failed.
+    #[error(transparent)]
+    Stronghold(#[from] crate::stronghold_blocks::Error),
+    /// A template or scattered structure failed.
     #[error(transparent)]
     Template(#[from] crate::template_blocks::Error),
     /// A selected feature has no implementation in this version.
@@ -111,6 +114,12 @@ pub enum Error {
     /// A nested placement has an unsupported terminal.
     #[error("no handler for nested feature {0}")]
     Leaf(String),
+    /// A coral shape could not be placed.
+    #[error(transparent)]
+    Coral(#[from] crate::corals::Error),
+    /// A surface rock or ice spike failed.
+    #[error(transparent)]
+    Outcrop(#[from] crate::outcrops::Error),
     /// A monster room failed.
     #[error(transparent)]
     Room(#[from] rooms::Error),
@@ -216,6 +225,9 @@ pub struct Features<'a> {
     magma: Magma,
     simple: SimpleBlocks,
     columns: Columns,
+    corals: crate::corals::Corals,
+    outcrops: crate::outcrops::Outcrops,
+    fossils: crate::fossils::Fossils,
     icebergs: Icebergs,
     rooms: Rooms,
     scattered: crate::scattered_blocks::ScatteredBlocks,
@@ -230,7 +242,7 @@ pub struct Features<'a> {
     postprocess: postprocess::Rules,
     block_types: Box<[StateId]>,
     sulfur: StateId,
-    fresh_entities: [StateId; 4],
+    fresh_entities: Box<[bool]>,
     void: StateId,
 }
 
@@ -293,6 +305,9 @@ impl<'a> Features<'a> {
             trees: Trees::load(data, blocks, &branches)?,
             multiface: Multiface::load(data, blocks)?,
             columns: Columns::load(data, blocks, &branches)?,
+            corals: crate::corals::Corals::load(&branches)?,
+            outcrops: crate::outcrops::Outcrops::load(data, blocks)?,
+            fossils: crate::fossils::Fossils::overworld(data, blocks)?,
             simple: SimpleBlocks::load(data, blocks, &branches)?,
             geode: Geode::load(data, blocks, source.seed())?,
             magma: Magma::load(data, blocks)?,
@@ -312,20 +327,14 @@ impl<'a> Features<'a> {
                         .ok_or(Error::Registry("block type"))
                 })
                 .collect::<Result<_, _>>()?,
-            fresh_entities: [
-                blocks
-                    .default_state("creaking_heart")
-                    .ok_or(Error::Registry("creaking_heart"))?,
-                blocks
-                    .default_state("sculk_catalyst")
-                    .ok_or(Error::Registry("sculk_catalyst"))?,
-                blocks
-                    .default_state("sculk_sensor")
-                    .ok_or(Error::Registry("sculk_sensor"))?,
-                blocks
-                    .default_state("sculk_shrieker")
-                    .ok_or(Error::Registry("sculk_shrieker"))?,
-            ],
+            fresh_entities: (0..=u16::MAX)
+                .take(blocks.state_count())
+                .map(|n| {
+                    blocks
+                        .state(StateId::new(n))
+                        .is_some_and(|s| crate::template_entities::has_default(s.name()))
+                })
+                .collect(),
             sulfur: blocks
                 .default_state("potent_sulfur")
                 .ok_or(Error::Registry("potent_sulfur"))?,
@@ -630,7 +639,7 @@ impl Window<'_> {
                 && let Some(tag) = lake::potent_sulfur(self.features.source.blocks(), at, state)
             {
                 chunk.pending.entities.insert(at, tag);
-            } else if self.features.fresh_entities.contains(&block) {
+            } else if self.features.fresh_entities[usize::from(state.get())] {
                 let tag =
                     crate::template_entities::block(self.features.source.blocks(), at, state, None)
                         .map_err(|_| ores::Error::Write(at))?

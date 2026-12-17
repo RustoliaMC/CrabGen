@@ -397,7 +397,7 @@ fn real_spring_selector() {
                     if features.springs.supports(leaf.id) {
                         seen.insert(leaf.id.to_owned());
                     }
-                    features.terminal(world, leaf.id, pos, random)
+                    features.terminal(world, leaf, pos, random)
                 },
             )
             .unwrap();
@@ -556,15 +556,26 @@ fn overworld_dispatch_inventory() {
         missing.len()
     );
     assert_eq!((count, roots.len()), (197, 148));
-    assert_eq!(
-        missing,
-        std::collections::BTreeSet::from([
-            "minecraft:desert_well",
-            "minecraft:forest_rock",
-            "minecraft:fossil_coal",
-            "minecraft:fossil_diamonds",
-            "minecraft:ice_spike",
-            "minecraft:warm_ocean_vegetation",
-        ])
+    let branches = &features.branches;
+    let nested = branches
+        .terminals()
+        .filter(|leaf| leaf.kind != "minecraft:no_op" && features.leaf_handler(leaf.id).is_none())
+        .map(|leaf| (leaf.id, leaf.kind))
+        .collect::<Vec<_>>();
+    println!(
+        "configured {}, nested {}, terminals {}",
+        branches.configured().count(),
+        branches.placed_ids().count(),
+        branches.terminals().count()
     );
+    assert_eq!(
+        (
+            branches.configured().count(),
+            branches.placed_ids().count(),
+            branches.terminals().count()
+        ),
+        (306, 189, 243)
+    );
+    assert_eq!(nested, Vec::new());
+    assert_eq!(missing, std::collections::BTreeSet::new());
 }

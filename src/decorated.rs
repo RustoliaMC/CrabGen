@@ -417,6 +417,7 @@ impl Trial {
             .map(|tile| {
                 StructurePass::new(data, &source, tile)?
                     .with_monuments(data, &source)?
+                    .with_strongholds(data, &source)?
                     .with_templates(data, &source)
             })
             .transpose()?;

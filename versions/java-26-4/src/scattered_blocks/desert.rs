@@ -20,7 +20,7 @@ pub(super) struct Desert {
     steps: [[StateId; 4]; 4],
     plate: StateId,
     tnt: StateId,
-    suspicious: StateId,
+    pub(super) suspicious: StateId,
 }
 
 impl Desert {
