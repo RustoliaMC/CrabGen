@@ -1,6 +1,7 @@
 //! Ordered evaluation of the compiled graph at block coordinates.
 
 use super::{AquiferField, Binary, Id, Node, Router, Unary};
+use crate::beardifier::Beardifier;
 use crabgen_worldgen::{spline, upscale::VerticalCell};
 use std::cell::{Cell, OnceCell};
 
@@ -17,6 +18,7 @@ pub(super) enum Mode {
 #[derive(Debug)]
 pub struct Sampler<'a> {
     graph: &'a Router,
+    structures: Option<&'a Beardifier>,
     mode: Mode,
     memo: Vec<Memo>,
     corners: Vec<OnceCell<Vec<Memo>>>,
@@ -27,6 +29,7 @@ impl<'a> Sampler<'a> {
     pub(super) fn new(graph: &'a Router, mode: Mode) -> Self {
         Self {
             graph,
+            structures: None,
             mode,
             memo: vec![Cell::new(None); graph.nodes.len()],
             corners: vec![OnceCell::new(); graph.nodes.len()],
@@ -35,6 +38,11 @@ impl<'a> Sampler<'a> {
                 Mode::Volume => vec![Cell::new(None); graph.nodes.len()],
             },
         }
+    }
+
+    pub(super) fn with_structures(mut self, influences: &'a Beardifier) -> Self {
+        self.structures = Some(influences);
+        self
     }
 
     /// Sample temperature, vegetation, continents, erosion, depth and ridges
@@ -50,7 +58,7 @@ impl<'a> Sampler<'a> {
         self.eval(self.graph.aquifer[field as usize], at)
     }
 
-    /// Sample the final terrain density in an empty structure context.
+    /// Sample the final terrain density with the selected structure context.
     #[must_use]
     pub fn density(&self, at: Position) -> f32 {
         self.eval(self.graph.final_density, at)
@@ -125,6 +133,7 @@ impl<'a> Sampler<'a> {
         let [x, y, z] = at;
         let get = |id: &Id| self.eval(*id, at);
         match &self.graph.nodes[id.0] {
+            Node::Beardifier => self.structures.map_or(0.0, |pieces| pieces.sample(at)),
             Node::Constant(n) => *n,
             Node::Unary(op, id) => op.apply(get(id)),
             Node::Binary(op, left, right) => op.apply(get(left), get(right)),

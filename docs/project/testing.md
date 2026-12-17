@@ -9,6 +9,12 @@ biomes](density-26.4.md), [terrain with carving](terrain-26.4.md),
 and [metadata startup and reload](fresh-save.md). None of these checks
 establishes full save parity.
 
+For structure diagnostics, compare [random spread placement](placement.md),
+[stronghold positions](rings.md) and [density adjustments](beardifier.md)
+separately. For the in-memory encoder, compare [terrain record fields](terrain-records.md)
+and ordered postprocessing lists. A candidate position does not guarantee a
+structure will start there.
+
 ## Set up the Python tools
 
 Run from the repository root with Python 3.10. These PowerShell commands create

@@ -3,6 +3,7 @@
 pub mod fresh;
 mod metadata;
 mod record;
+pub mod terrain;
 
 pub use metadata::{GENERATION, LEVEL, Metadata, inspect};
 pub use record::RecordError;

@@ -1,4 +1,4 @@
-//! Java 26.4 density functions for fresh terrain without nearby structures.
+//! Java 26.4 density functions for fresh terrain with optional structure inputs.
 //!
 //! Compile once per seed and share the immutable [`Router`] across workers.
 //! Each worker owns a [`Sampler`] with independent caches.
@@ -105,6 +105,17 @@ impl Router {
     pub fn volume_sampler(&self) -> Sampler<'_> {
         Sampler::new(self, sample::Mode::Volume)
     }
+
+    /// Prepare one target chunk with its selected structure inputs.
+    /// Each influence set receives new caches to prevent cross-chunk reuse
+    /// of values dependent on another chunk's pieces.
+    #[must_use]
+    pub fn volume_with_structures<'a>(
+        &'a self,
+        influences: &'a crate::beardifier::Beardifier,
+    ) -> Sampler<'a> {
+        self.volume_sampler().with_structures(influences)
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -133,6 +144,7 @@ enum Binary {
 
 #[derive(Debug)]
 enum Node {
+    Beardifier,
     Constant(f32),
     Unary(Unary, Id),
     Binary(Binary, Id, Id),

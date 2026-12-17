@@ -99,6 +99,14 @@ impl Biomes {
         Some(BiomeId(u16::try_from(index).ok()?))
     }
 
+    /// Resolve absolute block coordinates in a caller-defined order, before
+    /// zoom. Use a new cursor for each independent biome search.
+    pub(crate) fn noise_cursor(&self) -> impl FnMut([i32; 3]) -> BiomeId + '_ {
+        let mut cursor = self.resolver.cursor();
+        let density = self.router.sampler();
+        move |at| self.rows[cursor.sample(density.climate(at))]
+    }
+
     /// Create a separate bounded cache for each worker.
     #[must_use]
     pub fn sampler(&self) -> BiomeSampler<'_> {
