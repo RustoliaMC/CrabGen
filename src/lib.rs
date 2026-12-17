@@ -1,6 +1,8 @@
 //! Offline world planning shared by the `CrabGen` CLI and desktop interface.
 
+pub mod palette;
 pub mod profile;
+pub mod save;
 pub mod seed;
 
 use std::{fmt, ops::RangeInclusive};

@@ -1,7 +1,7 @@
 # CrabGen development guide
 
-Today, the [Rust planner](../user-guide/README.md) calculates chunk coverage
-and the [Python tools](../../test/README.md) compare saves made by Minecraft.
+Today, the [Rust CLI](../user-guide/README.md) plans and verifies squares.
+The [Python tools](../../test/README.md) compare stock saves and Rust copies.
 The goal for 1.0.0 is to generate **vanilla Minecraft Java Edition 26.4** saves
 offline on **Windows and Linux x86-64**. Server-specific exports are
 [deferred](version-support.md#deferred-exports).
@@ -25,6 +25,7 @@ offline on **Windows and Linux x86-64**. Server-specific exports are
 | Component ownership, dependency direction, builds | [Architecture](architecture.md) |
 | Region files, compression, sidecars, safe writes and reuse | [Anvil library](anvil-library.md) |
 | Vanilla save compatibility, deferred exports and adding versions | [Version support](version-support.md) |
+| Preparing a local registry and climate cache | [Version data](version-data.md) |
 | Multiple worlds, command workflows, recovery and local IPC | [Job management](job-management.md) |
 | Parallel generation inside one world and dimension | [Single-world scheduling](generation-pipeline.md#parallel-generation-within-one-world) |
 | Selection, traversal, neighborhood dependencies and stage ordering | [Generation pipeline](generation-pipeline.md) |
@@ -38,10 +39,11 @@ offline on **Windows and Linux x86-64**. Server-specific exports are
 |---|---|
 | [Rust library](../../src/lib.rs) | Validate square bounds, convert blocks to inclusive chunk ranges and count intersecting chunks. |
 | [Game profiles](../../src/profile.rs) | Bind coverage to a dimension, version and resolved vanilla seed and settings. |
-| [CLI](../user-guide/commands.md) | Plan squares with optional world settings and list game versions. |
+| [CLI](../user-guide/commands.md) | Plan squares, list game versions, inspect metadata and verify records. |
+| [Save reader](../../src/save.rs) | Read normal Overworld metadata, check sections and [decode palettes](../../src/palette.rs). |
 | [NBT](../../crates/crabgen-nbt/README.md) | Read and write bounded binary data and compressed world metadata. |
 | [Anvil](../../crates/crabgen-anvil/README.md) | Validate region files, read chunk payloads and create fresh regions. |
-| [World generation primitives](../../crates/crabgen-worldgen/README.md) | Reproduce Java random streams and positional seed derivation with numeric reference tests. |
+| [World generation primitives](../../crates/crabgen-worldgen/README.md) | Reproduce Java random streams, positional seed derivation and [noise samplers](../../crates/crabgen-worldgen/NOISE.md) with numeric reference tests. |
 | [Vanilla controller](../../test/vanilla/vanilla.py) | Drive fresh stock servers from the console in normal or frozen mode. |
 | [Save comparator](../../test/vanilla/compare.py) | Decode and compare the saved data for the requested coordinates across vanilla trials. |
 | [Historical HTML prototype](planner.html) | Explore early controls in a browser. Its sample command and diagram are historical design ideas only. |

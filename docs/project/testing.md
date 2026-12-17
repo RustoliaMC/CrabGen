@@ -102,6 +102,34 @@ requested Overworld selection only. Startup, command polling and saving affect
 timing. The [pilot report](vanilla-26.4.md) documents the original observations
 and limitations.
 
+## Round-trip the pilot
+
+Use a stopped stock trial with seed 12345 and a new destination outside the
+source. Replace the source path below if your experiment has another name.
+
+```sh
+cargo run --release --locked --example pilot_roundtrip -- test/runs/pilot/02-frozen/world test/runs/roundtrip
+python test/vanilla/check_roundtrip.py test/runs/pilot/02-frozen/world test/runs/roundtrip
+```
+
+The [example](../../examples/pilot_roundtrip.rs) checks the full pilot
+selection in Rust and re-encodes two metadata documents and all selected
+terrain, entity and POI records. The destination must be new. The program
+reopens the copy and checks the counts. On failure it may leave partial
+test files in the destination. Keep this fixture out of Minecraft. It lacks
+unselected chunks, player data and other world files.
+
+The [independent checker](../../test/vanilla/check_roundtrip.py) reads inline
+zlib payloads with Python, checks coverage, timestamps, typed NBT and decoded
+section data, and rejects unexpected slots. It prints a JSON summary and
+exits nonzero on disagreement. On the original Windows pilot, trial
+`02-frozen` matched on 1,024 terrain, 55 entity and 14 POI records. This
+demonstrates storage fidelity for that selection. The input terrain came
+from vanilla.
+
+For generation work, [prepare the local version data](version-data.md)
+separately. Keep all game content out of Git.
+
 ## Qualification plan for 1.0.0
 
 The following suites are planned work. Keep the independent black-box

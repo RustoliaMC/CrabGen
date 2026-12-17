@@ -8,6 +8,8 @@ and their evidence.
 |---|---|---|
 | [vanilla/vanilla.py](vanilla/vanilla.py) | Python controller for the stock 26.4 server | Yes |
 | [vanilla/compare.py](vanilla/compare.py) | Anvil save comparator | Yes |
+| [vanilla/check_roundtrip.py](vanilla/check_roundtrip.py) and [tests](vanilla/test_roundtrip.py) | Check a selected Rust copy against the original records | Yes |
+| [vanilla/prepare_data.py](vanilla/prepare_data.py) and [tests](vanilla/test_prepare_data.py) | Build and verify the [private vanilla data cache](../docs/project/version-data.md) | Yes |
 | [vanilla/test_crabgen.py](vanilla/test_crabgen.py) | Selection, state decoding and palette tests | Yes |
 | [vanilla/requirements.txt](vanilla/requirements.txt) | Pinned comparison and test dependencies | Yes |
 | [results/](results/) | Compact summaries for the published pilot | Yes |

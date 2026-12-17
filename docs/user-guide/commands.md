@@ -1,7 +1,8 @@
 # CrabGen CLI command reference
 
-Use `plan` to calculate chunk coverage offline. It prints the result without
-starting Minecraft, generating terrain or changing a save.
+Use `plan` to calculate chunk coverage offline. Use `inspect` and `verify`
+to read a stopped save. These commands run without starting Minecraft,
+generating terrain or changing a save.
 
 These examples assume `crabgen` is on your PATH. If you are running from the
 repository root, replace `crabgen` with `cargo run --locked --`. See the
@@ -12,9 +13,11 @@ repository root, replace `crabgen` with `cargo run --locked --`. See the
 | Invocation | Result |
 |---|---|
 | `crabgen plan <side> [<center-x> <center-z>] [options]` | Calculate inclusive chunk ranges and total count, optionally with world settings. |
+| `crabgen inspect <world>` | Read vanilla 26.4 metadata and print the version, seed, preset and structure setting. |
+| `crabgen verify <world> <side> [<center-x> <center-z>] --seed <number> [--no-structures]` | Check a selected square of full Overworld chunks and report record counts. |
 | `crabgen versions` | List recognized Minecraft versions, save data versions and supported operations. |
 | `crabgen`, `crabgen -h`, `crabgen --help` | Print usage and available commands. |
-| `crabgen plan --help` | Print planning options and an example. |
+| `crabgen <command> --help` | Print that command's arguments and options. |
 | `crabgen -V`, `crabgen --version` | Print the CrabGen application version. |
 
 In the syntax above, angle brackets mark values to supply and square brackets
@@ -96,11 +99,45 @@ Chunk X -1..=0    Chunk Z 0..=0
 The square covers X from −9 through 6 and Z from 0 through 15. It crosses
 the X boundary at zero, so the selection touches two chunks.
 
+## inspect and verify
+
+Stop Minecraft before reading a save. Pass the world directory containing
+`level.dat`, quoting paths with spaces. These read-only commands do not lock
+files or take a snapshot. Both require the standard vanilla 26.4 metadata,
+the normal Overworld noise settings and only the built-in vanilla data pack
+enabled. Neither checks for modded content throughout the world.
+
+```sh
+crabgen inspect test/runs/pilot/02-frozen/world
+crabgen verify test/runs/pilot/02-frozen/world 512 16384 16384 --seed 12345
+```
+
+The example uses the [local pilot](../project/testing.md#run-fresh-trials).
+Substitute the path to your own save and its expected settings. `inspect`
+reads the level and generation metadata. For `verify`, enter the **numeric**
+signed seed reported by `inspect`. Structures are expected to be enabled
+unless you pass `--no-structures`. Side and center use the same block units,
+bounds and defaults as `plan`.
+
+`verify` checks region headers, selected terrain coordinates, data versions,
+full status, section coverage, packed block and biome palettes, and basic
+structure of any entity and point-of-interest (POI) records. It stops at the
+first failure. On the second frozen trial the result is
+
+```text
+Verified 1024 full Overworld chunks, 55 entity records and 14 POI records
+```
+
+Record counts can differ between trials. Verification does not check every
+registry ID, lighting, gameplay behavior or whether terrain matches the seed.
+It never regenerates or repairs missing chunks.
+
 ## Output and exit codes
 
 | Exit code | Meaning | Stream |
 |---|---|---|
-| `0` | Plan, help or version information printed successfully. | Standard output |
+| `0` | Requested report, help or version information printed successfully. | Standard output |
+| `1` | Save read or validation failure, including a seed mismatch. | Standard error |
 | `2` | Unknown command, missing or invalid arguments, or out-of-bounds selection. | Standard error |
 
 For example, `crabgen plan 0` exits with code 2 and prints

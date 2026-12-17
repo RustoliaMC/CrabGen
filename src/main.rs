@@ -4,15 +4,16 @@ use clap::{Args, CommandFactory, Parser, Subcommand};
 use crabgen::{
     ChunkPlan,
     profile::{Dimension, GameVersion, JAVA_26_4, Preset, VERSIONS, WorldSettings},
+    save,
     seed::SeedInput,
 };
-use std::{error::Error, process::ExitCode};
+use std::{error::Error, path::PathBuf, process::ExitCode};
 
 #[derive(Debug, Parser)]
 #[command(
     name = "crabgen",
     version,
-    about = "Plan Minecraft Java Edition worlds offline",
+    about = "Plan and inspect Minecraft Java Edition worlds offline",
     disable_help_subcommand = true
 )]
 struct Cli {
@@ -25,6 +26,24 @@ enum Command {
     /// Count chunks intersecting a square. No files are written.
     #[command(after_help = "Example: crabgen plan 512 16384 16384 --seed 12345")]
     Plan(PlanArgs),
+    /// Read the metadata of a stopped vanilla 26.4 normal Overworld.
+    Inspect {
+        /// Directory containing level.dat.
+        world: PathBuf,
+    },
+    /// Check a square of saved normal Overworld records without writing.
+    Verify {
+        /// Stopped vanilla 26.4 world directory.
+        world: PathBuf,
+        #[command(flatten)]
+        square: Square,
+        /// Expected signed 64-bit seed.
+        #[arg(long, allow_negative_numbers = true)]
+        seed: i64,
+        /// Expect structures to be disabled (enabled by default).
+        #[arg(long)]
+        no_structures: bool,
+    },
     /// List known game versions and available capabilities.
     Versions,
 }
@@ -120,10 +139,43 @@ fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
     match cli.command {
         None => Cli::command().print_help()?,
         Some(Command::Plan(args)) => args.plan()?,
+        Some(Command::Inspect { world }) => {
+            let settings = save::inspect(&world)?.settings;
+            println!(
+                "Java {} (DataVersion {})",
+                settings.version,
+                settings.version.data_version()
+            );
+            println!(
+                "Seed {}    Overworld preset {}    Structures {}",
+                settings.seed, settings.preset, settings.structures
+            );
+        }
+        Some(Command::Verify {
+            world,
+            square,
+            seed,
+            no_structures,
+        }) => {
+            let settings = WorldSettings {
+                structures: !no_structures,
+                ..WorldSettings::normal(seed)
+            };
+            let coverage = ChunkPlan::square(
+                square.side,
+                square.center_x.unwrap_or(0),
+                square.center_z.unwrap_or(0),
+            )?;
+            let counts = save::verify(&world, settings, &coverage)?;
+            println!(
+                "Verified {} full Overworld chunks, {} entity records and {} POI records",
+                counts.terrain, counts.entities, counts.poi
+            );
+        }
         Some(Command::Versions) => {
             for version in VERSIONS {
                 println!(
-                    "Java {version} (DataVersion {})    planning only",
+                    "Java {version} (DataVersion {})    plan all dimensions, inspect and verify normal Overworld saves",
                     version.data_version()
                 );
             }
@@ -150,6 +202,10 @@ fn main() -> ExitCode {
     match run(cli) {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
+            if message.is::<save::SaveError>() {
+                eprintln!("{message}");
+                return ExitCode::FAILURE;
+            }
             eprintln!("{message}. Run crabgen --help for usage.");
             ExitCode::from(2)
         }
