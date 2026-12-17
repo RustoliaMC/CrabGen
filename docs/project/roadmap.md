@@ -1,30 +1,56 @@
 # Roadmap to CrabGen 1.0.0
 
-The [specification](specification-1.0.md) defines scope and the
-[feature matrix](feature-matrix.md) records progress. Phase IDs are stable.
-Close a phase when its exit checks have evidence.
-Deliver working CLI functionality throughout development.
+The [specification](specification-1.0.md) defines the release and the
+[feature matrix](feature-matrix.md) tracks evidence. P01–P13 are stable
+work areas. The sequence below sets priorities across them. Record the
+version, consumer and tested scope when closing a requirement. Keep the
+standalone application usable throughout the migration.
 
 ## Vanilla parity first
 
-Start with the [stock 26.4 pilot](vanilla-26.4.md). Use seed 12345, the
-normal Overworld with structures, and a 512-block square centered at
-(16,384, 16,384). The existing planner covers chunks 1008 through 1039 on
-both axes. Keep the stock trials as independent controls.
+**Prioritize live Java 26.3 generation as players explore Rustolia.**
+The matching unmodified Java server defines correctness in both consumers.
+Follow stock behavior when Canvas or Paper differs. Document the discrepancy
+and the inputs that reproduce it. Do not expose a compatibility switch.
 
-| Order | Work to prioritize | Evidence |
+### Migration order
+
+The first delivery is a playable chunk requested by a player in a running
+Rustolia server. Start with the normal Overworld. Work through P08–P11 for
+this case before broadening coverage. Each step below needs only the parts
+of those work areas used by the test.
+
+| Step | Work | Evidence before moving on |
 |---|---|---|
-| 1 | P01. Bind the square plan to the exact game version, effective seed, dimension and settings. Capture the vanilla test inputs. | The plan requests 1,024 chunks. A mismatched version or seed fails comparison. |
-| 2 | P02–P04. Read a stock region and decode its sections, palettes and metadata. Write a copy in the same format. | An independent reader reports the same decoded values. This checks storage only. |
-| 3 | P08–P09. Implement seed streams, climate, biomes and terrain for that case. Use a single worker to isolate differences, then exercise the P07 parallel scheduler. | Reproducible numeric tests and coordinate-level reports for comparable fields. |
-| 4 | P10–P11. Complete features, lighting, population, spawn and persistence. Produce a fresh save entirely in Rust. | Compare all requested chunks before startup. Open a copy in stock 26.4, save, restart and generate adjacent terrain. |
-| 5 | Expand the [test suite](testing.md#expand-the-reference-harness) across seeds, boundaries, dimensions and presets. | Record differences and repeatability separately for each case. Complete [vanilla save qualification](version-support.md#vanilla-save-qualification). |
+| 1. Prepare the live API (G1, G2, P01, P04) | Register `versions/java-26-3` alongside 26.4. Pin stock inputs and map Rustolia's registry, statuses and chunk buffers to the [in-memory API](architecture.md#shared-contracts). | An independent caller can supply neighbors and inspect stage requirements without an offline session or worker pool. Reject mixed versions before mutation. Keep the 26.4 suite passing. |
+| 2. Compare one requested stage (G2, G3, P08–P09) | Capture a terrain request from Rustolia. Run CrabGen on isolated inputs and perform the [first 26.3 comparison](#first-263-comparison) before changing live state. | Match stock terrain for the tested inputs. Locate the first divergence if results differ. Confirm the live holder was untouched. |
+| 3. Serve the first live chunk (G3, P09–P11) | Run the verified stage on a Rustolia worker. Let the server finish stages still awaiting migration. Follow the [live test](testing.md#live-generation-in-rustolia) from player movement to client delivery and reload. | The client receives playable terrain. The verified stage commits once, edits survive reopening and overlapping or canceled requests produce no duplicate effects. Record latency and tick impact. |
+| 4. Complete live generation (G2, G3, P08–P11) | Transfer remaining stages to CrabGen, including structures, cross-chunk decoration, lighting, spawn, population and pending work. Extend to every required preset and dimension. | Compare each stage with stock before retiring its old path. Repeat exploration, teleport, boundary and restart tests. Rustolia uses CrabGen for the entire generation sequence. |
+| 5. Complete standalone support (P04–P07, P11–P12) | Route offline jobs through the same stages. Finish 26.3 save handling, expansion, maintenance, scheduling and interface coverage. | Both consumers match the same stock fixtures. A standalone save survives stock reload and extension. Reject mixed saves and checkpoints before mutation. |
+| 6. Qualify both consumers (P13) | Run the full platform, compatibility and performance checks. | Meet the [release checklist](#release-checklist) with version-specific evidence. |
 
-Use the parts of each phase needed for these checks first. The full exit
-criteria below still apply to the release. Maintenance commands, extra shapes,
-background control and GUI work can wait while developing the generator.
-Keep the [CLI reference](../user-guide/commands.md) current. W6
-[server exports](version-support.md#deferred-exports) are unscheduled.
+**Workspace split.** Extract `crabgen-app`, then `crabgen-cli` and
+`crabgen-gui` in the existing workspace alongside the live work. Preserve
+26.4 behavior and the [P12 workflows](#p12--complete-cli-and-egui-workflows).
+Neither this extraction nor the offline 26.3 save pipeline blocks the first
+Rustolia request.
+
+### First 26.3 comparison
+
+Reuse the coordinates of the [26.4 pilot](vanilla-26.4.md). Generate fresh
+26.3 controls with seed 12345, normal Overworld and a 512-block square
+centered at (16384, 16384). This covers chunks 1008 through 1039 on both
+axes. Start with one carved chunk without structure effects. Compare block
+states, biomes, update flags and heightmaps from stock, CrabGen and Rustolia
+before replacing server code. Use the same verified settings in the first
+live trial. Then include structure effects, expand to the full square and
+repeat with seed zero across negative coordinates.
+
+Capture the request type, initial neighbor states and observable placement
+order. Reproduce a crossing feature in each observed order and compare each
+run to its corresponding vanilla result. Keep ambiguous cases open. Expand
+the [test suite](testing.md#expand-the-reference-harness) across presets,
+dimensions and platforms. The 26.4 pilot remains a control for 26.4 only.
 
 ## P01 · Domain and version contracts
 
@@ -35,9 +61,12 @@ early. See [architecture](architecture.md).
 
 - Preserve the current planner's outputs and errors. Specify stable IDs and
   separate presentation from validation. Keep the main application buildable.
-- Register a skeletal 26.4 provider with unavailable features reported honestly.
-  Use a test-only provider with a deliberately different codec or stage rule
-  to demonstrate extension without global version branches.
+- Register the primary 26.3 provider (DataVersion 5023) alongside 26.4
+  (5136). Advertise only measured capabilities. Keep version-specific
+  decisions in providers and shared, verified algorithms in `crabgen-worldgen`.
+- Define a stage contract for required neighbors, access, effects and
+  completion. Verify that 26.3 advances from structure references to biomes
+  while 26.4 also has a separate noise-biomes status.
 - **Exit** when tests reject unknown versions, unsupported presets, invalid
   bounds and conflicting settings before touching a save. Record a clean
   offline data preparation plan.
@@ -67,16 +96,19 @@ access, writes, deletion, sidecars, integrity checks, compaction and file recove
   manifest reports `GPL-3.0-only` and the license text is included. Do not
   publish during the build.
 
-## P04 · Vanilla Java 26.4 data and save format
+## P04 · Versioned vanilla data and save formats
 
-**Depends on** P01–P03. **Delivers** built-in profile ingestion, world and
-chunk codecs, lock handling and the native vanilla directory layout.
+**Depends on** P01 for registry and generation inputs. Offline codecs and
+storage also need P02–P03. **Delivers** built-in profile ingestion, world
+and chunk codecs, lock handling and the native vanilla directory layout.
 Follow [version support](version-support.md).
 
-- Pin the stock JAR and inspect metadata, dimension roots, settings, locks
-  and chunk states on disposable vanilla fixtures. Cover all three dimensions.
+- Pin the stock JAR and data extraction for each release. Inspect metadata,
+  dimension roots, settings, locks and partial statuses in all dimensions.
+  Compare registries by resource name and block properties. Test state ID
+  translation, biome resolution and buffer order at the Rustolia boundary.
 - **Exit** when the Rust codecs read stock fixtures and round-trip a copied
-  save with unknown fields intact. Check 26.4 biome packing, entity and POI
+  save with unknown fields intact. Check biome packing, entity and POI
   records, seed fidelity, wrong layouts, unsupported packs, mixed versions
   and busy-world rejection. Do not infer full generation support from decoding.
 
@@ -108,13 +140,14 @@ exact counts, region masks and lazy Hilbert traversal.
   selected coordinate once and planning memory is independent of total chunks.
   Estimates may remain unavailable until measured data exists.
 
-## P07 · Concurrent engine and local control
+## P07 · Offline scheduling and local control
 
 **Depends on** P01 for scheduling, P04 for save sessions and the P05 journal
 and P06 traversal for full recovery and selection tests.
 **Delivers** [jobs](job-management.md), bounded queues,
 world sessions, persistent state, typed events, IPC and resource limits.
-Exercise the scheduler with synthetic staged jobs before real terrain exists.
+Keep these responsibilities in `crabgen-app` and `crabgen-scheduler`.
+Use synthetic tasks to isolate scheduling from terrain generation.
 
 - Prove [parallel generation within one job](testing.md#prove-parallel-work-within-a-single-job)
   using independent tasks in one region. Require overlap on separate workers,
@@ -133,6 +166,9 @@ Exercise the scheduler with synthetic staged jobs before real terrain exists.
 seed resolution, random streams, noise and density evaluation, climate inputs,
 versioned registries and immutable sampler state.
 
+- Compare 26.3 interpolation, noise settings and default blocks against stock.
+  Preserve 26.4 upscaling and material rules. Identical JSON definitions alone
+  cannot establish identical execution.
 - Verify signed boundaries, text encoding, random seed persistence, negative
   coordinates, overflow, precision and draw order with independently derived
   vectors. Include random interleaving of worlds to detect shared state.
@@ -142,51 +178,67 @@ versioned registries and immutable sampler state.
 
 ## P09 · Biomes and terrain
 
-**Depends on** P08 for generation and P07 for parallel validation.
-**Delivers** the first end-to-end internal terrain
-pass, biome assignment, structure dependencies that affect terrain, aquifers,
+**Depends on** P08 for generation. Use Rustolia's workers for the first
+live tests. P07 supplies the offline scheduling tests. **Delivers** terrain,
+biome assignment, structure dependencies that affect terrain, aquifers,
 surface rules and carvers. See [generation pipeline](generation-pipeline.md).
 
-- Start with the normal Overworld pilot. Extend to the remaining presets,
-  Nether and End. Trace individual columns, region boundaries and stage inputs.
+- Run the [first 26.3 comparison](#first-263-comparison) and connect the
+  verified terrain stage to a live ticket. Trace individual columns, region
+  boundaries and stage inputs. Extend to the remaining presets, Nether and End.
   Show real terrain tasks overlapping within one region and compare their
   outputs with a single-worker run. Distinguish intermediate data from
   playable output.
-- **Exit** when all supported profiles produce reproducible stage artifacts
-  across schedules, boundary tests pass and comparable final-save differences
-  are recorded. Track unimplemented later features separately. Never mark an
-  intermediate chunk full.
+- **Exit** when deterministic stage outputs match under the same inputs and
+  history across schedules, boundary tests pass and stock comparisons cover
+  every supported profile. Track later features separately. Never mark
+  an intermediate chunk full.
 
 ## P10 · Structures, features and initial population
 
-**Depends on** P09. **Delivers** structure starts and references, placement,
+**Depends on** the relevant P09 terrain for placement. Supply structure
+starts and references to P09 wherever they influence terrain.
+**Delivers** structure starts and references, placement,
 terrain adaptation, templates, processors, decorations, block entities, loot
 metadata and initial population.
 
-- Inventory the built-in 26.4 structures and features by dimension. Exercise
-  crossing structures, overlapping writes, disabled structures and neighboring
-  source effects. Resolve reference ordering explicitly.
-- **Exit** when every supported built-in placement has implementation and
-  test coverage, relevant fixtures reproduce across worker counts and changes
-  in traversal priority, and disagreements have traceable cases.
+- Inventory built-in structures and features per release and dimension.
+  Cover 26.3 ore replacement after air exposure, dripstone and placement
+  rules. Keep the 26.4 ice cave cases in their own suite.
+- Test crossing structures, overlapping writes, disabled structures and the
+  effects of earlier neighbors. Compare both sides after each source, including
+  block entities, random draws, heightmaps, structure progress and ticks.
+- **Exit** when each supported placement has a verified handler, controlled
+  replays match stock and variable outcomes have reproductions. Preserve
+  unresolved cases as release blockers for the affected capability.
 
 ## P11 · Playable output and existing-world expansion
 
-**Depends on** P04, P07 and P10. **Delivers** light, population finalization,
-pending ticks, spawn, game settings, complete metadata and durable playable saves.
+**Start live tests** with the first verified P09 stage. Full generation
+requires P10. Standalone saves and recovery also depend on P04 and P07.
+**Delivers** initial lighting, final population, pending ticks, spawn, game
+settings, complete metadata and playable output in both consumers.
 
-- Verify all selected chunks with an independent decoder. Test fresh creation,
-  save and reload, travel between dimensions, expansion on all four edges and
-  restart with edits. Run a second job against completed output.
-- **Exit** when the [vanilla checks](version-support.md#vanilla-save-qualification)
-  pass, no completed requested chunk regenerates unexpectedly, protected
-  edits survive and interrupted, resumed and concurrent jobs match a clean
-  generation. Repeat P07's failure tests with real storage and terrain. Verify
-  the single-region and four-region J5 fixtures with one and many workers.
+- **Live.** Run the [player exploration test](testing.md#live-generation-in-rustolia)
+  as each stage moves to CrabGen. Verify results before plugin edits, then
+  check callback order and activation separately. Keep a record of which
+  implementation supplied each stage for every trial.
+- **Offline.** Verify requested chunks using an independent decoder. Test
+  creation, dimension travel, expansion on all four edges, restart with edits
+  and a second job against completed output. Repeat P07 failure tests with real
+  terrain. Verify the single-region and four-region J5 cases on one and many
+  workers. Reconstruct cross-chunk progress when resuming.
+- **Exit** when [vanilla qualification](version-support.md#vanilla-save-qualification)
+  passes, existing edits survive, completed chunks avoid unintended regeneration
+  and each host commits effects once. Remove duplicate Rustolia algorithms as
+  their replacements pass these checks. Confirm the server uses the library
+  throughout generation.
 
 ## P12 · Complete CLI and egui workflows
 
-**Depends on** P07 for the job model and P11 for final validation.
+**Preserve current workflows during extraction.** Keep launch commands,
+CLI syntax, exit codes and desktop controls stable. Completing the workflows
+depends on P07 for the job model and P11 for final validation.
 **Delivers** headless and desktop workflows covering the required operations
 in the [feature matrix](feature-matrix.md).
 
@@ -210,15 +262,20 @@ affected parity and recovery tests after each optimization.
 - [ ] Every required [feature row](feature-matrix.md) has concrete verification
   evidence. No unimplemented, partial or unexplained divergent behavior remains
   within the advertised scope.
-- [ ] Qualify Windows x86-64 and Linux x86-64 with both CLI and desktop packages.
-  Test vanilla 26.4 on both operating systems across all dimensions and
-  presets, new saves, edits, maintenance and offline expansion. Record the
-  exact vanilla JAR and data hashes. No Java, Python or running Minecraft
-  dependency during CrabGen generation.
-- [ ] Rust outputs agree for fixed inputs across platforms, build profiles,
-  workers, scheduling, pauses and restarts. Compare decoded values with stock
-  vanilla. Document observed reference variability with repeat runs, precise
-  fields, coordinates and rationale. No blanket mismatch threshold.
+- [ ] Build the engine as an independent dependency without desktop, CLI,
+  offline job or file writer dependencies. Verify the CLI and desktop use
+  the shared application API and Rustolia uses the same generation stages.
+- [ ] Qualify stock 26.3 on Windows and Linux x86-64 across all required
+  dimensions and presets. Cover creation, reload, edits, maintenance and
+  expansion. Run 26.4 regressions against stock 26.4. Record exact JAR and
+  data hashes. Verify generation without Java or Python after setup.
+- [ ] Compare deterministic fields across platforms, profiles, workers,
+  pauses and restarts with equivalent execution histories. Compare differing
+  histories separately against vanilla. Require traceable evidence for
+  variation. Never apply a blanket mismatch threshold.
+- [ ] Exercise live region crossings, overlapping requests and restart with
+  no duplicate activation. Report request-to-playable latency and server
+  tick impact separately from offline throughput.
 - [ ] Recovery tests pass for interruption, low disk, stale settings and
   concurrent access. No silent loss of unrelated records, edits or metadata.
 - [ ] Publish [single-world scaling](performance.md#single-world-scaling)

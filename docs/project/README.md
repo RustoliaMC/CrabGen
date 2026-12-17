@@ -3,9 +3,13 @@
 The [CLI and desktop](../user-guide/README.md) plan nine shapes, verify squares,
 [create experimental saves](creation.md) and [measure in-memory terrain](scheduler.md#terrain-benchmark).
 The [Python tools](../../test/README.md) compare stock saves and Rust copies.
-The goal for 1.0.0 is to generate **vanilla Minecraft Java Edition 26.4** saves
-offline on **Windows and Linux x86-64**. Server-specific exports are
-[deferred](version-support.md#deferred-exports).
+The current provider targets **Java 26.4**. The [migration plan](roadmap.md#migration-order)
+prioritizes **live Java 26.3 generation in Rustolia**. Start with a
+[player request through client delivery and reload](testing.md#live-generation-in-rustolia).
+Keep the standalone CLI, egui desktop and 26.4 regression coverage on
+Windows and Linux x86-64. Stock Java of the same release defines generation
+correctness in both consumers. Save [exports](version-support.md#deferred-exports)
+remain deferred.
 
 ## Start here
 
@@ -16,8 +20,8 @@ offline on **Windows and Linux x86-64**. Server-specific exports are
 3. Use the [architecture](architecture.md) to identify the component responsible
    and the [roadmap](roadmap.md) to check dependencies and exit criteria.
 4. Follow the [vanilla parity priorities](roadmap.md#vanilla-parity-first).
-   Start with the existing 512-block Overworld case. Deliver a tested slice
-   and update its documentation and evidence together.
+   Preserve existing workflows during the crate split. Use fresh 26.3
+   controls for the [first comparison](roadmap.md#first-263-comparison).
 
 ## Design guides
 
@@ -60,7 +64,7 @@ offline on **Windows and Linux x86-64**. Server-specific exports are
 | [Fresh generation record spool](spool.md) | Stage and resume a deterministic record stream and verify the packed stores. |
 | [Bounded fresh generation](streaming.md) | Inspect placement order, working memory and when a chunk is ready to save. |
 | [Chunk dependencies](chunk-dependencies.md) | Inspect stages and saved records for a direct full request and a forced ticket. |
-| [Inherited settings](inheritance.md) | Read and fingerprint saved options and the active dimension’s clock-adjusted difficulty. |
+| [Inherited settings](inheritance.md) | Read and fingerprint saved options and the active dimension's clock-adjusted difficulty. |
 | [Expanding a stopped world](expansion.md) | Inherit inputs and fill missing terrain after approval. Check supported partial transitions and repeat behavior. |
 | [Expansion inputs](expansion-inputs.md) | Validate selected records and fingerprint the region inventory for the target and support area. |
 | [Expansion checkpoint](expansion-ledger.md) | Commit ordered groups and reconcile interrupted expansion receipts under one session. |

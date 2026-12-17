@@ -1,16 +1,57 @@
 # CrabGen 1.0.0 architecture
 
-**Target design.** See [current components](README.md) for implementation status.
-The [specification](specification-1.0.md) defines behavior. The module names
-below describe boundaries. Introduce packages as each boundary gains an
-independent build, reuse or testing need.
+**Target design for the [1.0.0 specification](specification-1.0.md).**
+CrabGen supplies one in-memory world generation library to Rustolia and the
+standalone application. Design the API around Rustolia's live Java 26.3
+requests first. Preserve the existing 26.4 provider and its tests. See
+[current components](README.md) and the [migration order](roadmap.md#migration-order)
+before moving code.
 
 ## Execution model
 
-One application process owns the job manager, world sessions, generation
-scheduler and storage writers. A local client can attach to a background owner.
-A foreground CLI or desktop instance can own jobs in-process. Neither case
-spawns a Minecraft server per job.
+A host owns the world and decides which chunks need work. The engine exposes
+generation stages and their dependencies. The selected provider implements
+the matching stock Java behavior. Neither host can select different generation
+rules for the same release. Follow the [vanilla correctness policy](specification-1.0.md#generation-correctness)
+for both live and offline results.
+
+### Rustolia
+
+Start with a player moving into an ungenerated normal Overworld chunk.
+The first [live test](testing.md#live-generation-in-rustolia) uses CrabGen
+for verified terrain and Rustolia for the remaining stages. Assign each
+stage to one implementation. Compare candidates on isolated inputs before
+switching ownership. The server still controls when a chunk becomes playable.
+
+1. Rustolia translates player movement, portals and other tickets into
+   requested chunk statuses. It checks existing terrain first, coalesces
+   overlapping requests and schedules missing dependencies. Track demand
+   from all tickets so one player leaving cannot cancel another's request.
+2. Rustolia bounds queued and running work. A host worker runs a ready stage
+   with access to the required neighbors. Keep generation and dependency
+   waits off the tick path. The engine never waits for another ticket or
+   starts a nested worker pool.
+3. The owning region checks that the holder, input revisions and requested
+   status are still current. Discard obsolete work. Otherwise install the
+   completed changes and advance status once. Preserve plugin callback
+   ordering in the host. Capture the unmodified result for parity tests
+   before applying plugin changes.
+4. Rustolia instantiates residents, activates pending work, sends chunks to
+   players and persists the live world. It owns later light changes, mob AI
+   and simulation. Once a stage has switched to CrabGen, remove duplicate
+   server generation for that stage, including any second population pass.
+
+For example, when two players approach the same new chunk, one terrain
+result can satisfy both. If the chunk unloads and a new holder takes its
+place before the worker finishes, the old result cannot modify that holder.
+Coordinate all affected neighbors before publishing cross-chunk changes.
+
+### Standalone application
+
+One process owns the offline jobs, sessions, scheduler and writers. The CLI
+and desktop can run a foreground job or attach to a local background owner.
+Only operate on new or stopped saves. Never attach an offline writer to a
+running Rustolia world.
 
 1. CLI arguments, egui controls and batch files produce the same typed request.
    Preserve paths, signed seeds, units and which values were omitted. Parse and
@@ -35,76 +76,112 @@ Read-only operations stop at their inspection or planning boundary. A trim or
 compaction request takes the maintenance path through the world session and
 journal. It never enters terrain generation.
 
-The first [experimental fresh-save path](creation.md) uses an exclusive
-directory reservation with staged publication. It runs one bounded area
-at a time. Multi-job persistence and resume remain planned.
-
 ## Workspace boundaries
 
-| Proposed component | Owns | Permitted dependencies inside CrabGen |
-|---|---|---|
-| `crabgen-core` | Domain types, checked units, IDs, selection and shared error vocabulary | No application or version code |
-| `crabgen-nbt` | Bounded binary tag parsing and encoding | Standalone |
-| `crabgen-anvil` | Region files, slot indexing, compressed records, sidecars and file-level recovery | Standalone, optional independently distributable NBT adapter |
-| `crabgen-world` | Save sessions, dimension paths, version-neutral chunk model, storage transactions and codec interfaces | Core, NBT, Anvil |
-| `crabgen-worldgen` | Random sources, math, shared algorithms, stage contracts and generation data types | Core and neutral world types |
-| `crabgen-data` | Immutable offline inputs and block state registry | Standalone |
-| `versions/java-26-4` | Registry profile, [seeded density and biome evaluation](density-26.4.md), stage descriptors, settings, chunk and world codecs | Core, world, worldgen, data, NBT |
-| `crabgen-scheduler` | Readiness, traversal, priorities, resource permits and cancellation | Core and version-neutral stage contracts |
-| `crabgen-engine` | Requests, job persistence, world ownership, local IPC, progress and failure handling | Core, world, worldgen, scheduler and injected version registry |
-| `crabgen-cli`, `crabgen-gui` | Input, presentation, command formatting and local client controls | Application API, egui only in the GUI |
-| `crabgen` binary | Select compiled versions and interfaces, wire services, set process exit status | Engine, interfaces and selected version crates |
+Keep the existing Cargo workspace, with shared crates in `crates/` and
+release providers in `versions/`. Rustolia remains a separate repository
+and depends on the library at a pinned revision. The following arrows
+show which packages a consumer calls after the split.
 
-Keep dependency arrows one-way. Version implementations implement interfaces
-owned by shared layers. The executable registers implementations at startup.
-If a shared type causes a cycle, move that type into the smallest neutral module.
-The Anvil package must compile for a third-party consumer without CrabGen's
-application crates. Test this with a separate consumer of the packaged crate.
+```text
+crabgen-cli ─┐
+             ├─► crabgen-app ─┬─► crabgen-scheduler
+crabgen-gui ─┘                ├─► crabgen-anvil
+                              ├─► crabgen-nbt
+                              └─► crabgen-engine ─► selected Java provider
+                                      ▲
+Rustolia ─────────────────────────────┘
+```
 
-The [shared action API](../../src/action.rs) currently lives in the root library.
-The [CLI parser](../../src/cli.rs) and [desktop](../../src/bin/crabgen-gui/main.rs)
-are thin clients. Each accepts one foreground action at a time.
+| Target package | Responsibility |
+|---|---|
+| `crabgen-worldgen` | Shared types, stage contracts, random sources, noise, climate and other algorithms verified across releases. Keep inner loops concrete. |
+| `crabgen-data` | Verified version data and registry lookups. Keep fingerprints and IDs bound to their release. |
+| `crabgen-java-26-3`, `crabgen-java-26-4` | Implement the shared contracts. Own version rules, stage dependencies, generation settings, state mappings and version-specific codecs. |
+| `crabgen-engine` | Public in-memory API. Bind a provider once per world, expose requirements, validate inputs, run individual stages and return results and typed errors. |
+| `crabgen-scheduler` | Offline worker budget, queues, cancellation and resource limits. Rustolia supplies its own scheduler. |
+| `crabgen-nbt`, `crabgen-anvil` | Independent NBT and region-file libraries. Raw Anvil access works without a generator or NBT decoding. |
+| `crabgen-app` | Offline requests, planning, selection, traversal, job control, save sessions, codecs for storage, recovery, progress and local IPC. |
+| `crabgen-cli`, `crabgen-gui` | Separate clients of the application API. The CLI owns argument parsing and exit codes. The GUI owns egui and calls the app directly. Share command rendering without launching a subprocess. |
 
-The [Anvil](../../crates/crabgen-anvil/README.md), [NBT](../../crates/crabgen-nbt/README.md)
-and [generation primitives](../../crates/crabgen-worldgen/README.md) packages
-now exist. The remaining boundaries are proposed.
+The engine depends on enabled providers. Providers use shared contracts
+from `crabgen-worldgen`, version data from `crabgen-data` and NBT types
+from `crabgen-nbt`. They never import the engine, either host or its
+scheduler. Keep Clap, egui, file dialogs, Anvil I/O and offline job
+management out of the engine dependency graph. NBT payloads can represent block entities and
+structures without encoding a whole chunk for transfer. Verify separate
+consumer builds for the engine and [Anvil library](anvil-library.md#independent-distribution).
 
-The current `src/lib.rs` and `src/main.rs` remain the entry points until moving
-them serves a milestone. Preserve `ChunkPlan::square` behavior and the existing
-CLI while extracting the selection domain. Use workspace lint inheritance,
-stable Rust 2024, safe first-party code and the [engineering standards](../../AGENTS.md).
+### Before the split
+
+The [root manifest](../../Cargo.toml) currently builds the application
+with [shared actions](../../src/action.rs), [CLI](../../src/cli.rs) and
+[desktop](../../src/bin/crabgen-gui/main.rs). NBT, Anvil, shared generation
+primitives, data, scheduling and the [26.4 provider](../../versions/java-26-4/src/lib.rs)
+already have packages. The 26.3 provider, engine and three application
+packages are planned. Preserve the root invocation, binary names, optional
+GUI, `ChunkPlan::square` behavior and existing tests through extraction.
+Update these links when the sources move.
 
 ## Shared contracts
 
 | Contract | Required information and ownership |
 |---|---|
-| World definition | Canonical save identity, exact game version, effective seed, preset, registry fingerprint and world settings. One authoritative definition per session. |
-| Selection | Dimension, shape, units, anchor, extents, geometry revision and bounds. Provides membership, exact count and region masks independently of traversal. |
-| Job specification | Stable ID, operation, world reference, selection, ordering policy revision and immutable output-affecting options. Scheduling limits and priority are adjustable separately. |
-| World session | Holds exclusive writer ownership, verified roots, codecs, immutable settings, shared inputs and transaction coordination. Manages shared world metadata once. |
-| Stage descriptor | Required prior states by distance, actual read/write footprint, resource estimate, output state and deterministic conflict rule. |
-| Chunk bundle | Dimension and absolute chunk position, completion status, terrain, entity and POI changes, sidecar intent and expected prior identity. Distinguish unchanged, replace and remove. |
-| Commit receipt | Transaction ID, world identity, durable chunk set, output identities and checkpoint revision. Idempotent on replay. |
+| World definition | Host world identity, exact provider and registry fingerprint, dimension, preset, effective seed and settings. Bind immutable inputs once. Keep worker scratch reusable and scoped to that binding. |
+| Stage descriptor | Target status, required prior statuses by distance, read and write sets, resource estimate, ordering constraints and completion conditions. |
+| Stage request | Target coordinates, current state, required neighbors, structure progress and generation context such as difficulty, clocks and border. The host guarantees exclusive access to writable state. |
+| Stage result | New status, changed chunks including neighbors, structures, blocks, biomes, heightmaps, light, postprocessing, ticks, block entities, point-of-interest (POI) changes and initial entity requests as applicable. Report world spawn separately. |
+| Offline selection | Shape, units, anchor, dimension, extents and geometry revision. Supply membership, counts and region masks independently of traversal. |
+| Offline job | Stable ID, operation, version, world reference, selection, immutable generation inputs, generation revision and checkpoint. Scheduling limits and priorities can change independently. |
+| Offline session | Exclusive writer ownership, verified roots, codecs, shared metadata, coordinated storage and recovery. |
+| Offline commit | Bundle terrain, entity, POI and sidecar changes with prior identities. Advance durable counters using idempotent receipts with transaction ID, world identity, written chunks, new identities and checkpoint revision. |
 | Progress snapshot | Job ID, revision, state, committed and skipped counts, totals, active coordinates, resource use, estimates and diagnostic context. |
 
-Use concrete Rust data structures in hot loops. Select a provider once during
-world setup. A coarse interface per version or stage is appropriate. Avoid
-virtual calls per noise sample or per block.
+The host must map registry states by name and properties before using a
+numeric ID from another representation. Define coordinate units, vertical
+bounds and buffer strides explicitly. For example, the [26.4 terrain buffer](../../versions/java-26-4/src/terrain.rs)
+stores X fastest while Rustolia's carved terrain stores Y fastest. Test
+asymmetric positions, negative coordinates, biome resolution and update
+flags across the adapter. Never assume raw arrays are interchangeable.
 
 ## Generation, persistence and scheduling
 
-1. **Game version** supplies 26.4 generation semantics and codecs. A later
-   version can reuse unchanged components and supply a different stage graph.
-2. **Vanilla storage** maps logical metadata and dimensions to the native
-   layout for that version. Write the world directly to the destination.
-   Keep path handling and file transactions outside terrain generation.
-3. **Work ordering** prioritizes regions with a single Hilbert traversal.
-   The version's required ordering of conflicting features remains fixed
-   regardless of which ready task a worker takes.
+### Version boundaries
 
-If a [future export](version-support.md#deferred-exports) requires conversion,
-operate on a completed save. Export choices must never affect generation,
-seed derivation or the [generation pipeline](generation-pipeline.md).
+The 26.3 stage sequence is `empty` → `structure_starts` →
+`structure_references` → `biomes` → `terrain` → `features` →
+`initialize_light` → `light` → `spawn` → `full`.
+The [26.4 graph](chunk-dependencies.md) includes a separate
+`noise_biomes` stage before `biomes`. Derive dependency distances and
+partial-save rules per provider. Reject incompatible inputs before
+mutation. Share algorithms only where same-version comparisons justify
+reuse. Avoid cloning the entire provider or branching per block on version.
+
+### Overlapping work
+
+The [26.4 decoration code](../../versions/java-26-4/src/neighborhood.rs)
+already applies one source to a mutable 3×3 window. Carry structure
+progress and the effects of earlier sources across calls. For a tree
+crossing from A into B, the next placement must see the leaves already
+written to B. Computing both targets from independent pristine copies can
+lose that history. Test A then B and B then A against the corresponding
+stock orders. Never force the two orders to yield the same world.
+
+Execute independent work in parallel. Coordinate overlapping writes through
+the host using the provider's dependencies. On failure or cancellation,
+discard uncommitted mutations and affected structure progress together.
+An obsolete request must not advance status or register duplicate effects
+when retried. A completed stage, an activated chunk and a durable save are
+three separate events.
+
+### Offline persistence
+
+The application uses [Hilbert traversal](generation-pipeline.md) to prioritize
+regions. It preserves dependency state across batch boundaries and resume.
+It encodes completed and supported partial records in the provider's native
+vanilla layout and publishes them through the save session. A
+[future export](version-support.md#deferred-exports) operates on a completed
+save. Live integration never requires a save conversion.
 
 ## Integrity boundaries
 
@@ -132,16 +209,12 @@ files. [Performance](performance.md) defines the evidence required for changes.
 
 ## Build and distribution
 
-Ship a headless CLI and a desktop build containing the same CLI and optional
-egui interface for Windows x86-64 and Linux x86-64. Build both without
-requiring a Minecraft installation or Java. Validate the headless dependency
-graph excludes GUI crates. The 26.4 profile is compiled in. The opt-in
-`gui` feature adds `crabgen-gui` alongside `crabgen`. It uses eframe's glow
-renderer, built-in fonts and clipboard integration, plus native folder
-dialogs through rfd. The Linux build enables X11 and Wayland. Native window,
-graphics, clipboard and dialog dependencies contain platform-specific unsafe
-code. The application uses only their safe interfaces. No additional GUI
-dependencies are required by the headless build.
+Ship the engine as a Rust library and the standalone application as a
+headless CLI and an optional desktop build for Windows and Linux x86-64.
+Build without a Minecraft installation or Java. Check the library and CLI
+dependency graphs independently from an all-features build. Only the GUI
+needs eframe, native dialogs, clipboard and windowing dependencies. Preserve
+Linux X11 and Wayland support and use safe Rust APIs for platform services.
 
 Use [GPL-3.0-only](../../LICENSE) across all first-party packages, including
 the [independently distributed Anvil library](anvil-library.md#independent-distribution).

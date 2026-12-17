@@ -1,6 +1,7 @@
 # Selection, traversal and generation
 
-**1.0.0 target.** The current [square planner](../../src/lib.rs) supplies
+**Standalone scheduling.** Rustolia uses [its own tickets and workers](architecture.md#rustolia)
+for the same generation stages. The current [square planner](../../src/lib.rs) supplies
 bounds, counts and lazy [region traversal](traversal.md). The [CPU pool](scheduler.md)
 accepts independent terrain tasks. A selection
 determines **which** chunks are requested. Traversal chooses **where to work
@@ -61,7 +62,7 @@ resume. Test ordering separately from the coverage set.
 
 ## Generate by stage and neighborhood
 
-The following are responsibilities for the 26.4 provider. Derive actual status
+The following apply to both version providers and their host. Derive status
 names, transitions, required radii and persistence from version evidence.
 Internal subdivisions do not imply a safe on-disk completion status.
 
@@ -114,12 +115,11 @@ for proving concurrency independently of throughput.
   support per stage, never hardcode one padding distance. Deduplicate work in
   flight, share read-only inputs and pin data until its consumers finish.
 - Make overlapping reads and writes explicit, including writers outside the
-  selection. Define stable source ordering for conflicting operations based on
-  version behavior. A lock alone only prevents data races. It does not choose
-  the correct winner. Preserve reads of earlier writes and the resulting random
-  draws. Do not merge final block lists in arbitrary worker order.
-- Independent tasks may run concurrently. Resolve conflicts by deterministic
-  dependencies or serialize the affected neighborhood. Ensure dependencies
+  selection. Respect the provider's dependencies and the actual history of
+  neighboring writes. Preserve the resulting random draws. Do not merge
+  final block lists in arbitrary worker order.
+- Independent tasks may run concurrently. Enforce required dependencies
+  or serialize the affected neighborhood. Ensure dependencies
   remain acyclic. Admit required neighbors even outside the current priority
   window. A stalled queue with unfinished tasks must expose the blocked keys.
 - Keep fresh support chunks transient unless the version requires persistence.
@@ -127,9 +127,9 @@ for proving concurrency independently of throughput.
   protected. Consume compatible partial state where available. If correct
   expansion would overwrite protected data or require unsupported blending,
   reject the operation with context.
-- Reconstruct or restore frontier state on resume. Different worker counts,
-  priority changes, queue interleavings and tile sizes must yield the same
-  decoded world for the same inputs and ordering revision.
+- Reconstruct or restore frontier state on resume. Compare deterministic
+  fields across workers and tile sizes for equivalent inputs and ordering.
+  Test variable outcomes against the [corresponding vanilla history](specification-1.0.md#generation-correctness).
 
 ## First test cases
 

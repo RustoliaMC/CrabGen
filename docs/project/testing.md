@@ -1,7 +1,9 @@
 # Testing CrabGen against vanilla
 
-Use the [test tools](../../test/README.md) to compare repeat runs of stock
-Minecraft Java Edition 26.4. The comparator can inspect completed experiments
+The priority is [live generation in Rustolia](#live-generation-in-rustolia).
+The [first 26.3 comparison](roadmap.md#first-263-comparison) needs fresh stock
+26.3 inputs. Keep the existing [test tools](../../test/README.md) and examples
+below as 26.4 controls. The comparator can inspect completed experiments
 without starting Java. For current Rust checks see [density and saved
 biomes](density-26.4.md), [terrain with carving](terrain-26.4.md),
 [heightmaps](heightmaps.md), [aquifers](aquifers.md), [ore veins](veins.md),
@@ -249,14 +251,43 @@ comparison separate from unit tests that use production Rust code.
 
 | Suite | Inputs and checks | Pass condition |
 |---|---|---|
+| [Live generation](#live-generation-in-rustolia) | Player movement, shared demand, cancellation, unload and restart on 26.3 | Verified stages match stock. Clients receive completed chunks, effects apply once and edits survive reload. |
 | Unit and property | Coordinates, shape membership, seed parsing, RNG vectors, palette packing, malformed records | Expected values hold at boundaries and failures leave valid input untouched |
 | Storage | Known regions, compressed streams, sidecars, entities, POI, metadata, interruption at each publication step | Independent readback and consistent recovery, no unintended changes |
-| Single-world parallelism (J5) | One job, dimension and region, with one and multiple CPU workers | Independent generation tasks overlap on distinct workers when allowed. Serial execution completes with identical decoded results. |
+| Single-world parallelism (J5) | One job, dimension and region, with one and multiple CPU workers | Independent generation tasks overlap on distinct workers when allowed. Serial runs match deterministic fields for the same inputs and placement history. |
 | Rust repeatability | Same world settings and inputs, different worker and tile counts, concurrent jobs, pauses, restart, debug and release on both operating systems | Zero differences in deterministic decoded output, including cross-region writes |
 | Vanilla compatibility | Repeated frozen reference runs and matching Rust selections, plus normal runs for simulation context | Stable fields agree exactly. Any variable behavior has an explained case and a regression check. |
-| [Vanilla save compatibility](version-support.md#vanilla-save-qualification) | Copies of native 26.4 saves from both Rust and stock Minecraft on each platform | Create, edit, extend, trim, compact, reopen and generate adjacent chunks without loss or unsolicited regeneration |
+| [Vanilla save compatibility](version-support.md#vanilla-save-qualification) | Copies of native saves from Rust and the matching stock release on each platform | Create, edit, extend, trim, compact, reopen and generate adjacent chunks without loss or unsolicited regeneration |
 | Interface | Same resolved request through CLI, batch, egui and local background control | Matching plans, output and errors. Reconnection preserves job identity and progress. |
 | Performance | [Square workloads and mixed jobs](performance.md) with independent output checks | Validated persisted output, bounded resource use and reproducible measurements |
+
+### Live generation in Rustolia
+
+Run this test from the first terrain integration and repeat as each stage
+moves to CrabGen. Record the Rustolia and CrabGen revisions, provider,
+settings, seed, coordinates and which implementation ran each stage.
+
+1. Use the [26.3 comparison](roadmap.md#first-263-comparison) to verify
+   the stage for the trial's settings. Keep the vanilla control separate.
+   Start Rustolia with an unexplored target outside the initial load area.
+   Confirm the target is absent from storage and memory.
+2. Move a player close enough to request the target. Trace the ticket,
+   required neighbors, worker, status changes and region commit. Compare
+   the CrabGen result before plugin edits. Verify callback order separately.
+   Confirm the client receives the completed chunk, can enter it and can
+   change a block. Record [live timings](performance.md#live-exploration).
+3. Approach a fresh region boundary with two players. Have one teleport
+   away mid-request. Verify the other receives the chunk and shared work
+   commits once. In a separate trial, unload and replace a holder while a
+   worker is outstanding. Release the old result and verify it changes
+   neither the new holder nor its neighbors.
+4. Unload, restart, revisit the edited chunk and explore an adjacent one.
+   Check that completed terrain is reused, the edit remains and no structures,
+   residents or pending ticks are duplicated.
+
+Report the tested stages and settings. A playable chunk assembled with
+remaining Rustolia stages is an integration milestone. Close G3 only after
+CrabGen supplies the whole sequence across the required profiles.
 
 ### Prove parallel work within a single job
 

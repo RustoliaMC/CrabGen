@@ -1,9 +1,29 @@
 # Performance and validation plan
 
-**Release objective.** Improve the time to a complete, usable save under a
-bounded resource budget. A fast partial terrain pass cannot qualify the full
-generator. The [interpolation experiment](#interpolation-experiment) measures
-one Rust stage. A full Rust versus vanilla comparison is still pending.
+**Prioritize player wait time and server tick impact during live exploration.**
+For standalone jobs, measure time to a complete usable save under a bounded
+resource budget. The [interpolation experiment](#interpolation-experiment)
+measures one Rust stage. Full comparisons are pending.
+
+## Live exploration
+
+Use the [Rustolia test](testing.md#live-generation-in-rustolia) from the
+first integrated stage. Repeat the same route through fresh terrain with
+one player, two players approaching the same area and a distant teleport.
+Pin the seed, settings, view and simulation distances, worker budget and
+hardware. Use stock 26.3 as the reference. Run the route through previously
+generated terrain separately to estimate the added tick cost of generation.
+
+- Measure from the first ticket requesting a missing chunk until Rustolia
+  activates it for play. Separate queue time, dependency waits, generation
+  and region commit. Record client receipt separately.
+- Report sample counts, median and 95th percentile for request latency and
+  tick duration. Include the longest tick, peak queue depth and memory use.
+  Count canceled, failed and merged requests separately.
+- Record which stages CrabGen supplied and validate the resulting chunks.
+  Report standalone throughput separately from the live results.
+
+The remaining experiments and benchmark protocol cover standalone operation.
 
 ## Interpolation experiment
 
@@ -115,8 +135,9 @@ this comparison.
 
 ## Benchmark protocol
 
-1. Use the [stock 26.4 Python controller](testing.md) as the only generation
-   baseline. Use frozen trials for generation diagnostics and normal trials for
+1. Use the matching stock Java release as the only generation baseline.
+   Keep the [26.4 controller](testing.md) results separate from 26.3.
+   Use frozen trials for generation diagnostics and normal trials for
    end-to-end timing. Keep save reload tests outside the timed runs.
 2. Run a warm-up separately. Alternate implementations, use fresh directories
    and repeat the timed case at least three times. Record raw times, median,
