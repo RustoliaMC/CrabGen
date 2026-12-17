@@ -23,6 +23,7 @@ fn affecting(id: &str) -> bool {
         || matches!(
             id,
             "minecraft:ancient_city"
+                | "minecraft:stronghold"
                 | "minecraft:trial_chambers"
                 | "minecraft:trail_ruins"
                 | "minecraft:pillager_outpost"
@@ -276,6 +277,14 @@ fn jigsaw_halos() {
         0,
         &[("forest_camp", [11, -11]), ("savanna_camp", [19, 11])],
     );
+}
+
+#[test]
+#[ignore = "requires CRABGEN_DATA_263 and CRABGEN_FAMILIES_263 with both strongholds"]
+fn stronghold_halos() {
+    let pack = DataPack::open_for(input("CRABGEN_DATA_263"), "26.3").unwrap();
+    family_cases(&pack, 12345, &[("stronghold", [-105, 124])]);
+    family_cases(&pack, 0, &[("stronghold_zero", [-13, -106])]);
 }
 
 #[test]

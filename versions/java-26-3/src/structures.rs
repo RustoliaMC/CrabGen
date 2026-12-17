@@ -8,6 +8,7 @@ mod jigsaws;
 mod links;
 mod mineshaft;
 mod ruins;
+mod strongholds;
 use ruins::OceanRuins;
 pub use ruins::RuinError;
 
@@ -19,7 +20,7 @@ use crabgen_worldgen::{
     jigsaw, mineshaft as mine, ocean_ruin,
     placement::{self, Grid, Spread},
     random::InvalidBound,
-    starts,
+    starts, stronghold,
     templates::Bounds,
     terrain::Terrain,
 };
@@ -27,7 +28,7 @@ pub use links::Linked;
 use mineshaft::Mineshafts;
 
 /// Implemented structure sets in query order.
-pub const SUPPORTED_SETS: [&str; 8] = [
+pub const SUPPORTED_SETS: [&str; 9] = [
     mine::SET,
     ocean_ruin::SET,
     jigsaws::SETS[0],
@@ -36,6 +37,7 @@ pub const SUPPORTED_SETS: [&str; 8] = [
     jigsaws::SETS[3],
     jigsaws::SETS[4],
     jigsaws::SETS[5],
+    strongholds::SET,
 ];
 
 /// Failed to resolve or link the selected 26.3 structure families.
@@ -53,6 +55,9 @@ pub enum Error {
     /// The jigsaw layout failed.
     #[error(transparent)]
     Jigsaw(#[from] jigsaw::Error),
+    /// The stronghold rings or layout could not be generated.
+    #[error(transparent)]
+    Stronghold(#[from] stronghold::Error),
     /// A placement grid or exclusion could not be evaluated.
     #[error(transparent)]
     Placement(#[from] placement::Error),
@@ -92,6 +97,7 @@ pub struct Structures<'a> {
     mines: Mineshafts<'a>,
     ruins: OceanRuins<'a>,
     jigsaws: jigsaws::Jigsaws<'a>,
+    strongholds: strongholds::Strongholds<'a>,
 }
 
 impl<'a> Structures<'a> {
@@ -111,6 +117,7 @@ impl<'a> Structures<'a> {
             mines: Mineshafts::new(data, terrain)?,
             ruins: OceanRuins::new(data, terrain)?,
             jigsaws: jigsaws::Jigsaws::new(data, terrain)?,
+            strongholds: strongholds::Strongholds::new(data, terrain)?,
         })
     }
 
@@ -138,6 +145,9 @@ impl<'a> Structures<'a> {
         for start in self.jigsaws.in_chunk(chunk)? {
             found.push(owner(Family::Jigsaw(start)));
         }
+        if let Some(start) = self.strongholds.in_chunk(chunk)? {
+            found.push(owner(Family::Stronghold(start)));
+        }
         Ok(found)
     }
 }
@@ -147,6 +157,7 @@ enum Family {
     Mine(mine::Start),
     Ruin(ocean_ruin::Start),
     Jigsaw(jigsaws::Start),
+    Stronghold(stronghold::Generated),
 }
 
 /// Unplaced accepted structure, retaining typed layout in memory.
@@ -165,6 +176,7 @@ impl Start {
             Family::Mine(start) => start.id(),
             Family::Ruin(start) => start.id(),
             Family::Jigsaw(start) => &start.id,
+            Family::Stronghold(_) => strongholds::ID,
         }
     }
 
@@ -181,11 +193,18 @@ impl Start {
             Family::Mine(start) => start.bounds(),
             Family::Ruin(start) => start.bounds(),
             Family::Jigsaw(start) => start.layout.bounds(),
+            Family::Stronghold(start) => start.bounds(),
         }
     }
 
     fn adjusts_terrain(&self) -> bool {
-        matches!(&self.family,Family::Jigsaw(start) if start.adjustment!=crabgen_worldgen::beardifier::Adjustment::None)
+        match &self.family {
+            Family::Stronghold(_) => true,
+            Family::Jigsaw(start) => {
+                start.adjustment != crabgen_worldgen::beardifier::Adjustment::None
+            }
+            Family::Mine(_) | Family::Ruin(_) => false,
+        }
     }
 
     /// Append one linked start's density inputs in child order.
@@ -197,6 +216,7 @@ impl Start {
         match &self.family {
             Family::Mine(_) | Family::Ruin(_) => Ok(()),
             Family::Jigsaw(start) => start.layout.contribute(inputs, start.adjustment),
+            Family::Stronghold(start) => start.contribute(inputs),
         }
     }
 
@@ -207,6 +227,7 @@ impl Start {
             Family::Jigsaw(start) => start.layout.children(),
             Family::Mine(start) => start.children(),
             Family::Ruin(start) => start.children(),
+            Family::Stronghold(start) => start.children(),
         };
         let children = children.into_iter().map(Tag::Compound).collect();
         Compound::from([

@@ -6,6 +6,12 @@ Pass each generated start to the same eight-chunk reference collection as other 
 
 ## Reproduction details
 
+The [shared layout and ring algorithms](../../crates/crabgen-worldgen/src/stronghold.rs)
+use the calling provider's settings. The 26.4 adapter checks the cache
+version before resolving all positions. The [26.3 provider](selected-structures-26.3.md#strongholds)
+resolves searches on demand with the preferred and eligible tags from
+its own cache.
+
 - A world-seeded legacy stream drives the distance and angle sequence. Each relocation forks the stream before the next position is chosen. A fresh climate cursor scans a 57 by 57 quart grid at Y zero, with X changing fastest. The resolver reservoir-samples preferred quarts without drawing for the first match. With no match it retains the initial ring position.
 - The eligibility check samples the selected chunk's minimum X and Z at Y zero. The preferred biome tag for relocation is distinct from the tag for accepting a start.
 - Layout attempts seed a fresh large-feature stream at the owner chunk. The initial staircase forces a five-way crossing. Later choices use the ordered weighted types, depth restrictions, remaining quotas and preceding successful draw. A failed collision test can fall through to another type on the same draw. Repeated types and types gated by depth trigger a new draw.

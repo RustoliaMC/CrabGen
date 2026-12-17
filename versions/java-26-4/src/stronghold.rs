@@ -4,10 +4,6 @@
 //! biome on a quart grid, then tests the start biome at the chunk origin.
 //! The preferred and eligible biome sets are separate.
 
-mod geometry;
-mod layout;
-mod nbt;
-mod rings;
 #[cfg(test)]
 mod tests;
 
@@ -15,13 +11,26 @@ use crate::{
     biomes::{BiomeId, Biomes},
     pieces::Generated,
     placement::{self, Placements},
-    templates::Bounds,
 };
 use crabgen_data::DataPack;
-use crabgen_worldgen::random::{InvalidBound, LegacyRandom, RandomSource, WorldgenRandom};
+use crabgen_worldgen::{random::InvalidBound, stronghold};
 use std::collections::BTreeSet;
 
-type Random = WorldgenRandom<LegacyRandom>;
+fn profile(data: &DataPack) -> Result<(), Error> {
+    if data.version() != "26.4" || data.data_version() != crabgen_data::DATA_VERSION {
+        return Err(Error::Field("DataVersion"));
+    }
+    Ok(())
+}
+
+fn convert(chunk: [i32; 2], start: &stronghold::Generated) -> Generated {
+    Generated::new(
+        chunk,
+        "minecraft:stronghold".into(),
+        start.bounds(),
+        start.children(),
+    )
+}
 
 /// Flat worlds use the same ring distribution with seed zero. A fixed
 /// preferred biome chooses one uniform block offset per horizontal axis.
@@ -29,6 +38,7 @@ pub(crate) fn flat_positions(
     data: &DataPack,
     placements: &Placements,
 ) -> Result<Vec<[i32; 2]>, Error> {
+    profile(data)?;
     let rule = data.worldgen("structure", "minecraft:stronghold")?;
     let tag = rule["biomes"].as_str().ok_or(Error::Field("biomes"))?;
     let settings = placements.strongholds();
@@ -37,21 +47,22 @@ pub(crate) fn flat_positions(
     {
         return Err(Error::Field("flat stronghold biome"));
     }
-    rings::generate(0, settings, |[x, z], random| {
-        let mut offset = |chunk: i32| -> Result<i32, Error> {
-            Ok((chunk * 16 + 8 - 112 + random.next_int_bound(225)?).div_euclid(16))
-        };
-        Ok([offset(x)?, offset(z)?])
-    })
+    Ok(
+        stronghold::origins(0, settings.distance, settings.spread, settings.count)?
+            .iter()
+            .map(stronghold::Origin::flat)
+            .collect::<Result<_, _>>()?,
+    )
 }
 
 pub(crate) fn flat_start(seed: i64, chunk: [i32; 2]) -> Result<Generated, Error> {
-    layout::generate_at(
+    let start = stronghold::Generated::generate(
         seed,
         chunk,
         crate::flat::GENERATOR_MIN_Y,
         crate::flat::SEA_LEVEL,
-    )
+    )?;
+    Ok(convert(chunk, &start))
 }
 
 /// A failure while resolving stronghold locations or building a layout.
@@ -66,6 +77,9 @@ pub enum Error {
     /// A draw requested a nonpositive bound.
     #[error(transparent)]
     Random(#[from] InvalidBound),
+    /// Ring settings or layout choices were invalid.
+    #[error(transparent)]
+    Layout(#[from] stronghold::Error),
     /// An unexpected or unsupported stock setting was found.
     #[error("invalid 26.4 stronghold field {0}")]
     Field(&'static str),
@@ -91,6 +105,7 @@ impl Strongholds {
         biomes: &Biomes,
         placements: &Placements,
     ) -> Result<Self, Error> {
+        profile(data)?;
         let rule = data.worldgen("structure", "minecraft:stronghold")?;
         let tag = rule["biomes"].as_str().ok_or(Error::Field("biomes"))?;
         let allowed = placement::biomes(data, tag)?;
@@ -103,10 +118,13 @@ impl Strongholds {
         };
         let preferred = ids(&rings.preferred_biomes)?;
         let eligible = ids(&allowed)?;
-        let positions = rings::generate(seed, rings, |at, random| {
-            let mut resolve = biomes.noise_cursor();
-            rings::relocate(at, random, |pos| preferred.contains(&resolve(pos)))
-        })?;
+        let positions = stronghold::origins(seed, rings.distance, rings.spread, rings.count)?
+            .iter()
+            .map(|origin| {
+                let mut resolve = biomes.noise_cursor();
+                origin.relocate(|pos| preferred.contains(&resolve(pos)))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
         let accepted = positions
             .iter()
             .copied()
@@ -136,7 +154,10 @@ impl Strongholds {
     pub fn in_chunk(&self, chunk: [i32; 2]) -> Result<Option<Generated>, Error> {
         self.accepted
             .contains(&chunk)
-            .then(|| layout::generate(self.seed, chunk))
+            .then(|| {
+                let start = stronghold::Generated::generate(self.seed, chunk, -64, 63)?;
+                Ok(convert(chunk, &start))
+            })
             .transpose()
     }
 }

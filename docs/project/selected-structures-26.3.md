@@ -81,6 +81,23 @@ abandoned camp (`beard_thin`), ancient city (`beard_box`), trail ruin
 expands its aggregate bounds by twelve blocks for reference discovery.
 Individual child bounds remain unchanged.
 
+## Strongholds
+
+The [26.3 provider](../../versions/java-26-3/src/structures/strongholds.rs)
+loads both biome tags and uses the [shared stronghold generator](../../crates/crabgen-worldgen/src/stronghold.rs).
+It draws 128 stock ring positions and forks a separate relocation stream
+for each one. The 112-block search can only reach chunks within seven
+chunks on both axes. A nearby query resolves that search once and caches
+its eligible owner or rejection in the seed's table.
+
+The relocation scans a 57 by 57 grid of unzoomed quart positions at Y 0
+and reservoir-samples matches to the preferred biome tag. A fresh cursor
+tests the relocated chunk's minimum X and Z at Y 0 for eligibility.
+Only a successful owner query generates the layout. Attempts without a
+portal room retry at the next seed. All pieces share the final height
+offset. The reference box is inflated by twelve blocks. Density uses
+the shifted piece boxes with `bury`, no ground delta and no junctions.
+
 ## Replay
 
 Capture the three [original controls](structures-26.3.md) first.
@@ -156,6 +173,18 @@ nearby chambers and a second snowy village, all 16 jigsaw starts and
 jigsaw links in total. Across these ten chunks the comparison matched
 983,040 terrain cells, 76,231 nonzero structure density samples and
 155 ordered marks.
+
+The stronghold controls in the same capture use both world seeds.
+
+```powershell
+cargo test --locked --release -p crabgen-java-26-3 --test structures stronghold_halos -- --ignored --nocapture
+```
+
+At seed 12345 the owner (−105, 124) had 115 pieces. At seed 0 the
+owner (−13, −106) had 226. All 341 children, both reference boxes and
+18 stronghold links matched. The two targets selected 28 and 35 rigid
+pieces respectively. Both matched all density samples, terrain fields
+and the 26 pending marks.
 
 ### Mixed adjustments
 

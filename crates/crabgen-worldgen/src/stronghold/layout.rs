@@ -4,11 +4,11 @@ use super::{
     Bounds, Error, Generated, Random, RandomSource,
     geometry::{Direction, Door, Kind, Piece},
 };
+use crate::random::LegacyRandom;
 use Kind::{
     Chest, Crossing, Filler, Five, Left, Library, Portal, Prison, Right, Stairs, Start, Straight,
     StraightStairs,
 };
-use crabgen_worldgen::random::LegacyRandom;
 
 #[derive(Clone, Copy)]
 struct Entry {
@@ -48,11 +48,7 @@ struct Layout {
     random: Random,
 }
 
-pub(super) fn generate(seed: i64, chunk: [i32; 2]) -> Result<Generated, Error> {
-    generate_at(seed, chunk, -64, 63)
-}
-
-pub(super) fn generate_at(
+pub(super) fn generate(
     seed: i64,
     chunk: [i32; 2],
     min_y: i32,
@@ -70,7 +66,7 @@ pub(super) fn generate_at(
             layout.expand(index)?;
         }
         if layout.pieces.iter().any(|piece| piece.kind == Portal) {
-            return layout.finish(chunk, min_y, sea_level);
+            return layout.finish(min_y, sea_level);
         }
         // A failed attempt cannot affect the next stream; increment the
         // world seed and reset the entire piece selection state.
@@ -161,7 +157,7 @@ impl Layout {
             .transpose()
     }
 
-    fn finish(mut self, chunk: [i32; 2], min_y: i32, sea_level: i32) -> Result<Generated, Error> {
+    fn finish(mut self, min_y: i32, sea_level: i32) -> Result<Generated, Error> {
         let mut bounds = self.pieces[0].bounds;
         for piece in &self.pieces[1..] {
             for i in 0..3 {
@@ -175,18 +171,16 @@ impl Layout {
             top += self.random.next_int_bound(limit - top)?;
         }
         let shift = top - bounds.max[1];
-        let pieces = self.pieces.into_iter().map(|p| p.tag(shift)).collect();
         bounds.min[1] += shift;
         bounds.max[1] += shift;
         let adjusted = Bounds {
             min: bounds.min.map(|v| v - 12),
             max: bounds.max.map(|v| v + 12),
         };
-        Ok(Generated::new(
-            chunk,
-            "minecraft:stronghold".into(),
-            adjusted,
-            pieces,
-        ))
+        Ok(Generated {
+            bounds: adjusted,
+            pieces: self.pieces,
+            shift,
+        })
     }
 }
