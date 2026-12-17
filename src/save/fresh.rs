@@ -1,7 +1,15 @@
 //! Deterministic metadata for a new Java 26.4 world.
 //!
-//! Construct both documents before publishing a save. The server may fall
+//! Construct all requested documents before publishing a save. The server may fall
 //! back to a random seed if it cannot read the generation settings.
+
+mod border;
+mod options;
+mod rules;
+
+pub use border::{BORDERS, WorldBorder};
+pub use options::{Difficulty, GameMode, Options};
+pub use rules::{GAME_RULES, GameRules, RuleValue};
 
 use super::Metadata;
 use crate::{
@@ -28,6 +36,46 @@ pub enum Error {
     /// The spawn block must lie inside the supported Overworld.
     #[error("Overworld spawn {0:?} lies outside the supported world bounds")]
     InvalidSpawn([i32; 3]),
+    /// The configured border excludes the intended spawn.
+    #[error("Overworld spawn {0:?} lies outside the configured border")]
+    OutsideBorder([i32; 3]),
+    /// Unknown player mode.
+    #[error("Expected survival, creative, adventure or spectator")]
+    GameMode,
+    /// Unknown difficulty.
+    #[error("Expected peaceful, easy, normal or hard")]
+    Difficulty,
+    /// The requested settings conflict with hardcore play.
+    #[error("Hardcore requires survival, hard difficulty, cheats disabled and no bonus chest")]
+    Hardcore,
+    /// An unavailable game rule.
+    #[error("Unknown game rule for the standard 26.4 vanilla pack")]
+    UnknownRule,
+    /// Wrong type for a boolean rule.
+    #[error("Game rule {0} requires true or false")]
+    Flag(&'static str),
+    /// Wrong type or range for an integer rule.
+    #[error("Game rule {name} requires an integer from {min} to {max}")]
+    Number {
+        /// Name without namespace.
+        name: &'static str,
+        /// Smallest accepted value.
+        min: i32,
+        /// Largest accepted value.
+        max: i32,
+    },
+    /// Invalid X or Z border center.
+    #[error("World border center must be finite and within ±29,999,984 blocks")]
+    BorderCenter,
+    /// Invalid side length.
+    #[error("World border size must be from 1 to 59,999,968 blocks")]
+    BorderSize,
+    /// Invalid border damage settings.
+    #[error("World border damage and safe distance must be finite and nonnegative")]
+    BorderDamage,
+    /// Invalid border warning settings.
+    #[error("World border warning distance and time must be nonnegative")]
+    BorderWarning,
 }
 
 /// Build the two gzip-ready documents for a new Overworld save.
@@ -54,6 +102,24 @@ pub enum Error {
 /// # Ok::<(), fresh::Error>(())
 /// ```
 pub fn metadata(settings: WorldSettings, name: &str, spawn: [i32; 3]) -> Result<Metadata, Error> {
+    metadata_with_options(settings, name, spawn, &Options::default())
+}
+
+/// Build the primary world documents for a fresh save with gameplay options.
+/// Supply the same options to [`Options::additional_files`] for any requested
+/// changes to game rules and borders. No documents are written by this function.
+///
+/// # Errors
+///
+/// Rejects invalid options, an invalid name, unsupported settings, and a
+/// spawn outside the world bounds or the configured world border.
+pub fn metadata_with_options(
+    settings: WorldSettings,
+    name: &str,
+    spawn: [i32; 3],
+    options: &Options,
+) -> Result<Metadata, Error> {
+    options.validate()?;
     if settings.version != JAVA_26_4 {
         return Err(Error::UnsupportedSettings(settings));
     }
@@ -66,10 +132,16 @@ pub fn metadata(settings: WorldSettings, name: &str, spawn: [i32; 3]) -> Result<
     if !heights.contains(&i64::from(y)) || ChunkPlan::square(1, x, z).is_err() {
         return Err(Error::InvalidSpawn(spawn));
     }
+    if options
+        .border
+        .is_some_and(|border| !border.contains([x, z]))
+    {
+        return Err(Error::OutsideBorder(spawn));
+    }
     Ok(Metadata {
         settings,
-        level: level(name, spawn),
-        generation: generation(settings),
+        level: level(name, spawn, options),
+        generation: generation(settings, options.bonus_chest),
     })
 }
 
@@ -100,7 +172,7 @@ fn text(value: &str) -> Tag {
     Tag::String(value.to_owned())
 }
 
-fn level(name: &str, spawn: [i32; 3]) -> Document {
+fn level(name: &str, spawn: [i32; 3], options: &Options) -> Document {
     let version = JAVA_26_4.data_version();
     let release = compound([
         ("Id", Tag::Int(version)),
@@ -109,8 +181,8 @@ fn level(name: &str, spawn: [i32; 3]) -> Document {
         ("Snapshot", Tag::Byte(0)),
     ]);
     let difficulty = compound([
-        ("difficulty", text("easy")),
-        ("hardcore", Tag::Byte(0)),
+        ("difficulty", Tag::String(options.difficulty.to_string())),
+        ("hardcore", Tag::Byte(i8::from(options.hardcore))),
         ("locked", Tag::Byte(0)),
     ]);
     let disabled = vec![
@@ -138,9 +210,9 @@ fn level(name: &str, spawn: [i32; 3]) -> Document {
         ),
         ("DataPacks", packs),
         ("LevelName", text(name)),
-        ("GameType", Tag::Int(0)),
+        ("GameType", Tag::Int(options.mode.id())),
         ("difficulty_settings", difficulty),
-        ("allowCommands", Tag::Byte(0)),
+        ("allowCommands", Tag::Byte(i8::from(options.cheats))),
         ("WasModded", Tag::Byte(0)),
         ("ServerBrands", Tag::List(TagType::String, Vec::new())),
         ("LastPlayed", Tag::Long(0)),
@@ -171,7 +243,7 @@ fn multi_noise(preset: &str) -> Tag {
     ])
 }
 
-fn generation(settings: WorldSettings) -> Document {
+fn generation(settings: WorldSettings, bonus_chest: bool) -> Document {
     // The Nether and End dimension types differ from their noise settings IDs.
     let nether = "minecraft:nether";
     let overworld = match settings.preset.noise() {
@@ -198,7 +270,7 @@ fn generation(settings: WorldSettings) -> Document {
             "generate_structures",
             Tag::Byte(i8::from(settings.structures)),
         ),
-        ("bonus_chest", Tag::Byte(0)),
+        ("bonus_chest", Tag::Byte(i8::from(bonus_chest))),
         ("dimensions", dimensions),
     ]);
     Document {
