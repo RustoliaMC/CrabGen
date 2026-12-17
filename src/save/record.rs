@@ -51,6 +51,16 @@ pub(crate) fn decode(
     dimension: Dimension,
 ) -> Result<Document, RecordError> {
     let doc = crabgen_nbt::decode(bytes, Limits::default())?;
+    validate(&doc, pos, store, dimension)?;
+    Ok(doc)
+}
+
+pub(super) fn validate(
+    doc: &Document,
+    pos: ChunkPos,
+    store: Store,
+    dimension: Dimension,
+) -> Result<(), RecordError> {
     let root = &doc.root;
     let version = root
         .get("DataVersion")
@@ -74,7 +84,7 @@ pub(crate) fn decode(
                 .ok_or(RecordError::Field("Sections"))?;
         }
     }
-    Ok(doc)
+    Ok(())
 }
 
 fn terrain(root: &Compound, pos: ChunkPos, dimension: Dimension) -> Result<(), RecordError> {
