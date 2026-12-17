@@ -40,8 +40,36 @@ def audit(world):
             "Wrong level metadata")
     seed, structures = profile(world)
     first = -16 if seed == 0 else 1008
+    audit_support(world, first)
     print(f"Seed {seed}, structures {structures}, chunks {first} through {first+31}", flush=True)
     return first
+
+
+def audit_support(world, first):
+    """A control has no neighbors. A supported trial has all three rings."""
+    counts = Counter()
+    for z in range(first - 3, first + 35):
+        for x in range(first - 3, first + 35):
+            radius = max(first - x, first - z, x - first - 31, z - first - 31)
+            if radius < 1:
+                continue
+            chunk = compare.read(world / DIM / "region", x, z)
+            if chunk is None:
+                continue
+            stage = "minecraft:terrain" if radius == 3 else "minecraft:initialize_light"
+            require(chunk.get("status") == stage and chunk.get("DataVersion") == 5136
+                    and (chunk.get("xPos"), chunk.get("zPos")) == (x, z),
+                    f"Invalid partial status at {x},{z}")
+            require("isLightOn" not in chunk and "entities" in chunk and len(chunk["Heightmaps"]) == 6
+                    and len(chunk["sections"]) == 24
+                    and all(("noise_biomes" in s) == (radius == 3) for s in chunk["sections"])
+                    and all("keepPacked" not in b for b in chunk["block_entities"])
+                    and compare.read(world / DIM / "entities", x, z) is None,
+                    f"Wrong partial contents at {x},{z}")
+            counts[stage] += 1
+    require(not counts or counts == {"minecraft:terrain": 148, "minecraft:initialize_light": 272},
+            f"Incomplete support rings {counts}")
+    print("Partial records", counts, flush=True)
 
 
 def difference(world, reference, first, report):
@@ -87,12 +115,13 @@ def witness(world, file, first):
     """Tag each terrain record in the copy to detect silent regeneration."""
     rx, rz = map(int, file.stem.split(".")[1:])
     raw = bytearray(8192)
-    for z in range(first, first+32):
-        for x in range(first, first+32):
-            if (x // 32, z // 32) != (rx, rz):
-                continue
+    for z in range(rz * 32, (rz+1) * 32):
+        for x in range(rx * 32, (rx+1) * 32):
             chunk = compare.read(world / DIM / "region", x, z)
-            chunk["InhabitedTime"] = nbtlib.Long(counter(x, z, first))
+            if chunk is None:
+                continue
+            if first <= x < first+32 and first <= z < first+32:
+                chunk["InhabitedTime"] = nbtlib.Long(counter(x, z, first))
             buf = io.BytesIO()
             chunk.write(buf)
             body = b"\x02" + zlib.compress(buf.getvalue())

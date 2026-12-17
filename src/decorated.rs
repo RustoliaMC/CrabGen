@@ -46,6 +46,9 @@ pub struct Report {
     pub missing: BTreeSet<String>,
     /// Ordered by the plan's region traversal, independent of CPU scheduling.
     pub records: Vec<Record>,
+    /// Neighboring progress needed to avoid repeating completed decoration.
+    /// These records are partial and never count towards target coverage.
+    pub support: Vec<Record>,
 }
 
 /// Failure aborting a trial before any records can be published.
@@ -88,6 +91,12 @@ pub enum Error {
     /// Malformed terrain record.
     #[error(transparent)]
     Complete(#[from] complete::Error),
+    /// Could not recover noise biome labels for an outer terrain record.
+    #[error(transparent)]
+    Biomes(#[from] crabgen_java_26_4::biomes::Error),
+    /// Malformed pre-zoom biome field.
+    #[error(transparent)]
+    Proto(#[from] crate::save::proto::Error),
     /// Invalid mob or cart entity record.
     #[error(transparent)]
     Entity(#[from] crate::save::entities::Error),
@@ -119,6 +128,15 @@ impl Grid {
             width: side(first[0], last[0])?,
             depth: side(first[1], last[1])?,
         })
+    }
+
+    fn stage(&self, at: [i32; 2]) -> Option<record::Stage<'static>> {
+        let [x, z] = [0, 1].map(|k| (at[k] - self.first[k]).min(self.last[k] - at[k]));
+        match x.min(z) {
+            0 => Some(record::Stage::Terrain),
+            1 | 2 => Some(record::Stage::InitializeLight),
+            _ => None,
+        }
     }
 
     fn positions(&self) -> impl Iterator<Item = [i32; 2]> {
@@ -258,11 +276,56 @@ impl Trial {
             slots += events.iter().map(Vec::len).sum::<usize>();
         }
         let missing = missing(&grid, tile.as_ref())?;
-        let lights = light::Rules::load(data, source.blocks())?;
-        let points = poi::Rules::load(data, source.blocks())?;
-        let positions = self.plan.regions().flat_map(|mask| mask.chunks());
-        let count = usize::try_from(self.plan.chunk_count()).map_err(|_| Error::Bounds)?;
-        let records = parallel(
+        let context = Encoding {
+            source: &source,
+            grid: &grid,
+            chunks: &chunks,
+            tile: tile.as_ref(),
+            pass: pass.as_ref(),
+            lights: light::Rules::load(data, source.blocks())?,
+            points: poi::Rules::load(data, source.blocks())?,
+        };
+        let records = context.selected(&self.plan, pool, stop)?;
+        let support = context.neighbors(pool, stop)?;
+        Ok(Report {
+            prepared: chunks.len(),
+            slots,
+            missing,
+            records,
+            support,
+        })
+    }
+}
+
+struct Encoding<'a> {
+    source: &'a Terrain,
+    grid: &'a Grid,
+    chunks: &'a [DecorationChunk],
+    tile: Option<&'a Tile>,
+    pass: Option<&'a StructurePass<'a>>,
+    lights: light::Rules,
+    points: poi::Rules,
+}
+
+impl Encoding<'_> {
+    fn tag(&self, at: [i32; 2]) -> Result<crabgen_nbt::Compound, Error> {
+        if let (Some(tile), Some(pass)) = (self.tile, self.pass) {
+            record::placed_tag(tile, pass, at)
+        } else {
+            Ok(pieces::structures(at, &[])?)
+        }
+    }
+
+    fn selected(
+        &self,
+        plan: &ChunkPlan,
+        pool: &mut Pool,
+        stop: &Cancellation,
+    ) -> Result<Vec<Record>, Error> {
+        let lights = &self.lights;
+        let positions = plan.regions().flat_map(|mask| mask.chunks());
+        let count = usize::try_from(plan.chunk_count()).map_err(|_| Error::Bounds)?;
+        parallel(
             pool,
             stop,
             positions,
@@ -271,22 +334,41 @@ impl Trial {
             |_| lights.worker(),
             |worker, pos| {
                 let at = [pos.x, pos.z];
-                let window = grid.neighbors(&chunks, at)?;
+                let window = self.grid.neighbors(self.chunks, at)?;
                 let lit = worker.compute(window.map(|chunk| chunk.terrain().blocks.as_slice()))?;
-                let tag = if let (Some(tile), Some(pass)) = (&tile, &pass) {
-                    record::placed_tag(tile, pass, at)?
-                } else {
-                    pieces::structures(at, &[])?
-                };
-                record::encode(&source, window[4], &lit, &points, tag)
+                record::encode(
+                    self.source,
+                    window[4],
+                    record::Stage::Full(&lit),
+                    &self.points,
+                    self.tag(at)?,
+                )
             },
-        )?;
-        Ok(Report {
-            prepared: chunks.len(),
-            slots,
-            missing,
-            records,
-        })
+        )
+    }
+
+    fn neighbors(&self, pool: &mut Pool, stop: &Cancellation) -> Result<Vec<Record>, Error> {
+        let border = self
+            .chunks
+            .iter()
+            .filter_map(|chunk| {
+                let at = chunk.terrain().position;
+                let stage = self.grid.stage(at)?;
+                Some((chunk, at, stage))
+            })
+            .collect::<Vec<_>>();
+        let count = border.len();
+        parallel(
+            pool,
+            stop,
+            border.into_iter(),
+            count,
+            8 << 20,
+            |_| (),
+            |(), (chunk, at, stage)| {
+                record::encode(self.source, chunk, stage, &self.points, self.tag(at)?)
+            },
+        )
     }
 }
 
