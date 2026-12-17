@@ -10,6 +10,7 @@ pub mod corals;
 pub mod decoration;
 pub mod density;
 pub mod deposits;
+pub mod end;
 pub mod extensions;
 mod feature_values;
 pub mod fossils;

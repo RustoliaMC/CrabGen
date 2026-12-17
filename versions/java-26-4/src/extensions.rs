@@ -21,6 +21,7 @@ use crabgen_worldgen::{
     noise::NormalNoise,
     random::{InvalidBound, PositionalRandom, RandomSource, Xoroshiro, XoroshiroFactory},
 };
+pub(crate) use temperature::Simplex;
 pub use temperature::Temperature;
 
 const SEA_LEVEL: i32 = 63;
