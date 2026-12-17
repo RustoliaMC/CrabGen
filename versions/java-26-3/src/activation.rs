@@ -10,6 +10,7 @@ mod blocks;
 mod bubbles;
 mod lichen;
 mod mushrooms;
+mod water;
 mod window;
 pub use bubbles::{Change, Transition};
 pub use window::Column;
@@ -41,6 +42,8 @@ pub enum Kind {
     BubbleColumn,
     /// A scheduled source water fluid tick.
     Water,
+    /// A flowing water request has a separate key in the saved fluid queue.
+    FlowingWater,
 }
 
 impl Kind {
@@ -52,6 +55,7 @@ impl Kind {
             Self::Sand => "minecraft:sand",
             Self::BubbleColumn => "minecraft:bubble_column",
             Self::Water => "minecraft:water",
+            Self::FlowingWater => "minecraft:flowing_water",
         }
     }
 
@@ -60,7 +64,7 @@ impl Kind {
     pub const fn delay(self) -> i32 {
         match self {
             Self::Gravel | Self::Sand => 2,
-            Self::Water | Self::BubbleColumn => 5,
+            Self::Water | Self::FlowingWater | Self::BubbleColumn => 5,
         }
     }
 }
@@ -125,6 +129,7 @@ pub struct Rules {
     supports: Vec<mushrooms::Support>,
     dry_lichen: [Option<StateId>; 64],
     polished_tuff: Option<StateId>,
+    water: Option<water::Palette>,
 }
 
 // A trace sink used by the independent stock replay. Production uses ().
@@ -237,11 +242,14 @@ where
                     return Err(Error::Offset(offset));
                 }
                 let v = i32::from(offset);
-                self.visit([
-                    chunk[0] * 16 + (v & 15),
-                    (section - 4) * 16 + ((v >> 4) & 15),
-                    chunk[1] * 16 + (v >> 8),
-                ])?;
+                self.visit(
+                    [
+                        chunk[0] * 16 + (v & 15),
+                        (section - 4) * 16 + ((v >> 4) & 15),
+                        chunk[1] * 16 + (v >> 8),
+                    ],
+                    row,
+                )?;
             }
         }
         Ok(())
@@ -289,7 +297,7 @@ where
         }
     }
 
-    fn visit(&mut self, pos: Pos) -> Result<(), Error> {
+    fn visit(&mut self, pos: Pos, row: &[u16]) -> Result<(), Error> {
         let (id, state) = self.lookup(pos)?;
         self.trace.mark(pos);
         if state.contains_water_source() || state == Cell::Lava {
@@ -300,6 +308,9 @@ where
                 } else {
                     neighbor.contains_water_source()
                 };
+                if state == Cell::Source && neighbor == Cell::Air && face != DOWN {
+                    return self.spread_one(pos, id, face, row);
+                }
                 if !neighbor.sturdy() && !same_source {
                     return Err(Error::Deferred(pos));
                 }

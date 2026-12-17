@@ -1,5 +1,4 @@
-//! Small overlay for downward bubble columns over magma. Only validated
-//! source water may change. Neighbor callbacks see earlier writes.
+//! Downward bubble columns over magma. Neighbor callbacks see earlier writes.
 
 use super::{
     Cell, DOWN, Error, Kind, Overlay, Pass, Plan, Pos, Rules, SHAPES, StateId, Trace, UP, add,
@@ -22,14 +21,14 @@ pub struct Change {
 #[derive(Debug, Default, PartialEq, Eq)]
 #[must_use]
 pub struct Transition {
-    /// Ordered replacements, including bubble columns and failed survival checks.
+    /// Ordered replacements, including bubbles, water flow and survival checks.
     pub changes: Vec<Change>,
     /// Includes scheduling requests from callbacks on neighboring blocks.
     pub queues: Plan,
 }
 
 impl Rules {
-    /// Plan a complete activation including confined source water over magma.
+    /// Plan a complete activation including bubble columns and enclosed water flow.
     /// The lookup and queue callbacks have the same contract as [`Self::plan`].
     /// Hold the original state snapshot until all changes and ticks are
     /// validated. Each callback may read earlier changes through a private

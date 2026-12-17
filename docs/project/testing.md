@@ -290,7 +290,8 @@ with each recorded stock result. For pending work, use the
 [activation controls](activation-26.3.md) to separate full chunk creation
 from promotion to a ticking chunk. Run the [paired bubble replay](bubble-edge-26.3.md)
 for ticks delivered across a boundary. Check [dry lichen shape changes](lichen-26.3.md)
-on repeated marks and complete removal. Check the [same pair through a
+on repeated marks and complete removal. Verify [enclosed water flow](water-26.3.md)
+against all four frozen saves. Check the [same pair through a
 player restart](bubble-edge-26.3.md#player-delivery-and-restart).
 Compare [nine owner snapshots](window-26.3.md)
 and [a frozen square](square-26.3.md) separately. Track exact matches to

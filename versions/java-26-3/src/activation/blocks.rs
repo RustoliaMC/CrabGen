@@ -157,6 +157,7 @@ impl Rules {
             supports,
             dry_lichen,
             polished_tuff: blocks.default_state("minecraft:polished_tuff"),
+            water: Some(super::water::Palette::load(blocks)?),
             air: blocks
                 .default_state("minecraft:air")
                 .ok_or(Error::Registry)?,

@@ -131,7 +131,7 @@ fn check_queues(edge: &Value, plan: &Plan, events: &Events) {
         let mut east = edge["receiver_before"][key].as_array().unwrap().clone();
         assert!(west.is_empty() && east.is_empty());
         for &tick in &plan.ticks {
-            if (tick.kind == Kind::Water) != fluid {
+            if matches!(tick.kind, Kind::Water | Kind::FlowingWater) != fluid {
                 continue;
             }
             let [x, _, z] = tick.position;
@@ -200,7 +200,7 @@ fn stock_edge() {
     let states = original(&edge);
     let read = |at| states.get(&at).copied();
     let pending = |kind, at| {
-        let key = if kind == Kind::Water {
+        let key = if matches!(kind, Kind::Water | Kind::FlowingWater) {
             "fluid_ticks"
         } else {
             "block_ticks"

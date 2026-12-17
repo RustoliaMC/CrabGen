@@ -1,6 +1,7 @@
 mod edge;
 mod lichen;
 mod shapes;
+mod water;
 mod window;
 
 use super::*;
@@ -13,6 +14,7 @@ fn rules() -> Rules {
         dragging: StateId::new(6),
         dry_lichen: [None; 64],
         polished_tuff: None,
+        water: None,
         air: StateId::new(0),
         supports: vec![mushrooms::Support::Unknown, mushrooms::Support::Solid],
         states: vec![
@@ -207,7 +209,7 @@ impl Trace for Events {
         assert_eq!(tick.order as usize, self.attempts.len());
         self.attempts.push(json!([
             self.marks.len() - 1,
-            tick.kind == Kind::Water,
+            matches!(tick.kind, Kind::Water | Kind::FlowingWater),
             accepted,
             saved(tick)
         ]));
@@ -233,7 +235,7 @@ fn check_case(rules: &Rules, chunk: [i32; 2], case: &Value) -> Option<Plan> {
     assert_eq!(states.len(), cells.len());
     let read = |at| states.get(&at).copied();
     let pending = |kind: Kind, at| {
-        let key = if kind == Kind::Water {
+        let key = if matches!(kind, Kind::Water | Kind::FlowingWater) {
             "fluid_ticks"
         } else {
             "block_ticks"
@@ -274,7 +276,7 @@ fn check_case(rules: &Rules, chunk: [i32; 2], case: &Value) -> Option<Plan> {
         saved_ticks.extend(
             plan.ticks
                 .iter()
-                .filter(|t| (t.kind == Kind::Water) == fluid)
+                .filter(|t| matches!(t.kind, Kind::Water | Kind::FlowingWater) == fluid)
                 .copied()
                 .map(saved),
         );
