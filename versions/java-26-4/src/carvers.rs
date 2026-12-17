@@ -14,6 +14,7 @@ use crabgen_data::DataPack;
 use crabgen_worldgen::random::{InvalidBound, LegacyRandom, RandomSource, WorldgenRandom};
 
 use config::Entry;
+pub(crate) use geometry::sin;
 
 /// Invalid normal Overworld input or a failed positional draw.
 #[derive(Debug, thiserror::Error)]

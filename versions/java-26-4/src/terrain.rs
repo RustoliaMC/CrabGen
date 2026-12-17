@@ -130,6 +130,12 @@ impl Terrain {
         })
     }
 
+    /// Signed world seed for subsequent feature and structure placement.
+    #[must_use]
+    pub const fn seed(&self) -> i64 {
+        self.seed
+    }
+
     /// Block registry used by every chunk in this world.
     #[must_use]
     pub fn blocks(&self) -> &BlockRegistry {

@@ -178,6 +178,47 @@ impl Rules {
         self.entries.get(usize::from(id.get())).copied()
     }
 
+    // The caller owns a complete validated chunk. Only removing the top
+    // contributing state can require a downward scan. The WG maps are
+    // separate snapshots, fixed before the first decoration write.
+    pub(crate) fn replace(
+        &self,
+        maps: &mut Heightmaps,
+        states: &mut [StateId],
+        cell: usize,
+        new: StateId,
+    ) -> Option<StateId> {
+        let next = self.predicates(new)?;
+        let old = *states.get(cell)?;
+        if old == new {
+            return Some(old);
+        }
+        let before = self.predicates(old)?;
+        let column = cell % COLUMNS;
+        let height = u16::try_from(cell / COLUMNS + 1)
+            .ok()
+            .filter(|n| *n <= HEIGHT)?;
+        for kind in Kind::ALL {
+            if next.matches(kind) == before.matches(kind) {
+                continue;
+            }
+            let top = &mut maps.0[kind as usize].relative[column];
+            if next.matches(kind) {
+                *top = (*top).max(height);
+            } else if *top == height {
+                *top = (1..height)
+                    .rev()
+                    .find(|&h| {
+                        let below = states[column + COLUMNS * usize::from(h - 1)];
+                        self.entries[usize::from(below.get())].matches(kind)
+                    })
+                    .unwrap_or(0);
+            }
+        }
+        states[cell] = new;
+        Some(old)
+    }
+
     /// Compute all four maps from a contiguous chunk of registry IDs.
     ///
     /// Start at Y = −64. Within each layer X varies fastest, then Z.

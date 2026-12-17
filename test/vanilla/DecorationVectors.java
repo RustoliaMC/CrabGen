@@ -41,7 +41,7 @@ import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
 import net.minecraft.world.level.levelgen.RandomState;
 
 class DecorationVectors {
-    private static RegistryAccess.Frozen loadRegistries() {
+    static RegistryAccess.Frozen loadRegistries() {
         // Load the same dynamic registries and tags as the unmodified server.
         var builtin = RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY);
         try (var resources = new MultiPackResourceManager(PackType.SERVER_DATA,

@@ -136,7 +136,7 @@ class TerrainVectors {
         }
     }
 
-    private static ProtoChunk prepareBiomes(RandomState state, NoiseBasedChunkGenerator generator,
+    static ProtoChunk prepareBiomes(RandomState state, NoiseBasedChunkGenerator generator,
                                              LevelHeightAccessor height, PalettedContainerFactory palettes,
                                              ChunkPos position) {
         // The game's block lookup uses quart samples from neighboring chunks.
@@ -159,7 +159,7 @@ class TerrainVectors {
         return chunk;
     }
 
-    private static void materialize(RandomState state, NoiseBasedChunkGenerator generator, Method create,
+    static void materialize(RandomState state, NoiseBasedChunkGenerator generator, Method create,
                                     ProtoChunk chunk, boolean carve) throws Exception {
         var pos = chunk.getPos();
         var volume = new DensityVolume(16, chunk.getHeight(), 16, pos.getMinBlockX(), chunk.getMinY(), pos.getMinBlockZ());

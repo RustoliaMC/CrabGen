@@ -1,0 +1,188 @@
+// Java 26.4 integration probe. See docs/project/neighborhood.md.
+// Generate overlapping ore slots in carved terrain with structures off.
+import java.io.BufferedOutputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Proxy;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.SharedConstants;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.server.Bootstrap;
+import net.minecraft.util.context.ContextMap;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.LevelHeightAccessor;
+import net.minecraft.world.level.WorldGenLevel;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.FeatureSorter;
+import net.minecraft.world.level.biome.MultiNoiseBiomeSource;
+import net.minecraft.world.level.biome.MultiNoiseBiomeSourceParameterLists;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.PalettedContainerFactory;
+import net.minecraft.world.level.chunk.ProtoChunk;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
+import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
+import net.minecraft.world.level.levelgen.RandomState;
+import net.minecraft.world.level.levelgen.WorldgenRandom;
+import net.minecraft.world.level.levelgen.XoroshiroRandomSource;
+import net.minecraft.world.level.levelgen.densityfunction.DensityVolume;
+import net.minecraft.world.level.levelgen.feature.OreFeature;
+import net.minecraft.world.level.levelgen.feature.ScatteredOreFeature;
+import net.minecraft.world.level.levelgen.placement.FeaturePlacer;
+
+class NeighborhoodVectors {
+    private final Map<ChunkPos, ProtoChunk> chunks = new HashMap<>();
+    private final NoiseBasedChunkGenerator generator;
+    private final long seed;
+    private final WorldGenLevel level;
+
+    NeighborhoodVectors(RegistryAccess.Frozen registry, long seed, int cx, int cz) throws Exception {
+        this.seed = seed;
+        var preset = registry.lookupOrThrow(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST)
+                .getOrThrow(MultiNoiseBiomeSourceParameterLists.OVERWORLD);
+        var profile = registry.lookupOrThrow(Registries.NOISE_SETTINGS).getOrThrow(NoiseGeneratorSettings.OVERWORLD);
+        generator = new NoiseBasedChunkGenerator(MultiNoiseBiomeSource.createFromPreset(preset), profile);
+        var palettes = PalettedContainerFactory.create(registry.lookupOrThrow(Registries.BIOME));
+        var state = RandomState.createForTesting(registry.lookupOrThrow(Registries.NOISE), seed, profile.value());
+        var height = LevelHeightAccessor.create(-64, 384);
+        var create = NoiseBasedChunkGenerator.class.getDeclaredMethod("createNoiseChunk",
+                RandomState.class, DensityVolume.class, ContextMap.class);
+        create.setAccessible(true);
+        for (int z = cz - 1; z <= cz + 2; ++z) {
+            for (int x = cx - 1; x <= cx + 2; ++x) {
+                var pos = new ChunkPos(x, z);
+                var chunk = TerrainVectors.prepareBiomes(state, generator, height, palettes, pos);
+                TerrainVectors.materialize(state, generator, create, chunk, true);
+                Heightmap.primeHeightmaps(chunk, ChunkStatus.FINAL_HEIGHTMAPS);
+                Heightmap.copyHeightmap(chunk, Heightmap.Types.WORLD_SURFACE, Heightmap.Types.WORLD_SURFACE_WG);
+                Heightmap.copyHeightmap(chunk, Heightmap.Types.OCEAN_FLOOR, Heightmap.Types.OCEAN_FLOOR_WG);
+                chunk.setPersistedStatus(ChunkStatus.TERRAIN);
+                chunks.put(pos, chunk);
+            }
+        }
+        level = (WorldGenLevel) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{WorldGenLevel.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getMinY" -> -64;
+                    case "getHeight" -> args == null ? 384 : getHeight((Heightmap.Types)args[0],
+                            (int)args[1], (int)args[2]);
+                    case "getChunk" -> chunk((int)args[0], (int)args[1]);
+                    case "getBlockState" -> at((BlockPos)args[0]).getBlockState((BlockPos)args[0]);
+                    case "getBiome" -> {
+                        var pos = (BlockPos)args[0];
+                        yield at(pos).getBiome(pos.getX(), pos.getY(), pos.getZ());
+                    }
+                    case "ensureCanWrite" -> true;
+                    case "setBlock" -> {
+                        var pos = (BlockPos)args[0];
+                        at(pos).setBlockState(pos, (BlockState)args[1], (int)args[2]);
+                        yield true;
+                    }
+                    default -> InvocationHandler.invokeDefault(proxy, method, args);
+                });
+    }
+
+    private ProtoChunk chunk(int x, int z) {
+        var found = chunks.get(new ChunkPos(x, z));
+        if (found == null) throw new AssertionError("Read outside terrain " + x + "," + z);
+        return found;
+    }
+
+    private ProtoChunk at(BlockPos pos) {
+        return chunk(pos.getX() >> 4, pos.getZ() >> 4);
+    }
+
+    private int getHeight(Heightmap.Types type, int x, int z) {
+        return 1 + chunk(x >> 4, z >> 4).getHeight(type, x, z);
+    }
+
+    private void decorate(DataOutputStream out, int cx, int cz) throws IOException {
+        var biomes = new HashSet<Holder<Biome>>();
+        for (int z = cz - 1; z <= cz + 1; ++z) {
+            for (int x = cx - 1; x <= cx + 1; ++x) chunk(x, z).collectBiomesInPalette(biomes);
+        }
+        var order = List.copyOf(generator.getBiomeSource().possibleBiomes());
+        var table = FeatureSorter.buildFeaturesPerStep(order,
+                b -> b.value().getGenerationSettings().features(), true);
+        var placer = new FeaturePlacer(level, generator);
+        var origin = new BlockPos(cx * 16, -64, cz * 16);
+        var random = new WorldgenRandom(new XoroshiroRandomSource(0L));
+        long decoration = random.setDecorationSeed(seed, origin.getX(), origin.getZ());
+        for (int step = 0; step < table.size(); ++step) {
+            var group = table.get(step);
+            for (var slot : group.features()) {
+                var feature = slot.feature().value();
+                if (!(feature instanceof OreFeature || feature instanceof ScatteredOreFeature)) continue;
+                if (biomes.stream().noneMatch(b -> b.value().getGenerationSettings().hasFeature(slot))) continue;
+                int index = group.indexMapping().applyAsInt(slot);
+                random.setFeatureSeed(decoration, index, step);
+                int before = random.getCount();
+                boolean success = placer.placeWithBiomeCheck(slot, random, origin);
+                out.writeByte(step);
+                out.writeShort(index);
+                out.writeBoolean(success);
+                out.writeInt(random.getCount() - before);
+            }
+        }
+        out.writeByte(255);
+    }
+
+    private void dump(DataOutputStream out, int cx, int cz) throws IOException {
+        var pos = new BlockPos.MutableBlockPos();
+        for (int z = cz - 1; z <= cz + 2; ++z) {
+            for (int x = cx - 1; x <= cx + 2; ++x) {
+                var chunk = chunk(x, z);
+                for (int y = -64; y < 320; ++y) {
+                    for (int dz = 0; dz < 16; ++dz) {
+                        for (int dx = 0; dx < 16; ++dx) {
+                            pos.set(16 * x + dx, y, 16 * z + dz);
+                            out.writeShort(Block.getId(chunk.getBlockState(pos)));
+                        }
+                    }
+                }
+                for (var kind : List.of(Heightmap.Types.WORLD_SURFACE, Heightmap.Types.OCEAN_FLOOR,
+                        Heightmap.Types.MOTION_BLOCKING, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+                        Heightmap.Types.WORLD_SURFACE_WG, Heightmap.Types.OCEAN_FLOOR_WG)) {
+                    for (int dz = 0; dz < 16; ++dz) {
+                        for (int dx = 0; dx < 16; ++dx) out.writeShort(chunk.getHeight(kind, dx, dz) + 1);
+                    }
+                }
+            }
+        }
+    }
+
+    public static void main(String[] args) throws Exception {
+        if (args.length != 1) throw new IllegalArgumentException("Expected new file");
+        SharedConstants.tryDetectVersion();
+        if (!"26.4".equals(SharedConstants.getCurrentVersion().id())) throw new AssertionError("Wrong version");
+        Bootstrap.bootStrap();
+        var registry = DecorationVectors.loadRegistries();
+        try (var out = new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(
+                Path.of(args[0]), StandardOpenOption.CREATE_NEW)))) {
+            for (long[] point : new long[][] {
+                    {12345L, 1023, 1023}, {0L, -1, -1}, {12345L, 4449, 7185}, {-1L, 0, -1}
+            }) {
+                int cx = (int)point[1], cz = (int)point[2];
+                out.writeLong(point[0]);
+                out.writeInt(cx);
+                out.writeInt(cz);
+                var region = new NeighborhoodVectors(registry, point[0], cx, cz);
+                for (int z = cz; z <= cz + 1; ++z) {
+                    for (int x = cx; x <= cx + 1; ++x) region.decorate(out, x, z);
+                }
+                region.dump(out, cx, cz);
+            }
+        }
+    }
+}

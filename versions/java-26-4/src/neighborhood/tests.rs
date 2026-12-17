@@ -1,0 +1,113 @@
+use super::*;
+use std::io::{Cursor, Read};
+
+#[test]
+fn offsets_at_negative_boundaries() {
+    assert_eq!(neighbor(0, 0, -16, -16), Some(0));
+    assert_eq!(neighbor(-1, -1, -1, -1), Some(4));
+    assert_eq!(neighbor(-1, -1, 0, 0), Some(8));
+    assert_eq!(neighbor(0, 0, -17, 0), None);
+    assert_eq!(neighbor(0, 0, 32, 15), None);
+    assert_eq!(neighbor(0, 0, i32::MAX, i32::MIN), None);
+    assert_eq!(cell([-16, -64, 16]), Some(0));
+    assert_eq!(cell([-1, 319, -1]), Some(VOLUME - 1));
+    assert_eq!(cell([0, -65, 0]), None);
+    assert_eq!(cell([0, 320, 0]), None);
+}
+
+fn take<const N: usize>(input: &mut Cursor<Vec<u8>>) -> [u8; N] {
+    let mut bytes = [0; N];
+    input.read_exact(&mut bytes).unwrap();
+    bytes
+}
+
+fn check_chunk(chunk: &DecorationChunk, input: &mut Cursor<Vec<u8>>, rules: &Rules) {
+    let terrain = chunk.terrain();
+    for (i, &id) in terrain.blocks.iter().enumerate() {
+        let expected = u16::from_be_bytes(take(input));
+        assert_eq!(id.get(), expected, "{:?}, cell {}", terrain.position, i);
+    }
+    assert_eq!(chunk.live(), &rules.compute(&terrain.blocks).unwrap());
+    let maps = Kind::ALL
+        .map(HeightSource::Live)
+        .into_iter()
+        .chain([HeightSource::WorldSurfaceWg, HeightSource::OceanFloorWg]);
+    for source in maps {
+        let map = chunk.heightmap(source);
+        for z in 0..16 {
+            for x in 0..16 {
+                let expected = i32::from(i16::from_be_bytes(take(input)));
+                assert_eq!(
+                    map.first_available(x, z),
+                    Some(expected),
+                    "{:?} {source:?}, ({x},{z})",
+                    terrain.position
+                );
+            }
+        }
+    }
+}
+
+#[test]
+#[ignore = "needs local 26.4 cache and NeighborhoodVectors output"]
+fn real_ore_neighborhoods() {
+    let pack = DataPack::open(std::env::var_os("CRABGEN_DATA").unwrap()).unwrap();
+    let mut input =
+        Cursor::new(std::fs::read(std::env::var_os("CRABGEN_NEIGHBORHOODS").unwrap()).unwrap());
+    let mut slots = 0;
+    let mut successes = 0;
+    for point in [
+        (12345, 1023, 1023),
+        (0, -1, -1),
+        (12345, 4449, 7185),
+        (-1, 0, -1),
+    ] {
+        let seed = i64::from_be_bytes(take(&mut input));
+        let x = i32::from_be_bytes(take(&mut input));
+        let z = i32::from_be_bytes(take(&mut input));
+        assert_eq!((seed, x, z), point);
+        let terrain = Terrain::overworld(&pack, seed).unwrap();
+        let rules = Features::new(&pack, &terrain).unwrap();
+        let mut worker = terrain.worker();
+        let mut area = Vec::new();
+        for cz in z - 1..=z + 2 {
+            for cx in x - 1..=x + 2 {
+                area.push(
+                    rules
+                        .prepare(worker.generate_terrain([cx, cz]).unwrap())
+                        .unwrap(),
+                );
+            }
+        }
+        let indices = [0, 1, 2, 4, 5, 6, 8, 9, 10];
+        let mut wrong = area.get_disjoint_mut(indices).unwrap();
+        wrong.swap(0, 1);
+        assert!(matches!(
+            rules.ores_only(wrong),
+            Err(Error::Position { .. })
+        ));
+        for offset in [0, 1, 4, 5] {
+            let chunks = area.get_disjoint_mut(indices.map(|i| i + offset)).unwrap();
+            for slot in rules.ores_only(chunks).unwrap() {
+                let expected = Slot {
+                    step: take::<1>(&mut input)[0],
+                    index: u16::from_be_bytes(take(&mut input)),
+                    success: take::<1>(&mut input)[0] != 0,
+                    draws: i32::from_be_bytes(take(&mut input)),
+                };
+                assert_eq!(slot, expected, "{point:?}, offset {offset}");
+                slots += 1;
+                successes += u32::from(slot.success);
+            }
+            assert_eq!(take::<1>(&mut input), [255]);
+        }
+        for chunk in &area {
+            check_chunk(chunk, &mut input, &rules.heights);
+        }
+    }
+    assert_eq!(
+        usize::try_from(input.position()).unwrap(),
+        input.get_ref().len()
+    );
+    println!("Compared {slots} slots, {successes} successful, over 64 chunks");
+}

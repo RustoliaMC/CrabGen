@@ -346,6 +346,13 @@ impl Modifiers {
         &self.schedule
     }
 
+    /// Resolve a top-level placed feature ID to the configured feature
+    /// passed to the terminal callback, before consuming any random draws.
+    #[must_use]
+    pub fn configured_id(&self, placed: &str) -> Option<&str> {
+        self.chains.get(placed).map(|chain| chain.feature.as_str())
+    }
+
     /// Does this top-level placed feature have a complete modifier chain?
     /// This does not imply the underlying configured feature is implemented.
     #[must_use]
