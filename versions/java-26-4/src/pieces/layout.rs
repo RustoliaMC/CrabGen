@@ -17,6 +17,19 @@ impl Layout<'_> {
         );
     }
 
+    pub(super) fn monument(&mut self) -> Result<(), Error> {
+        // Only the outer building is serialized. Vanilla rebuilds the rooms
+        // from the same stream when it reloads the start for placement.
+        let [x, _, z] = self.origin;
+        let orientation = (self.random.next_int_bound(4)? + 2) % 4;
+        let bounds = Bounds {
+            min: [x - 29, 39, z - 29],
+            max: [x + 28, 61, z + 28],
+        };
+        self.add("omb", orientation, bounds, Compound::new());
+        Ok(())
+    }
+
     pub(super) fn hut(&mut self) -> Result<(), Error> {
         self.scattered("tesh", [7, 7, 9], &["Witch", "Cat"])
     }

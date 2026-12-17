@@ -1,7 +1,7 @@
 # Structure pieces and references for Java Edition 26.4
 
 [Pieces](../../versions/java-26-4/src/pieces.rs) generates pre-placement
-geometry and structure NBT for the seven sets supported by
+geometry and structure NBT for the eight sets supported by
 [start selection](starts.md). This is an intermediate stage. Later block
 placement can move pieces, populate containers and update saved fields.
 
@@ -48,6 +48,7 @@ integer boxes and single-precision ruin integrity.
 | Swamp hut | 7 × 7 × 9 at Y 64, witch and cat flags unset |
 | Igloo | One rotation for the stack, optional laboratory and ladder pieces, then the top |
 | Shipwreck | A rotated template from 20 ocean or 11 beached choices |
+| Ocean monument | A single 58 × 23 × 58 building starting at chunk minimum minus 29 on X and Z, Y 39. Interior rooms are reconstructed during placement. |
 | Ocean ruin | Warm template or cold brick, cracked and mossy overlays, with possible satellites around large ruins |
 
 [Scattered pieces](../../versions/java-26-4/src/pieces/layout.rs) retain
@@ -71,7 +72,7 @@ that revisits overlapping starts.
 [PieceVectors.java](../../test/vanilla/PieceVectors.java) reads the stock
 [coverage probe](../../test/vanilla/StartVectors.java) results and runs
 the selected starts through the stock structure set again. Separate
-controlled trials call each structure's generator across a six-by-six
+controlled trials call the nine non-monument generators across a six-by-six
 grid. Those trials bypass set selection and accept all biomes, retaining
 terrain gates and the stock random streams. This deliberately produces
 overlapping starts for reference tests.
@@ -86,7 +87,7 @@ reference array after reversing input order.
 
 | Seed | Trial | Starts | Children | Target chunks | Packed references |
 | --- | --- | ---: | ---: | ---: | ---: |
-| 12345 | Selected | 15 | 67 | 375 | 51 |
+| 12345 | Selected | 17 | 69 | 425 | 83 |
 | 0 | Selected | 3 | 3 | 75 | 8 |
 | 12345 | Controlled | 252 | 634 | 100 | 686 |
 | 0 | Controlled | 272 | 682 | 100 | 733 |

@@ -73,7 +73,7 @@ class PieceVectors {
                     DataFixers.getDataFixer(), builtin.lookupOrThrow(Registries.BLOCK));
             var groups = new ListTag();
             var rows = Files.readAllLines(Path.of(args[0]));
-            if (rows.stream().filter(row -> row.split(" ").length == 11).count() != 18) {
+            if (rows.stream().filter(row -> row.split(" ").length == 11).count() != 20) {
                 throw new IllegalArgumentException("Expected StartVectors --coverage output");
             }
             for (long seed : new long[] {12345L, 0L}) {

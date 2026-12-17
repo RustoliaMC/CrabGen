@@ -1,4 +1,4 @@
-//! Pre-placement piece layout for the seven [`crate::starts::SUPPORTED_SETS`].
+//! Pre-placement piece layout for the eight [`crate::starts::SUPPORTED_SETS`].
 //!
 //! [`Pieces::generate`] consumes an accepted generation point. Collect all
 //! neighboring starts before calling [`structures`] to build the target chunk's
@@ -131,6 +131,7 @@ impl Pieces {
             "minecraft:desert_pyramid" => layout.desert()?,
             "minecraft:jungle_pyramid" => layout.jungle()?,
             "minecraft:swamp_hut" => layout.hut()?,
+            "minecraft:monument" => layout.monument()?,
             "minecraft:igloo" => layout.igloo()?,
             "minecraft:shipwreck" => layout.ship(false)?,
             "minecraft:shipwreck_beached" => layout.ship(true)?,

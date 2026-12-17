@@ -121,7 +121,7 @@ class StartVectors {
                 switch (name) {
                     case "minecraft:buried_treasures", "minecraft:ocean_ruins", "minecraft:shipwrecks",
                          "minecraft:desert_pyramids", "minecraft:jungle_temples", "minecraft:swamp_huts",
-                         "minecraft:igloos" -> {
+                         "minecraft:igloos", "minecraft:ocean_monuments" -> {
                         int bx = pos.getMiddleBlockX(), bz = pos.getMiddleBlockZ();
                         int surface = generator.getFirstOccupiedHeight(bx, bz, Heightmap.Types.WORLD_SURFACE_WG, height, state);
                         int floor = generator.getFirstOccupiedHeight(bx, bz, Heightmap.Types.OCEAN_FLOOR_WG, height, state);

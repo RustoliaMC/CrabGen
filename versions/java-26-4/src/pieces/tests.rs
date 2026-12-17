@@ -57,6 +57,7 @@ fn new_pieces_use_their_own_origin_and_fresh_seed() {
     let pieces = synthetic();
     for (id, min, max) in [
         ("swamp_hut", [0, 64, 0], [8, 70, 6]),
+        ("monument", [-29, 39, -29], [28, 61, 28]),
         ("buried_treasure", [9, 90, 9], [9, 90, 9]),
         ("igloo", [1, 90, 2], [8, 94, 8]),
         ("shipwreck", [-8, 90, 11], [19, 110, 19]),
