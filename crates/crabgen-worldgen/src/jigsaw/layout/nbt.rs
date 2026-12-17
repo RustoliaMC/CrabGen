@@ -23,8 +23,8 @@ impl Builder<'_> {
                 junctions: piece.junctions,
             });
         }
-        bounds.min = bounds.min.map(|v| v - self.rule.inflation);
-        bounds.max = bounds.max.map(|v| v + self.rule.inflation);
+        bounds.min = bounds.min.map(|v| v - self.rule.inflation());
+        bounds.max = bounds.max.map(|v| v + self.rule.inflation());
         Layout {
             point,
             bounds,

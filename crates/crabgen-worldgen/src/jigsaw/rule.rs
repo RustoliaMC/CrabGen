@@ -1,6 +1,7 @@
 //! Validated, bounded jigsaw settings from the active release.
 
 use super::{DataPack, Error, Random, RandomSource, aliases::Aliases, number, text};
+use crate::beardifier::Adjustment;
 
 /// One stock structure descriptor, before biome resolution and set selection.
 #[derive(Debug)]
@@ -16,7 +17,7 @@ pub struct Rule {
     pub(super) limit: i32,
     pub(super) depth: i32,
     pub(super) dry: bool,
-    pub(super) inflation: i32,
+    adjustment: Adjustment,
     pub(super) aliases: Aliases,
     min: i32,
     max: i32,
@@ -48,6 +49,20 @@ impl Rule {
         &self.biomes
     }
 
+    /// Verified structure adaptation used to select terrain influences.
+    #[must_use]
+    pub fn adjustment(&self) -> Adjustment {
+        self.adjustment
+    }
+
+    pub(super) fn inflation(&self) -> i32 {
+        if self.adjustment == Adjustment::None {
+            0
+        } else {
+            12
+        }
+    }
+
     fn validate_bastion(&self) -> Result<(), Error> {
         if self.min != 33
             || self.max != 33
@@ -59,7 +74,7 @@ impl Rule {
             || self.surface
             || self.dry
             || self.expansion
-            || self.inflation != 0
+            || self.inflation() != 0
         {
             return Err(Error::Field("bastion_remnant"));
         }
@@ -121,12 +136,15 @@ impl Rule {
             limit,
             depth,
             dry,
-            inflation: match rule
+            adjustment: match rule
                 .get("terrain_adaptation")
                 .and_then(serde_json::Value::as_str)
             {
-                None | Some("none") => 0,
-                Some("beard_box" | "beard_thin" | "bury" | "encapsulate") => 12,
+                None | Some("none") => Adjustment::None,
+                Some("beard_box") => Adjustment::BeardBox,
+                Some("beard_thin") => Adjustment::BeardThin,
+                Some("bury") => Adjustment::Bury,
+                Some("encapsulate") => Adjustment::Encapsulate,
                 _ => return Err(Error::Field("terrain_adaptation")),
             },
             aliases: Aliases::load(rule)?,

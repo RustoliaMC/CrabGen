@@ -16,9 +16,15 @@ seeds or duplicate starts. Each nonempty reference array is ordered by
 the vanilla long set for that structure ID. The map's key order does
 not define cross-family density ordering.
 
-Only [trial chambers](trial-26.3.md) supply terrain density among these
-families. Their rigid boxes and junctions pass directly to the terrain
-worker through `linked.inputs.finish()`. The owner exposes its full NBT
+The provider can infer the terrain traversal if at most one referenced
+structure ID has a terrain adjustment. With two or more, `linked` returns
+`Error::AmbiguousOrder`. Use `linked_in_order(target, &starts, &ids)` with
+the observed manager traversal for this target. Include each referenced
+ID with a terrain adjustment exactly once. The provider rejects duplicate,
+missing and extra IDs. It orders owners within each ID independently.
+
+Rigid boxes and junctions pass directly to the terrain worker through
+`linked.inputs.finish()`. The owner exposes its full NBT
 through `Start::tag()` on demand. Template placement, support blocks,
 loot, entity writes and activation happen in later stages.
 
@@ -57,6 +63,40 @@ for a selected large cluster. Collision tests use a 16 × 1 × 16 main
 footprint and 6 × 1 × 7 satellite footprints. The saved reference box
 uses the union of actual rotated template dimensions. Cold pieces retain
 the brick, cracked and mossy overlays in order, each with its own integrity.
+
+## Jigsaw sets
+
+The [selector](../../versions/java-26-3/src/structures/jigsaws.rs) shares
+one Overworld connector catalog across all six sets. Each set reads its
+own placement grid, weighted choices and biome tags from 26.3. Outposts
+require the historical one-in-five frequency test and no village grid
+candidate within ten chunks on both horizontal axes, including corners.
+The village need not pass its biome checks to exclude an outpost.
+
+The selected [layout](../../crates/crabgen-worldgen/src/jigsaw.rs)
+preserves the order of children and each child's junctions. The verified
+rule identifies the adaptation for each village, pillager outpost and
+abandoned camp (`beard_thin`), ancient city (`beard_box`), trail ruin
+(`bury`) and [trial chamber](trial-26.3.md) (`encapsulate`). Each start
+expands its aggregate bounds by twelve blocks for reference discovery.
+Individual child bounds remain unchanged.
+
+## Strongholds
+
+The [26.3 provider](../../versions/java-26-3/src/structures/strongholds.rs)
+loads both biome tags and uses the [shared stronghold generator](../../crates/crabgen-worldgen/src/stronghold.rs).
+It draws 128 stock ring positions and forks a separate relocation stream
+for each one. The 112-block search can only reach chunks within seven
+chunks on both axes. A nearby query resolves that search once and caches
+its eligible owner or rejection in the seed's table.
+
+The relocation scans a 57 by 57 grid of unzoomed quart positions at Y 0
+and reservoir-samples matches to the preferred biome tag. A fresh cursor
+tests the relocated chunk's minimum X and Z at Y 0 for eligibility.
+Only a successful owner query generates the layout. Attempts without a
+portal room retry at the next seed. All pieces share the final height
+offset. The reference box is inflated by twelve blocks. Density uses
+the shifted piece boxes with `bury`, no ground delta and no junctions.
 
 ## Replay
 
@@ -113,3 +153,60 @@ targets matched the selected density inputs and per-block density bits,
 983,040 block states, zoomed biome IDs and update flags, 15,360 quart
 biomes, six heightmaps per chunk and 342 ordered marks. Nine of the 84
 marks on the mine target repeated earlier offsets.
+
+### Family controls
+
+Capture the twenty additional family targets together. A fresh JVM
+produces each target. The preconditions for collecting them are the same
+as for the [original capture](structures-26.3.md).
+
+```powershell
+.venv/Scripts/python.exe test/vanilla/live263_structures.py --out test/runs/live263/families --cases snowy plains taiga savanna desert city trail outpost forest_camp savanna_camp stronghold stronghold_zero monument monument_south portal ocean_portal mountain_portal jungle_portal swamp_portal --data test/runs/data-dev/26.3
+$env:CRABGEN_FAMILIES_263 = (Resolve-Path test/runs/live263/families).Path
+cargo test --locked --release -p crabgen-java-26-3 --test structures jigsaw_halos -- --ignored --nocapture
+```
+
+The first ten halos contain all five village variants, both abandoned
+camp variants, an ancient city, a trail ruin and an outpost. Including
+nearby chambers and a second snowy village, all 16 jigsaw starts and
+2,001 ordered children matched. The nine queries per case returned 84
+jigsaw links in total. Across these ten chunks the comparison matched
+983,040 terrain cells, 76,231 nonzero structure density samples and
+155 ordered marks.
+
+The stronghold controls in the same capture use both world seeds.
+
+```powershell
+cargo test --locked --release -p crabgen-java-26-3 --test structures stronghold_halos -- --ignored --nocapture
+```
+
+At seed 12345 the owner (−105, 124) had 115 pieces. At seed 0 the
+owner (−13, −106) had 226. All 341 children, both reference boxes and
+18 stronghold links matched. The two targets selected 28 and 35 rigid
+pieces respectively. Both matched all density samples, terrain fields
+and the 26 pending marks.
+
+### Mixed adjustments
+
+```powershell
+.venv/Scripts/python.exe test/vanilla/live263_structures.py --out test/runs/live263/mixed-both --cases mixed_pieces mixed --data test/runs/data-dev/26.3
+$env:CRABGEN_MIXED_263 = (Resolve-Path test/runs/live263/mixed-both).Path
+cargo test --locked --release -p crabgen-java-26-3 --test structures mixed_adjustments_require_observed_order -- --ignored --nocapture
+```
+
+Repeat the capture in fresh directories to study JVM traversal order.
+At seed 12345, chunk (1004, 1041) linked a snowy village and trial
+chambers in all nine queries. Three independent stock processes visited
+the village first and two visited the chambers first. Reversing the
+traversal list at each query made the decoded NBT equal. At this target,
+all ten selected rigid boxes belonged to the chambers and all five
+structure density grids matched bit for bit. The observed orders disprove
+a fixed alphabetical order between these two IDs.
+
+At the second target (−158061, −136669), both linked families contributed
+rigid boxes. Each of two fresh stock processes visited seven trail ruin
+pieces followed by two trial chamber pieces. The test checks that changing
+the order changes the selected piece sequence while preserving the
+reference arrays. It uses the observed ID order for the density and terrain
+comparison. Neither experiment establishes a general rule for guessing
+future mixed traversals.

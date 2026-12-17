@@ -68,7 +68,7 @@ pub(super) enum Kind {
     Filler,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Door {
     pub at: [i32; 3],
     pub facing: Direction,
@@ -150,7 +150,7 @@ fn intersects(a: Bounds, b: Bounds) -> bool {
     (0..3).all(|i| a.min[i] <= b.max[i] && a.max[i] >= b.min[i])
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Piece {
     pub kind: Kind,
     pub entrance: Door,
@@ -161,6 +161,12 @@ pub(super) struct Piece {
 }
 
 impl Piece {
+    pub(super) fn shifted(&self, shift: i32) -> Bounds {
+        let mut area = self.bounds;
+        area.min[1] += shift;
+        area.max[1] += shift;
+        area
+    }
     pub(super) fn new(
         kind: Kind,
         entrance: Door,

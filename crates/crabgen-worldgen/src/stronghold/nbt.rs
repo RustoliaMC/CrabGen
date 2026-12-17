@@ -24,9 +24,7 @@ impl Piece {
             Portal => "shpr",
             Filler => "shfc",
         };
-        let mut area = self.bounds;
-        area.min[1] += shift;
-        area.max[1] += shift;
+        let area = self.shifted(shift);
         let mut tag = Compound::from([
             ("id".into(), Tag::String(format!("minecraft:{name}"))),
             ("BB".into(), Tag::IntArray([area.min, area.max].concat())),
