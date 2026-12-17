@@ -37,6 +37,9 @@ type Random = WorldgenRandom<Xoroshiro>;
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
+    /// A placement effect supplied an invalid block entity or unsupported resident.
+    #[error(transparent)]
+    Payload(#[from] crate::template_entities::Error),
     /// The supplied cache lacks a required template.
     #[error("missing structure template {0}")]
     MissingTemplate(String),

@@ -13,7 +13,9 @@ establishes full save parity. For worker-count checks, see the
 restart at the boundary before decoration. For [decorated save trials](decorated.md),
 compare offline before starting vanilla on a copy with distinct chunk counters.
 Run the [target-only and retained neighbor controls](decorated.md#preserving-neighbor-work)
-separately to isolate additional border writes.
+separately to isolate additional border writes. For the [live group and template
+trial](decorated.md#adding-structures-and-live-creature-groups), preserve both
+ordered and position-based block entity comparisons.
 
 For structure diagnostics, compare [random spread placement](placement.md),
 [stronghold positions](rings.md) and [density adjustments](beardifier.md)

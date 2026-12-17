@@ -1,5 +1,5 @@
 //! Write one private 512-block fixture. This tests generation and the full
-//! wire format before creature population and every structure are implemented.
+//! wire format before all creature species and structures are implemented.
 
 mod support;
 
@@ -119,6 +119,8 @@ fn main() -> Result<()> {
     }
     println!("{} additional partial terrain records", support.len());
     let coverage = save::verify(&world, settings, &trial.plan)?;
+    let population: usize = report.records.iter().map(|r| r.creatures).sum();
+    let residents: usize = report.records.iter().map(|r| r.residents).sum();
     let carts: usize = report.records.iter().map(|r| r.carts).sum();
     let elders: usize = report.records.iter().map(|r| r.guardians).sum();
     println!(
@@ -130,7 +132,7 @@ fn main() -> Result<()> {
         start.elapsed()
     );
     println!(
-        "Saved {carts} carts and {elders} guardians. Fixture omits population and structure writes for {:?}",
+        "Carts {carts}, guardians {elders}, template residents {residents}, creatures {population}. Unplaced families {:?}",
         report.missing
     );
     println!("{}", world.display());

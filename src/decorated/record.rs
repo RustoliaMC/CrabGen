@@ -1,9 +1,10 @@
 //! Convert one final neighborhood into independently decodable records.
 
-use super::{DecorationChunk, Error, StructurePass, Terrain, Tile, complete, light, poi};
-use crate::save::proto;
+use super::{DecorationChunk, Error, Terrain, complete, light, poi};
+use crate::save::{creatures, proto};
 use crate::{palette::State, save::terrain};
 use crabgen_java_26_4::{decoration::HeightSource, deposits::Fluid};
+use crabgen_java_26_4::{neighborhood::TemplateMob, population_rules::Resident};
 use crabgen_nbt::{Compound, Document, Limits, Tag};
 
 /// Uncompressed named NBT in each of the three Anvil stores.
@@ -21,27 +22,10 @@ pub struct Record {
     pub carts: usize,
     /// Number of elder guardians.
     pub guardians: usize,
-}
-
-pub(super) fn placed_tag(
-    tile: &Tile,
-    pass: &StructurePass<'_>,
-    at: [i32; 2],
-) -> Result<Compound, Error> {
-    let mut tag = tile.tag(at)?;
-    let Some(Tag::Compound(starts)) = tag.get_mut("starts") else {
-        return Err(Error::Incomplete("local starts"));
-    };
-    for start in tile.starts().iter().filter(|s| s.chunk() == at) {
-        if matches!(
-            start.structure(),
-            "minecraft:mineshaft" | "minecraft:mineshaft_mesa"
-        ) {
-            let fields = pass.mineshaft_progress().apply(start);
-            starts.insert(start.structure().into(), Tag::Compound(fields));
-        }
-    }
-    Ok(tag)
+    /// Template residents from igloos and marine ruins.
+    pub residents: usize,
+    /// Successful members of initial creature groups.
+    pub creatures: usize,
 }
 
 fn bytes(doc: &Document) -> Result<Vec<u8>, Error> {
@@ -58,7 +42,11 @@ fn tick(id: &str, at: [i32; 3], delay: u32) -> Result<complete::Tick<'_>, Error>
     })
 }
 
-fn inhabitants(seed: i64, chunk: &DecorationChunk) -> Result<Option<Document>, Error> {
+fn inhabitants(
+    seed: i64,
+    chunk: &DecorationChunk,
+    population: &[Resident],
+) -> Result<Option<Document>, Error> {
     use crate::{
         profile::Dimension,
         save::entities::{self, Entity},
@@ -81,12 +69,30 @@ fn inhabitants(seed: i64, chunk: &DecorationChunk) -> Result<Option<Document>, E
             mob.traits,
         )?);
     }
+    for mob in chunk.template_mobs() {
+        let resident = match mob {
+            TemplateMob::Igloo { anchor, nbt } => {
+                let id = match nbt.get("id").and_then(Tag::as_str) {
+                    Some("minecraft:villager") => "minecraft:villager",
+                    Some("minecraft:zombie_villager") => "minecraft:zombie_villager",
+                    _ => return Err(Error::Incomplete("igloo resident")),
+                };
+                Entity::igloo(nbt.clone(), uuid(*anchor, id)?)?
+            }
+            TemplateMob::Drowned { at, profile } => {
+                Entity::drowned(*at, uuid(*at, entities::DROWNED)?, *profile)?
+            }
+            _ => return Err(Error::Incomplete("template resident")),
+        };
+        residents.push(resident);
+    }
+    residents.extend(creatures::entities(seed, population)?);
     Ok(entities::encode(chunk.terrain().position, residents)?)
 }
 
 #[derive(Debug, Clone, Copy)]
 pub(super) enum Stage<'a> {
-    Full(&'a [light::Section; light::SECTIONS]),
+    Full(&'a [light::Section; light::SECTIONS], &'a [Resident]),
     InitializeLight,
     Terrain,
 }
@@ -171,9 +177,13 @@ pub(super) fn encode(
         .map(bytes)
         .transpose()?;
     let mut doc = fields(source, chunk, structures)?;
-    let residents = inhabitants(source.seed(), chunk)?;
+    let population = match stage {
+        Stage::Full(_, population) => population,
+        _ => &[],
+    };
+    let residents = inhabitants(source.seed(), chunk, population)?;
     let entities = match stage {
-        Stage::Full(light) => {
+        Stage::Full(light, _) => {
             complete::finish(&mut doc, light)?;
             residents.as_ref().map(bytes).transpose()?
         }
@@ -195,6 +205,8 @@ pub(super) fn encode(
         entities,
         carts: chunk.chest_minecarts().len(),
         guardians: chunk.elder_guardians().len(),
+        residents: chunk.template_mobs().len(),
+        creatures: population.len(),
     })
 }
 

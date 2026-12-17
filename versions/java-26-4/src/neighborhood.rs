@@ -31,9 +31,11 @@ mod dispatch;
 mod pending;
 mod springs;
 mod structures;
+mod templates;
 use pending::Pending;
 pub use pending::{BlockTick, FluidTick};
 pub use structures::{ChestMinecart, ElderGuardian, StructurePass};
+pub use templates::TemplateMob;
 
 #[cfg(test)]
 mod tests;

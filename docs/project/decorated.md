@@ -2,7 +2,7 @@
 
 [Trial](../../src/decorated.rs) assembles terrain, structure density,
 decoration, lighting, heightmaps, pending work, block entities, points
-of interest and selected structure mobs from a verified 26.4 cache.
+of interest, structure mobs and creature groups from a verified 26.4 cache.
 It takes no vanilla save as input. The [example](../../examples/decorated_world.rs)
 writes fresh private fixtures only. A `minecraft:full` status in these
 trials deliberately exercises the full record reader. It does not certify
@@ -35,7 +35,8 @@ The trial preserves every ordered postprocessing request for stock
 activation. It records full [terrain](complete-records.md) and
 [POI](poi.md) data, [mineshaft carts and elder guardians](entities.md).
 It uses stable UUIDs and a fixed test spawn at Y 128 above the center.
-Creature groups and missing structures are still absent. By default the example also writes the three [supporting rings](#preserving-neighbor-work).
+The trial reports missing structure families. By default the example
+also writes the three [supporting rings](#preserving-neighbor-work).
 Use `--targets-only` as a control without those partial records. Fresh
 neighbor placement can change blocks in the supplied square.
 
@@ -106,6 +107,53 @@ Other changes included fence connections and flowing water. Lighting,
 structure data, block entities and scheduled work still changed on load.
 This test covers continuation of an isolated fixture. It does not
 establish safe edits of arbitrary pre-existing worlds.
+
+## Adding structures and live creature groups
+
+The integrated trial now interleaves [igloos](template-blocks.md),
+[shipwrecks and cold ruins](marine-blocks.md) and
+[trial chambers](trial-blocks.md) with ores, mineshafts and other features.
+Apply the resulting [template effects](template-entities.md) immediately
+in placement order. Preserve moved piece bounds on the owner chunk.
+Only requested, lit centers receive [initial creatures](population-rules.md).
+The supporting chunks still require the corresponding vanilla generation
+steps. Use the reproduction commands above for current results. Earlier
+target-only and neighbor comparisons refer to the preceding implementation.
+
+| Measure | Seed 12345 | Seed 0 |
+| --- | ---: | ---: |
+| Executed slots | 96,486 | 75,905 |
+| Carts / guardians / template residents | 21 / 6 / 1 | 19 / 0 / 0 |
+| Initial creatures | 95 | 182 |
+| Occupied terrain / entity / POI slots | 1,024 / 55 / 14 | 1,024 / 73 / 18 |
+| Different block states vs first frozen reference | 46,810 | 267,380 |
+| Chunks with different blocks | 642 | 816 |
+| Different biome cells | 0 | 0 |
+| Chunks with different structure metadata | 0 | 1 |
+| Chunks with different POI data | 0 | 8 |
+
+Each comparison uses the entire requested 512-block square before loading
+Minecraft. The matching biome and structure fields do not establish block
+accuracy. Both areas still have differences in lighting, heightmaps,
+postprocessing, scheduled work and entities. Snowy villages remain
+unplaced in the first area's dependency rings. Abandoned forest and
+savanna camps remain unplaced in the second area. Unhandled creature
+species and unsupported passenger combinations abort the trial.
+
+Each block entity list is compared in order. In addition, the checker
+compares the entire payload by absolute position. The first area had
+197 records on each side. The 195 common positions matched exactly, with
+two spawners exclusive to each side. The second had 240 generated and
+249 stock records. All 235 shared positions matched. The remaining
+differences include chests, nests, a barrel, a campfire and spawners.
+
+On Windows x86-64 all ten region files for seed 12345 were byte-identical
+between one and four workers. The corresponding single-run times were
+61.99 s and 24.90 s including writing and readback. Seed zero took
+24.94 s on four workers. The two stock loads of a marked seed 12345 copy
+retained all counters and loaded adjacent terrain. After the second load
+5,475 block states differed from the offline fixture. Stock still
+executes pending work during activation.
 
 ## First target-only results
 
