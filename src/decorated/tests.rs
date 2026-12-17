@@ -9,6 +9,17 @@ fn halos_cross_the_origin_without_adding_targets() {
     assert_eq!(grid.positions().count(), 38 * 38);
     assert_eq!(grid.positions().nth(38), Some([-19, -18]));
     assert_eq!(plan.chunk_count(), 1024);
+    let mut counts = [0; 3];
+    for at in grid.positions() {
+        let slot = match grid.stage(at) {
+            Some(record::Stage::Terrain) => 0,
+            Some(record::Stage::InitializeLight) => 1,
+            Some(record::Stage::Full(_)) => panic!("lighting is unavailable on partial records"),
+            None => 2,
+        };
+        counts[slot] += 1;
+    }
+    assert_eq!(counts, [148, 272, 1024]);
 }
 
 #[test]

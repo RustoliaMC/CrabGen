@@ -1,8 +1,9 @@
 //! Convert one final neighborhood into independently decodable records.
 
 use super::{DecorationChunk, Error, StructurePass, Terrain, Tile, complete, light, poi};
+use crate::save::proto;
 use crate::{palette::State, save::terrain};
-use crabgen_java_26_4::deposits::Fluid;
+use crabgen_java_26_4::{decoration::HeightSource, deposits::Fluid};
 use crabgen_nbt::{Compound, Document, Limits, Tag};
 
 /// Uncompressed named NBT in each of the three Anvil stores.
@@ -57,7 +58,7 @@ fn tick(id: &str, at: [i32; 3], delay: u32) -> Result<complete::Tick<'_>, Error>
     })
 }
 
-fn inhabitants(seed: i64, chunk: &DecorationChunk) -> Result<Option<Vec<u8>>, Error> {
+fn inhabitants(seed: i64, chunk: &DecorationChunk) -> Result<Option<Document>, Error> {
     use crate::{
         profile::Dimension,
         save::entities::{self, Entity},
@@ -80,16 +81,85 @@ fn inhabitants(seed: i64, chunk: &DecorationChunk) -> Result<Option<Vec<u8>>, Er
             mob.traits,
         )?);
     }
-    entities::encode(chunk.terrain().position, residents)?
-        .as_ref()
-        .map(bytes)
-        .transpose()
+    Ok(entities::encode(chunk.terrain().position, residents)?)
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(super) enum Stage<'a> {
+    Full(&'a [light::Section; light::SECTIONS]),
+    InitializeLight,
+    Terrain,
+}
+
+fn partial(
+    doc: &mut Document,
+    source: &Terrain,
+    chunk: &DecorationChunk,
+    entities: Option<Document>,
+    terrain: bool,
+) -> Result<(), Error> {
+    use crabgen_nbt::TagType;
+    let root = &mut doc.root;
+    let residents = if let Some(mut store) = entities {
+        store
+            .root
+            .remove("Entities")
+            .ok_or(Error::Incomplete("protochunk residents"))?
+    } else {
+        Tag::List(TagType::End, Vec::new())
+    };
+    root.insert("entities".into(), residents);
+    let Some(Tag::List(_, blocks)) = root.get_mut("block_entities") else {
+        return Err(Error::Incomplete("block entities"));
+    };
+    for entry in blocks {
+        let Tag::Compound(fields) = entry else {
+            return Err(Error::Incomplete("block entity"));
+        };
+        // The packing byte is specific to a promoted level chunk.
+        fields.remove("keepPacked");
+    }
+    let Some(Tag::Compound(maps)) = root.get_mut("Heightmaps") else {
+        return Err(Error::Incomplete("heightmaps"));
+    };
+    for (key, kind) in [
+        ("WORLD_SURFACE_WG", HeightSource::WorldSurfaceWg),
+        ("OCEAN_FLOOR_WG", HeightSource::OceanFloorWg),
+    ] {
+        maps.insert(
+            key.into(),
+            Tag::LongArray(chunk.heightmap(kind).packed().to_vec()),
+        );
+    }
+    let status = if terrain {
+        let Some(Tag::List(_, sections)) = root.get_mut("sections") else {
+            return Err(Error::Incomplete("sections"));
+        };
+        let [x, z] = chunk.terrain().position;
+        let mut biomes = source.biomes().sampler();
+        for section in sections {
+            let Tag::Compound(fields) = section else {
+                return Err(Error::Incomplete("section"));
+            };
+            let Some(&Tag::Byte(y)) = fields.get("Y") else {
+                return Err(Error::Incomplete("section Y"));
+            };
+            let quarts = biomes.noise_section([x, i32::from(y), z])?;
+            let palette = proto::noise_palette(y, &quarts, &mut |id| source.biomes().name(id))?;
+            fields.insert("noise_biomes".into(), palette);
+        }
+        "minecraft:terrain"
+    } else {
+        "minecraft:initialize_light"
+    };
+    root.insert("status".into(), Tag::String(status.into()));
+    Ok(())
 }
 
 pub(super) fn encode(
     source: &Terrain,
     chunk: &DecorationChunk,
-    light: &[light::Section; light::SECTIONS],
+    stage: Stage<'_>,
     rules: &poi::Rules,
     structures: Compound,
 ) -> Result<Record, Error> {
@@ -100,6 +170,41 @@ pub(super) fn encode(
         .as_ref()
         .map(bytes)
         .transpose()?;
+    let mut doc = fields(source, chunk, structures)?;
+    let residents = inhabitants(source.seed(), chunk)?;
+    let entities = match stage {
+        Stage::Full(light) => {
+            complete::finish(&mut doc, light)?;
+            residents.as_ref().map(bytes).transpose()?
+        }
+        Stage::InitializeLight | Stage::Terrain => {
+            partial(
+                &mut doc,
+                source,
+                chunk,
+                residents,
+                matches!(stage, Stage::Terrain),
+            )?;
+            None
+        }
+    };
+    Ok(Record {
+        position,
+        terrain: bytes(&doc)?,
+        points,
+        entities,
+        carts: chunk.chest_minecarts().len(),
+        guardians: chunk.elder_guardians().len(),
+    })
+}
+
+fn fields(
+    source: &Terrain,
+    chunk: &DecorationChunk,
+    structures: Compound,
+) -> Result<Document, Error> {
+    let terrain = chunk.terrain();
+    let position = terrain.position;
     let block_ticks = chunk
         .block_ticks()
         .iter()
@@ -143,7 +248,7 @@ pub(super) fn encode(
             updates: &updates,
             heightmaps: &maps,
         },
-        light,
+        light: (),
         structures,
         block_ticks: &block_ticks,
         fluid_ticks: &fluid_ticks,
@@ -151,7 +256,7 @@ pub(super) fn encode(
         last_update: 0,
         inhabited_time: 0,
     };
-    let doc = complete::encode(
+    let doc = complete::body(
         input,
         |id| {
             let state = source.blocks().state(id)?;
@@ -165,12 +270,5 @@ pub(super) fn encode(
         },
         |id| source.biomes().name(id),
     )?;
-    Ok(Record {
-        position,
-        terrain: bytes(&doc)?,
-        points,
-        entities: inhabitants(source.seed(), chunk)?,
-        carts: chunk.chest_minecarts().len(),
-        guardians: chunk.elder_guardians().len(),
-    })
+    Ok(doc)
 }

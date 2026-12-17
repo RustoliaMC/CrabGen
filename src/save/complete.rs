@@ -51,11 +51,11 @@ pub struct BlockEntity {
 /// All finalized terrain-store inputs for one normal 26.4 Overworld chunk.
 /// Entity and POI stores are independent. No fields default to a completed stage.
 #[derive(Debug)]
-pub struct Input<'a, B, M> {
+pub struct Input<'a, B, M, L = &'a [light::Section; light::SECTIONS]> {
     /// Final blocks, biomes, four heights and any remaining ordered marks.
     pub terrain: terrain::Input<'a, B, M, terrain::Update>,
     /// Finished center light sections, including both light-only boundaries.
-    pub light: &'a [light::Section; light::SECTIONS],
+    pub light: L,
     /// Complete `starts` and `References` compounds for the target chunk.
     pub structures: Compound,
     /// Scheduled block ticks in save order.
@@ -167,6 +167,29 @@ pub fn encode<'a, B: Copy + Ord, M: Copy + Ord>(
     block_lookup: impl FnMut(B) -> Option<State>,
     biome_lookup: impl FnMut(M) -> Option<&'a str>,
 ) -> Result<Document, Error> {
+    let light = input.light;
+    let mut doc = body(input, block_lookup, biome_lookup)?;
+    finish(&mut doc, light)?;
+    Ok(doc)
+}
+
+pub(crate) fn finish(
+    doc: &mut Document,
+    light: &[light::Section; light::SECTIONS],
+) -> Result<(), Error> {
+    attach_light(&mut doc.root, light)?;
+    doc.root.insert("isLightOn".into(), Tag::Byte(1));
+    doc.root
+        .insert("status".into(), Tag::String("minecraft:full".into()));
+    Ok(())
+}
+
+/// Shared terrain fields before full lighting or partial status is attached.
+pub(crate) fn body<'a, B: Copy + Ord, M: Copy + Ord, L>(
+    input: Input<'_, B, M, L>,
+    block_lookup: impl FnMut(B) -> Option<State>,
+    biome_lookup: impl FnMut(M) -> Option<&'a str>,
+) -> Result<Document, Error> {
     if input.inhabited_time < 0 {
         return Err(Error::Field("InhabitedTime"));
     }
@@ -187,7 +210,6 @@ pub fn encode<'a, B: Copy + Ord, M: Copy + Ord>(
     let fluids = ticks(position, "fluid_ticks", input.fluid_ticks)?;
     let entities = block_entities(position, input.block_entities)?;
     let mut root = terrain::encode_ordered(input.terrain, block_lookup, biome_lookup)?;
-    attach_light(&mut root, input.light)?;
     root.extend([
         ("structures".into(), Tag::Compound(input.structures)),
         ("block_ticks".into(), blocks),
@@ -195,8 +217,6 @@ pub fn encode<'a, B: Copy + Ord, M: Copy + Ord>(
         ("block_entities".into(), entities),
         ("LastUpdate".into(), Tag::Long(input.last_update)),
         ("InhabitedTime".into(), Tag::Long(input.inhabited_time)),
-        ("isLightOn".into(), Tag::Byte(1)),
-        ("status".into(), Tag::String("minecraft:full".into())),
     ]);
     Ok(Document {
         name: String::new(),

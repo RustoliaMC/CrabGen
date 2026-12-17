@@ -35,8 +35,8 @@ The trial preserves every ordered postprocessing request for stock
 activation. It records full [terrain](complete-records.md) and
 [POI](poi.md) data, [mineshaft carts and elder guardians](entities.md).
 It uses stable UUIDs and a fixed test spawn at Y 128 above the center.
-Creature groups and missing structures are still absent. The target-only
-trial omits the surrounding partial records. Consequently, fresh
+Creature groups and missing structures are still absent. By default the example also writes the three [supporting rings](#preserving-neighbor-work).
+Use `--targets-only` as a control without those partial records. Fresh
 neighbor placement can change blocks in the supplied square.
 
 ## Reproduction
@@ -76,6 +76,36 @@ unmodified copy. The counters intentionally differ from the source.
 ```sh
 python test/vanilla/check_decorated.py FOUR ONE --exact --accept-eula --witness
 ```
+
+## Preserving neighbor work
+
+The inner two rings include every center that completed decoration outside
+the requested square. These 272 records have `minecraft:initialize_light`
+status. The outer 148 have `minecraft:terrain` status. They retain
+neighbor writes, the pre-zoom biome palettes and existing generation
+heightmaps. Both stages save all six heightmaps, ordered marks, queued
+ticks, starts and references. Protochunks embed their resident entities,
+omit the full-chunk packing flag and have no completed light tag. POI data
+remains in its own store. The checker verifies all three rings before
+starting vanilla and preserves the partial records when adding counters.
+
+To reproduce the control, use the four-worker command above with
+`--targets-only`. Name its resulting path `CONTROL`. Check the same
+selected chunks before activation and reload each configuration independently.
+
+```sh
+python test/vanilla/check_decorated.py FOUR CONTROL --exact --accept-eula --witness
+python test/vanilla/check_decorated.py CONTROL FOUR --exact --accept-eula --witness
+```
+
+All 1,024 targets decoded identically offline. On the first frozen stock
+load of seed 12345, retaining 420 support records reduced the number of
+changed blocks from 7,350 to 5,462. The andesite, granite and diorite
+replacements disappeared. All 5,194 bubble column changes remained.
+Other changes included fence connections and flowing water. Lighting,
+structure data, block entities and scheduled work still changed on load.
+This test covers continuation of an isolated fixture. It does not
+establish safe edits of arbitrary pre-existing worlds.
 
 ## First target-only results
 

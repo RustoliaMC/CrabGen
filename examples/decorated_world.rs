@@ -36,12 +36,19 @@ struct Args {
     /// Include fresh geometry and supported structure writes.
     #[arg(long)]
     structures: bool,
+    /// Control run omitting all supporting records on disk.
+    #[arg(long)]
+    targets_only: bool,
     /// Total CPU workers for parallel phases.
     #[arg(long, default_value = "3")]
     threads: NonZeroUsize,
 }
 
-fn store(folder: &Path, records: &[Record], select: fn(&Record) -> Option<&[u8]>) -> Result<()> {
+fn store<'a>(
+    folder: &Path,
+    records: impl Iterator<Item = &'a Record>,
+    select: fn(&Record) -> Option<&[u8]>,
+) -> Result<()> {
     let mut writers = BTreeMap::new();
     for record in records {
         let Some(data) = select(record) else {
@@ -88,13 +95,15 @@ fn main() -> Result<()> {
     let compute = start.elapsed();
     let world = support::new_world("decorated-dev")?;
     let folder = world.join(save::OVERWORLD);
-    store(&folder.join("region"), &report.records, |r| {
-        Some(&r.terrain)
-    })?;
-    store(&folder.join("poi"), &report.records, |r| {
-        r.points.as_deref()
-    })?;
-    store(&folder.join("entities"), &report.records, |r| {
+    let support = if args.targets_only {
+        &[][..]
+    } else {
+        report.support.as_slice()
+    };
+    let records = || report.records.iter().chain(support);
+    store(&folder.join("region"), records(), |r| Some(&r.terrain))?;
+    store(&folder.join("poi"), records(), |r| r.points.as_deref())?;
+    store(&folder.join("entities"), records(), |r| {
         r.entities.as_deref()
     })?;
     // Isolate save handling from spawn selection. Test clients do not join.
@@ -108,6 +117,7 @@ fn main() -> Result<()> {
         file.write_all(&encode_gzip(&doc, Limits::default())?)?;
         file.sync_all()?;
     }
+    println!("{} additional partial terrain records", support.len());
     let coverage = save::verify(&world, settings, &trial.plan)?;
     let carts: usize = report.records.iter().map(|r| r.carts).sum();
     let elders: usize = report.records.iter().map(|r| r.guardians).sum();

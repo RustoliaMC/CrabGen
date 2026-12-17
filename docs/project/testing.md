@@ -12,6 +12,8 @@ establishes full save parity. For worker-count checks, see the
 [isolated terrain checkpoint](proto.md) to test stock continuation and
 restart at the boundary before decoration. For [decorated save trials](decorated.md),
 compare offline before starting vanilla on a copy with distinct chunk counters.
+Run the [target-only and retained neighbor controls](decorated.md#preserving-neighbor-work)
+separately to isolate additional border writes.
 
 For structure diagnostics, compare [random spread placement](placement.md),
 [stronghold positions](rings.md) and [density adjustments](beardifier.md)

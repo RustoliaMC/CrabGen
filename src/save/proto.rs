@@ -120,7 +120,7 @@ pub fn terrain<'a, B: Copy + Ord, M: Copy + Ord>(
     })
 }
 
-fn noise_palette<'a, M: Copy + Ord>(
+pub(crate) fn noise_palette<'a, M: Copy + Ord>(
     y: i8,
     quarts: &[M; 64],
     lookup: &mut impl FnMut(M) -> Option<&'a str>,
