@@ -10,6 +10,7 @@ pub mod extensions;
 pub mod heightmaps;
 pub mod material;
 pub mod placement;
+pub mod starts;
 pub mod surface;
 pub mod terrain;
 pub mod veins;
