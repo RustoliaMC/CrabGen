@@ -134,13 +134,24 @@ class Console:
             raise RuntimeError(f'Java exited {self.proc.returncode}, see {self.path}')
 
 
+DIFFICULTIES = ('peaceful', 'easy', 'normal', 'hard')
+
+
+def server_properties(config):
+    difficulty = config.get('difficulty', 'easy')
+    if difficulty not in DIFFICULTIES:
+        raise ValueError('Unknown difficulty')
+    return (
+        'server-ip=127.0.0.1\nserver-port=0\nwhite-list=true\n'
+        f'pause-when-empty-seconds=-1\nlevel-type=minecraft:{config["preset"]}\n'
+        f'difficulty={difficulty}\n'
+        f'generate-structures=true\nlevel-seed={config["seed"]}\n')
+
+
 def trial(folder, config, frozen):
     folder.mkdir()
     (folder / 'eula.txt').write_text('eula=true\n')
-    (folder / 'server.properties').write_text(
-        'server-ip=127.0.0.1\nserver-port=0\nwhite-list=true\n'
-        f'pause-when-empty-seconds=-1\nlevel-type=minecraft:{config["preset"]}\n'
-        f'generate-structures=true\nlevel-seed={config["seed"]}\n')
+    (folder / 'server.properties').write_text(server_properties(config))
     start = time.monotonic()
     print('Launching', folder.name, flush=True)
     srv = Console(folder, config['command'])
@@ -191,6 +202,8 @@ def main():
                    help='Vanilla level-type preset. flat selects the default Superflat profile.')
     p.add_argument('--dimension', choices=DIMENSIONS, default='overworld',
                    help='Request chunks in this dimension. Center and side use its own blocks.')
+    p.add_argument('--difficulty', choices=DIFFICULTIES, default='easy',
+                   help='Fresh world difficulty set before startup (default: easy).')
     p.add_argument('--processors', type=int, help='Override the JVM active processor count')
     p.add_argument('--center', nargs=2, type=int, default=[16384, 16384])
     p.add_argument('--out', type=Path, required=True)
@@ -210,7 +223,7 @@ def main():
             p.error('Use a positive processor count')
         flags.append(f'-XX:ActiveProcessorCount={a.processors}')
     config = dict(version='26.4', data_version=5136, sha256=SHA256, seed=a.seed, preset=a.preset,
-                  dimension=a.dimension, center=a.center, side=a.side, area=[bounds(i, a.side) for i in a.center],
+                  difficulty=a.difficulty, dimension=a.dimension, center=a.center, side=a.side, area=[bounds(i, a.side) for i in a.center],
                   java=subprocess.check_output([a.java,'-version'], stderr=subprocess.STDOUT,
                                                text=True).strip(),
                   command=[a.java, *flags, '-Xmx3G', '-jar', str(a.jar.resolve()), 'nogui'],

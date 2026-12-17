@@ -16,6 +16,7 @@ and their evidence.
 | [BeardVectors.java](vanilla/BeardVectors.java) | [Density adjustments](../docs/project/beardifier.md) for synthetic boxes and junctions | Yes |
 | [StructureInputs.java](vanilla/StructureInputs.java) and [DecorationVectors.java](vanilla/DecorationVectors.java) | [Saved structure influences](../docs/project/structure-inputs.md) and [feature order](../docs/project/decoration.md) | Yes |
 | [vanilla/check_decorated.py](vanilla/check_decorated.py) and [tests](vanilla/test_decorated.py) | [Decorated save comparison and reload](../docs/project/decorated.md) | Yes |
+| [DifficultyVectors.java](vanilla/DifficultyVectors.java), [RiderVectors.java](vanilla/RiderVectors.java) and [ShulkerVectors.java](vanilla/ShulkerVectors.java) | Compare [difficulty](../docs/project/difficulty.md), [nested passengers](../docs/project/riders.md) and [End city shulkers](../docs/project/end-city-blocks.md). | Yes |
 | [vanilla/compare.py](vanilla/compare.py) | Anvil save comparator | Yes |
 | [vanilla/check_roundtrip.py](vanilla/check_roundtrip.py) and [tests](vanilla/test_roundtrip.py) | Check a selected Rust copy against the original records | Yes |
 | [vanilla/prepare_data.py](vanilla/prepare_data.py) and [tests](vanilla/test_prepare_data.py) | Build and verify the [private vanilla data cache](../docs/project/version-data.md) | Yes |

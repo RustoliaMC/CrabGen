@@ -4,10 +4,21 @@ import unittest
 import numpy as np
 
 from compare import state, unpack
-from vanilla import bounds, batches, signed_seed
+from vanilla import bounds, batches, server_properties, signed_seed
 
 
 class PilotTests(unittest.TestCase):
+    def test_properties_record_fresh_difficulty(self):
+        base = dict(seed=-12345, preset='normal')
+        self.assertIn('difficulty=easy', server_properties(base).splitlines())
+        for value in ('peaceful', 'easy', 'normal', 'hard'):
+            lines = server_properties(dict(base, difficulty=value)).splitlines()
+            self.assertIn(f'difficulty={value}', lines)
+            self.assertIn('level-seed=-12345', lines)
+            self.assertIn('server-ip=127.0.0.1', lines)
+        with self.assertRaises(ValueError):
+            server_properties(dict(base, difficulty='hard\nserver-ip='))
+
     def test_signed_seeds(self):
         for seed in (0, -1, -(2**63), 2**63-1):
             self.assertEqual(signed_seed(str(seed)), seed)
