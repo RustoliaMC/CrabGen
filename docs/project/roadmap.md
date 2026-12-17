@@ -37,7 +37,8 @@ Rustolia request.
 
 [Engine checks](engine.md#verification) cover the first stage contract and
 [stock terrain comparisons](terrain-26.3.md) cover fresh, structure-free
-terrain. Host mapping, live requests and persistence need separate checks.
+terrain. The [isolated host mapping](rustolia-26.3.md) matches both
+squares. Live requests and persistence need separate checks.
 
 ### First 26.3 comparison
 

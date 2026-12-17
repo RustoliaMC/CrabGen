@@ -263,6 +263,7 @@ comparison separate from unit tests that use production Rust code.
 
 ### Live generation in Rustolia
 
+See the [baseline request and adapter comparison](rustolia-26.3.md).
 First run the [independent engine checks](engine.md#verification) and compare
 [stock terrain](terrain-26.3.md). For structures enabled, start with
 [the affected trial chamber controls](structures-26.3.md). Run the
