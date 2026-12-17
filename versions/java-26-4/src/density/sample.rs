@@ -1,7 +1,7 @@
 //! Ordered evaluation of the compiled graph at block coordinates.
 
 use super::{AquiferField, Binary, Id, Node, Router, Unary};
-use crabgen_worldgen::spline;
+use crabgen_worldgen::{spline, upscale::VerticalCell};
 use std::cell::{Cell, OnceCell};
 
 type Position = [i32; 3];
@@ -20,6 +20,7 @@ pub struct Sampler<'a> {
     mode: Mode,
     memo: Vec<Memo>,
     corners: Vec<OnceCell<Vec<Memo>>>,
+    lines: Vec<Cell<Option<VerticalCell>>>,
 }
 
 impl<'a> Sampler<'a> {
@@ -29,6 +30,10 @@ impl<'a> Sampler<'a> {
             mode,
             memo: vec![Cell::new(None); graph.nodes.len()],
             corners: vec![OnceCell::new(); graph.nodes.len()],
+            lines: match mode {
+                Mode::Scalar => Vec::new(),
+                Mode::Volume => vec![Cell::new(None); graph.nodes.len()],
+            },
         }
     }
 
@@ -70,7 +75,7 @@ impl<'a> Sampler<'a> {
         {
             return value;
         }
-        let value = self.value(&self.graph.nodes[id.0], at);
+        let value = self.value(id, at);
         slot.set(Some((at, value)));
         value
     }
@@ -95,12 +100,20 @@ impl<'a> Sampler<'a> {
         value
     }
 
-    fn interpolate(&self, at: Position, grid: super::Grid, input: Id) -> f32 {
+    fn interpolate(&self, id: Id, at: Position, grid: super::Grid, input: Id) -> f32 {
         let [x, y, z] = at;
         let corner = |a, b, c| self.corner(input, grid.sizes(), [a, b, c]);
         match self.mode {
             Mode::Scalar => grid.sample(x, y, z, corner),
-            Mode::Volume => grid.sample_in_volume(x, y, z, corner),
+            Mode::Volume => {
+                let cached = &self.lines[id.0];
+                if let Some(value) = cached.get().and_then(|line| line.get(at)) {
+                    return value;
+                }
+                let (value, line) = grid.vertical_cell(at, corner);
+                cached.set(Some(line));
+                value
+            }
         }
     }
 
@@ -108,10 +121,10 @@ impl<'a> Sampler<'a> {
         clippy::cast_precision_loss,
         reason = "26.4 uses f32 for vertical density gradients"
     )]
-    fn value(&self, node: &Node, at: Position) -> f32 {
+    fn value(&self, id: Id, at: Position) -> f32 {
         let [x, y, z] = at;
         let get = |id: &Id| self.eval(*id, at);
-        match node {
+        match &self.graph.nodes[id.0] {
             Node::Constant(n) => *n,
             Node::Unary(op, id) => op.apply(get(id)),
             Node::Binary(op, left, right) => op.apply(get(left), get(right)),
@@ -180,7 +193,7 @@ impl<'a> Sampler<'a> {
                 noise.sample(f64::from(z) * 0.25, f64::from(x) * 0.25, 0.0) * 4.0
             }
             Node::Blended(noise) => noise.sample(x, y, z),
-            Node::Upscale(grid, input) => self.interpolate(at, *grid, *input),
+            Node::Upscale(grid, input) => self.interpolate(id, at, *grid, *input),
             Node::Surface {
                 density,
                 upper,

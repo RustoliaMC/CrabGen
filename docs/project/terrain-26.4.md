@@ -66,3 +66,37 @@ of different block names.
 These comparisons use an empty structure context. They exclude legacy
 blending, decoration, light, entities, spawn and save publication. A chunk
 from this pass alone must never be labeled complete in a playable save.
+
+## Two complete squares
+
+The optimized interpolation path also matched all 201,326,592 carved
+state IDs and update flags from the same Java probe in two complete
+512 × 512 block squares. The first uses seed 12345 around (16384, 16384)
+and the second seed zero around the origin. These are the same coordinates
+as the [saved biome checks](density-26.4.md#saved-biome-checks).
+This comparison stops at vanilla's terrain stage before feature writes.
+
+In the session above use a fresh output name. The input order is Z outer,
+X inner. The output takes about half a gigabyte of local storage.
+
+```powershell
+Push-Location $run.FullName
+try {
+    @'
+with open('squares.txt', 'x') as out:
+    for seed, start in [(12345, 1008), (0, -16)]:
+        for z in range(start, start+32):
+            for x in range(start, start+32):
+                print(seed, x, z, file=out)
+'@ | python -
+    if ($LASTEXITCODE -ne 0) { throw 'Failed to create square input' }
+    & "$env:JAVA_HOME/bin/java" -Xmx2g -XX:ActiveProcessorCount=3 -cp $cp $terrain squares.txt squares-carved.txt --carvers
+    if ($LASTEXITCODE -ne 0) { throw 'Square probe failed' }
+    $expected = 'C80452799444C742234874DCDAD5E02CC609F720494A8AFEDBF777B1475AAEB3'
+    if ((Get-FileHash squares-carved.txt -Algorithm SHA256).Hash -ne $expected) { throw 'Unexpected transcript' }
+} finally {
+    Pop-Location
+}
+$env:CRABGEN_TERRAIN = Join-Path $run.FullName squares-carved.txt
+cargo test --locked --release -p crabgen-java-26-4 --test terrain -- --ignored --exact stock_carved
+```

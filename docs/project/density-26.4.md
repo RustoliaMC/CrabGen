@@ -14,6 +14,8 @@ between workers. No generation method starts Java or reads from disk.
   have independent caches. A 5 × 49 × 5 table holds the corners of one
   chunk on the 4 × 8 × 4 lattice per active upscaled input. Every hit checks
   the full coordinate, so collisions affect only recomputation.
+  The volume path reuses the [vertical interpolation step](performance.md#interpolation-experiment)
+  while consecutive samples remain inside the same cell and column.
 - Use `biomes.sampler().section([chunk_x, section_y, chunk_z])` to compute
   the 4,096 biome IDs in a section. Resolve IDs with `biomes.name(id)`.
   Each worker retains up to 102 source columns. On a miss it walks all

@@ -124,6 +124,49 @@ fn corner_coordinates_wrap_at_java_int_limits() {
 }
 
 #[test]
+fn vertical_cache_matches_independent_volume_evaluation_at_every_offset() {
+    let eval = |x: i32, y: i32, z: i32| {
+        let hash = x.wrapping_mul(13_381).wrapping_add(y).wrapping_mul(7411) ^ z;
+        f32::from_bits((hash.cast_unsigned() & 0x807f_ffff) | 0x3f00_0000)
+    };
+    for sizes in [[4, 8, 4], [16, 1, 16], [3, 7, 11], [1, 64, 1]] {
+        let grid = Grid::new(sizes).unwrap();
+        for [x, y, z] in [[-1, -59, -17], [0, 0, 0], [12, 319, 21], [-513, -8, 34]] {
+            let (value, line) = grid.vertical_cell([x, y, z], eval);
+            assert_eq!(
+                value.to_bits(),
+                grid.sample_in_volume(x, y, z, eval).to_bits()
+            );
+            let bottom = y - y.rem_euclid(sizes[1]);
+            for height in (bottom..bottom + sizes[1]).rev() {
+                let expected = grid.sample_in_volume(x, height, z, eval);
+                assert_eq!(
+                    line.get([x, height, z]).unwrap().to_bits(),
+                    expected.to_bits()
+                );
+            }
+            for outside in [
+                [x, bottom - 1, z],
+                [x, bottom + sizes[1], z],
+                [x + 1, y, z],
+                [x, y, z - 1],
+            ] {
+                assert!(line.get(outside).is_none());
+            }
+        }
+    }
+}
+
+#[test]
+fn vertical_unit_cells_preserve_negative_zero() {
+    let grid = Grid::new([1, 1, 1]).unwrap();
+    let at = [1, 2, 3];
+    let (value, line) = grid.vertical_cell(at, |_, _, _| -0.0);
+    assert_eq!(value.to_bits(), (-0.0_f32).to_bits());
+    assert_eq!(line.get(at).unwrap().to_bits(), value.to_bits());
+}
+
+#[test]
 fn validates_all_lengths_before_sampling() {
     assert!(Grid::new([1, 64, 1]).is_ok());
     for (sizes, axis, size) in [
