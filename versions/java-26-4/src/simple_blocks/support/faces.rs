@@ -12,7 +12,7 @@ fn property<'a>(s: BlockState<'a>, key: &str) -> &'a str {
         .unwrap_or("")
 }
 
-pub(super) fn classify(name: &str, s: BlockState<'_>, info: states::Info) -> u32 {
+pub(crate) fn classify(name: &str, s: BlockState<'_>, info: states::Info) -> u32 {
     let up = info.has(states::UP);
     let down = info.has(states::DOWN);
     let mut bits = (u32::from(up) * TOP) | (u32::from(down) * CENTER_DOWN);

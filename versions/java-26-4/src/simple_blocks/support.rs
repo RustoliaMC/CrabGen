@@ -1,17 +1,17 @@
 //! Shape flags and support tags compiled from the pinned block report.
 //! Verify all states against the stock world reader when changing versions.
 
-mod faces;
+pub(crate) mod faces;
 
 use super::{BlockRegistry, DataPack, Error, Pos, SimpleWorld, StateId, heightmaps, states};
 use crate::spawn::full_top;
 use crabgen_data::blocks::BlockState;
 
 pub(super) const CENTER_UP: u32 = 1;
-pub(super) const CENTER_DOWN: u32 = 2;
+pub(crate) const CENTER_DOWN: u32 = 2;
 pub(super) const PICKLE: u32 = 4;
 pub(super) const SNOW: u32 = 8;
-pub(super) const STURDY: u32 = 16;
+pub(crate) const STURDY: u32 = 16;
 pub(super) const ATTACH: u32 = 256;
 pub(super) const DRY: u32 = 1 << 12;
 pub(super) const AZALEA: u32 = 1 << 13;

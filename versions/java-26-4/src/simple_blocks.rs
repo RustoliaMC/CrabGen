@@ -20,7 +20,7 @@
 
 mod moss;
 mod provider;
-mod support;
+pub(crate) mod support;
 mod target;
 #[cfg(test)]
 mod tests;

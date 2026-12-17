@@ -8,8 +8,9 @@ The second interleaves them with [disks and springs](deposits.md). A third
 adds [top-layer freezing](freeze.md). The fourth adds [lava lakes](lake.md) and
 [nested](branches.md) ice-cave ore sequences. The fifth adds
 [geodes](geode.md), [magma](magma.md) and direct [simple blocks](simple-blocks.md).
-All skip structure placement and
-other feature types. These inputs and resulting
+The square trial adds direct [block columns](columns.md), blue ice and
+[icebergs](icebergs.md). All trials skip structure placement and other
+feature types. These inputs and resulting
 chunks cannot be marked complete or compared directly to a finished save.
 
 ## Lifetime and ordering
@@ -20,11 +21,12 @@ chunks cannot be marked complete or compared directly to a finished save.
    the separate world-generation surface and ocean floor snapshots. The
    latter two must survive later changes unchanged.
 3. For each center, gather exclusive references to the 3 × 3 neighborhood,
-   X increasing fastest from the northwest corner. Select either
+   X increasing fastest from the northwest corner. Select
    `features.diagnostic(chunks, pass)` with one fixed `Pass` for the trial.
    `features.ores_only` and `features.with_deposits` are shortcuts for
    `Pass::Ores` and `Pass::Deposits`. Use `Pass::Freeze` for the third trial,
-   `Pass::Lakes` for the fourth and `Pass::Plants` for the fifth.
+   `Pass::Lakes` for the fourth, `Pass::Plants` for the fifth and `Pass::Ocean`
+   for the square.
    The schedule uses the union of all nine biome palettes. Biome reads clamp
    Y at the build limits, block reads outside build height return void air,
    and missing horizontal inputs are errors. Receivers of cross-chunk writes
@@ -117,6 +119,46 @@ all 12,582,912 states and 196,608 heights, 8,253 ordered marks, 216 block
 ticks and 112 fluid ticks. The [simple-block probe](simple-blocks.md) also
 examines the shared region stream directly.
 
+## A 512 × 512 block square
+
+The `--square` replay uses seed 12345 and chunk coordinates 1008 through
+1039 on both axes. Give each interior chunk all eight neighboring centers
+by processing a 34 × 34 square of centers (1007 through 1040). Carve one
+more chunk around those centers for their reads and writes, giving a 36 ×
+36 input. This covers direct writes from adjacent centers. Longer chains
+of changes can propagate from outside this finite test area.
+
+Java retains all 1,296 chunks. Rust `Features::diagnostic_row` takes
+three rows in north-to-south order, X fastest within each row. It runs
+the inner 34 centers in the middle row west to east. Compare and release
+the northern row immediately, leaving the other two rows available for
+the next call. This caps live terrain at 108 chunks. After processing the
+last centers compare both remaining rows. The stream encodes each center
+row followed by the row of retired chunks. There is no seed or position
+header in this fixed case.
+
+Under this ordering the comparison matched the following amounts exactly
+on Windows x86-64 with JDK 25, without game ticks.
+
+| Field | Compared |
+| --- | ---: |
+| Selected feature slots | 69,463 across 78 distinct step and index pairs |
+| Successful placements at slot level | 26,950 |
+| Counted draws | 12,176,652 |
+| State IDs | 127,401,984 |
+| Heights | 1,990,656 |
+| Ordered postprocessing marks | 128,651 |
+| Block ticks | 2,173 cave air |
+| Fluid ticks | 521 water and 98 lava |
+
+A single last-bit difference in the platform cosine changed the output
+at block (16540, 60, 16108) despite matching draw counts in the first
+row. The [iceberg regression](icebergs.md) covers this and a second
+rotation that changed draw order. Compare all states, even with identical
+slot summaries. This subset still omits trees, monster rooms, lichen and
+other features. It is a controlled composition test, separate from
+[stopped-save comparisons](vanilla-26.4.md).
+
 ## Reproduction
 
 Use the [verified cache with reports](version-data.md) and the local
@@ -142,6 +184,8 @@ try {
     if ($LASTEXITCODE) { throw "Stock lake placement failed" }
     & "$env:JAVA_HOME/bin/java" -XX:ActiveProcessorCount=3 -Xmx2G -cp ".;$cp" NeighborhoodVectors plants.bin --plants
     if ($LASTEXITCODE) { throw "Stock plant placement failed" }
+    & "$env:JAVA_HOME/bin/java" -XX:ActiveProcessorCount=3 -Xmx2G -cp ".;$cp" NeighborhoodVectors pilot.bin --square
+    if ($LASTEXITCODE) { throw "Stock square failed" }
 } finally {
     Pop-Location
 }
@@ -151,10 +195,11 @@ $env:CRABGEN_DEPOSIT_NEIGHBORHOODS = Join-Path $run.FullName deposits.bin
 $env:CRABGEN_FREEZE_NEIGHBORHOODS = Join-Path $run.FullName freeze.bin
 $env:CRABGEN_LAKE_NEIGHBORHOODS = Join-Path $run.FullName lakes.bin
 $env:CRABGEN_PLANT_NEIGHBORHOODS = Join-Path $run.FullName plants.bin
+$env:CRABGEN_FEATURE_SQUARE = Join-Path $run.FullName pilot.bin
 cargo test -p crabgen-java-26-4 --locked --release --lib neighborhood:: -- --include-ignored --nocapture
 ```
 
-The binary transcript uses Java big-endian values. Each case starts with the
+The binary transcript uses Java big-endian values. Each small case starts with the
 64-bit seed and two 32-bit chunk coordinates. The four center streams encode
 step (byte), index (short), success (boolean) and draw count (int) with
 0xff as a step terminator. Each of the sixteen chunks then supplies 98,304
@@ -162,7 +207,8 @@ unsigned state shorts in X, Z, Y order followed by six arrays of 256 signed
 height shorts. Both horizontal traversals use X fastest.
 With any optional pass, each chunk continues with 24 lists from bottom to top.
 Each list has an int count followed by packed position shorts (local X, Y,
-Z in the low, middle and high nibbles). With `--lakes` or `--plants`, an int block count precedes block tick
+Z in the low, middle and high nibbles). With `--lakes`, `--plants` or `--square`,
+an int block count precedes block tick
 records, each an unsigned default state short and five ints for X, Y, Z,
 delay and priority. An int fluid count precedes the
 tick records, each a lava flag and five ints for X, Y, Z, delay and priority.
