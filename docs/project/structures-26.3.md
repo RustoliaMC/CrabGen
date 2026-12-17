@@ -154,5 +154,6 @@ raw sample words from the two trial chunks, and zero influence at all
 the 393,216 block states, zoomed biomes and update flags, 6,144 quart
 samples, six heightmaps per chunk and 50 ordered requests also matched.
 
-Rust reads the captured starts and reference order only in this test.
-Live selection of those starts and references remains separate work.
+This test replays the saved inputs. A [second comparison](trial-26.3.md)
+generates trial chamber starts and references directly from the seed
+and verified 26.3 data before checking the same terrain outputs.
