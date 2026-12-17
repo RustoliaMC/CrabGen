@@ -11,6 +11,7 @@ biomes](density-26.4.md), [terrain with carving](terrain-26.4.md),
 [append recovery](append.md#tests), [expansion checkpoints](expansion-ledger.md),
 [stopped-save generation and replay](expansion.md#checks), [saved settings and clocks](inheritance.md),
 [direct and forced dependency probes](chunk-dependencies.md),
+[light on initialized neighbors](light.md#direct-requests-and-edges),
 [trim and compaction on a disposable copy](maintenance.md#stock-copy-trial), [Java writer exclusion](session.md)
 and [spawn selection](spawn.md). None of these checks
 establishes full save parity. For worker-count checks, see the

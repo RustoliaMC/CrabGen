@@ -245,9 +245,12 @@ records elsewhere. Its generation settings must match.
 For seed 12345 on Windows, all three dimensions had the expected footprint.
 All 1,512 early records matched. The 75 later records had **zero block or
 biome differences**, including all 48 chunks at the terrain stage that
-could receive writes across their edges. Differences remained in light
-arrays, boundary sections, block entity ordering and resident data.
-The comparison includes list order and UUIDs. It does not compare raw
+could receive writes across their edges. All [85 light arrays](light.md#direct-requests-and-edges)
+matched, as did the boundary sections. Differences remained in the
+ordering of two Overworld block entity lists, the Nether target entity
+list and two cows' attribute lists. The entries matched by position and
+attribute ID except for entity UUIDs and a shulker's yaw. The comparison
+includes list order and UUIDs. It does not compare raw
 compression, allocation offsets or timestamps. Direct center parity for
 three cases cannot predict the order of several overlapping tasks.
 

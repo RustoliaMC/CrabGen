@@ -46,17 +46,12 @@ fn compare_sections(at: Pos, generated: &Tag, reference: &Tag) {
     };
     let levels = blocks(&left);
     assert_eq!(levels, blocks(&right), "{at:?}");
-    for y in -1..=16 {
+    assert!(left.keys().eq(right.keys()), "{at:?} section coordinates");
+    for &y in right.keys() {
         for key in ["SkyLight", "BlockLight"] {
-            let a = left.get(&y).and_then(|s| s.get(key));
-            let b = right.get(&y).and_then(|s| s.get(key));
-            if a != b {
-                eprintln!(
-                    "{at:?} light {key} Y={y} actual={} stock={}",
-                    a.is_some(),
-                    b.is_some()
-                );
-            }
+            let a = left[&y].get(key);
+            let b = right[&y].get(key);
+            assert_eq!(a, b, "{at:?} light {key} Y={y}");
         }
     }
     for y in levels {
