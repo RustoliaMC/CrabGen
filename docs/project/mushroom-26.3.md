@@ -1,0 +1,117 @@
+# Java 26.3 brown mushroom placement and light
+
+At (16404, 65, 16393), the frozen stock Overworld contains air above
+packed ice. A second stock observation two chunks from its load request
+also contains air there with no pending mark at this position. Both have
+sky light 15 and block light 0. They establish that this particular
+difference can already exist before activation. They cannot tell us which
+light layers were visible while decorating.
+
+## Reproduce the observation
+
+Use Java 25, the pinned server JAR, the [Python environment](testing.md#set-up-the-python-tools)
+and a [prepared 26.3 cache with reports](version-data.md). Generate the
+[full-one frozen square](activation-bubble-26.3.md#reproduce-the-reference)
+and the [west single-chunk trial](activation-bubble-26.3.md#nine-comparisons-with-the-activated-pilot).
+These trials use seed 12345, the normal Overworld, easy difficulty and
+structures disabled. Use new output paths and keep all captures local.
+
+```powershell
+.\.venv\Scripts\python.exe test/vanilla/live263.py --cases square --out test/runs/live263/mushroom-terrain --data test/runs/data-dev/26.3
+.\.venv\Scripts\python.exe test/vanilla/live263_mushroom.py --square test/runs/live263/full-one/01-frozen --pending test/runs/live263/activation-dev/west/01-frozen --terrain test/runs/live263/mushroom-terrain --scan
+.\.venv\Scripts\python.exe -m unittest discover -s test/vanilla -p test_live263_mushroom.py -v
+```
+
+An existing `live263.py` capture with the `square` case also works. The
+[driver](../../test/vanilla/live263_mushroom.py) only needs the pinned
+cache, JAR and full square for its shorter default run. Omitting
+`--pending` or `--terrain` skips that independent cross-check. Omitting
+`--scan` selects two recorded mushrooms in addition to the four air
+sites. The [probe](../../test/vanilla/LiveMushroom.java) runs in a private
+directory with one reported processor and a 430 MiB JVM heap. It reads
+saved inputs, never starts a server and never changes the saves.
+
+## Seeded feature
+
+The probe builds the stock placed-feature order from the vanilla Overworld
+biome source. It calls `FeaturePlacer.placeWithBiomeCheck` for
+`minecraft:brown_mushroom_normal` at chunk (1025, 1024), step 9, index 76.
+The decoration seed is −5742252937782009463. The rarity and biome filters
+pass. The motion-blocking height gives the origin (16400, 63, 16392)
+in deep frozen ocean. Of 96 offsets, 56 reach the brightness check.
+The target is offset 92 and check 53, counting from one.
+
+All 1,800 input states in the 15 × 15 × 8 candidate and support volume
+agree between the [terrain capture](terrain-26.3.md) and the stopped
+square. All 256 quart cells in the four supplied sections, the origin
+height and the zoomed biome at the origin also agree. The replay isolates
+one slot. It cannot reconstruct intervening writes by other features.
+
+| Light input | Initial raw | Queued raw | Visible raw | Feature writes |
+| --- | ---: | ---: | ---: | --- |
+| Empty Overworld engine | 15 | 15 | 15 | None |
+| Nonempty west section only | 15 | 15 | 0 | One brown mushroom at the target |
+| Saved section layers | 15 | 15 | 15 | None |
+
+Each case starts with a fresh stock `LevelLightEngine` with block and sky
+light enabled. The world adapter verifies by reflection that
+`WorldGenRegion` inherits the same default `getRawBrightness` method as
+the proxy, then calls that method with sky subtraction 0. Stored section
+arrays are supplied through `queueSectionData`. The west control only
+calls `updateSectionStatus` with nonempty section (1024, 3, 1024). It
+introduces no dark layer explicitly. The queued column measures the
+target before `runLightUpdates`, the visible column after publication.
+The disabled target column can acquire a blank layer through its
+neighbor. No chunk propagation, light sources or scheduled ticks are
+supplied or accepted by the adapter.
+
+The stock generation status graph puts `INITIALIZE_LIGHT` after
+`FEATURES` for the owner. A neighbor can reach `INITIALIZE_LIGHT` while
+the owner has reached only `TERRAIN`. Its section bookkeeping can
+therefore matter during the owner's step 9. The west case demonstrates
+a possible lighting input to the placement callback. It does not
+establish that the stock scheduler published that state during a
+particular generation run. Final saved light alone cannot decide the
+original placement. The seeded write uses flags 2 and returns its own
+position from `getPostProcessPos`. The adapter records that mark without
+emulating the complete region write path.
+
+## Placement and forced shape controls
+
+The probe places a mushroom in a temporary air cell via
+`SimpleBlockFeature`. A second, independent control installs the mushroom
+even after rejected placement and calls `Block.updateFromNeighbourShapes`.
+A real rejected placement produces no mark or later survival callback.
+The forced shape result is a returned block state. The probe does not
+apply a level write, drops or neighbor notifications.
+
+With saved target light, placement reads the support and brightness once
+and rejects the candidate. The forced shape call visits west first, reads
+the support and brightness, and returns air for that side. East, north,
+south, down and up still receive neighbor reads with air as the current
+state. Over dim packed ice at (16410, 65, 16389), raw 0, placement succeeds
+and all six shape checks retain the mushroom. No tick was scheduled.
+
+The full scan exercised 31 real sites twice, plus 128 synthetic controls
+for 190 placement and shape comparisons. The controls vary sky and block
+light independently from 0 through 15. Packed ice and stone accept
+brightness 0 through 12. Podzol accepts every value without reading
+light. Ice rejects every value. Among the 27 recorded mushrooms,
+26 brown mushrooms on grass survived the saved-light replay at brightness
+10 through 12. A red mushroom on a horizontal spruce log at
+(16162, 70, 16350) failed the forced check at 15. Presence in a save
+does not identify the original decorator or imply a survival check ran.
+
+## Fixture
+
+The driver writes `test/runs/live263/mushroom/mushroom.json` in a new
+directory, configurable with `--out`. Version 1 carries DataVersion 5023,
+the two optional verification flags, sparse inputs, three seeded attempt
+traces and the site cases. Section light layers are base64-encoded packed
+nibbles with the low nibble first. Each event records the call, absolute
+block coordinates and value. A state read or write carries the numeric
+block state ID, a mark carries the write flags and a raw read carries
+brightness. The slot seed in each attempt is the decoration seed before
+`setFeatureSeed`. The validator checks ordered candidates, reads, marks,
+writes, survival results and forced shape order. Probe failure or a
+mismatched reference prevents fixture publication.
