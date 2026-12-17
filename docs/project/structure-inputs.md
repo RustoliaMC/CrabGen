@@ -3,8 +3,47 @@
 The [Rust diagnostic](../../examples/structure_inputs.rs) reads saved
 structure metadata to isolate its effect on terrain. It compares the same
 chunk with and without the structure density term. It never writes to a
-save. Fresh generation still needs to create starts, pieces and references
-from the seed, then place structures and features.
+save. The optional `--fresh` mode creates starts and references directly from
+the seed. Neither mode places the structure blocks.
+
+## Fresh layouts
+
+The [structure provider](../../versions/java-26-4/src/structures.rs)
+combines [center-height sets](starts.md), [mineshafts](mineshafts.md),
+[jigsaws](jigsaw.md) and [strongholds](stronghold.md). Build one
+`Structures::overworld(&data, &terrain, &placements)` per seeded world.
+Independent `in_chunk` calls find initial pieces owned by one chunk.
+`tile(min, max)` prepares a rectangle with both corners inclusive, plus
+eight extra chunks on all sides. Each working set supports up to 64
+targets per axis. Retain the immutable tile across workers, query
+`tag(position)` for the initial NBT and pass `density(position)` to
+`Worker::with_structures`. Adjacent tiles can overlap. Queries outside
+the target rectangle fail even inside the dependency border.
+
+The [pilot replay](../../examples/structure_inputs/fresh.rs) checks all
+start keys, child counts and complete ordered reference arrays across
+each selected square. Saved child fields can change during placement.
+Compare full initial tags separately using the family probes.
+
+| Seed | Minimum chunk X and Z | Targets | Local starts | Children | Packed references |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 12345 | 1008 | 1,024 | 8 | 731 | 445 |
+| 0 | −16 | 1,024 | 7 | 803 | 394 |
+
+All these checks matched the frozen saves. The two seed 12345 trials
+also matched all 1,867,776 stock density words on the perimeter described
+below using seed-derived geometry. These samples contain no stronghold
+starts. Missing ruined portals in the surrounding area do not intersect
+either selected square. Woodland mansions are also outside current support.
+The remaining block and postprocessing differences below are still present.
+
+```sh
+cargo run --release --locked -p crabgen --example structure_inputs -- test/runs/data-dev/26.4 test/runs/zero-origin/01-frozen/world --fresh
+cargo run --release --locked -p crabgen --example structure_inputs -- test/runs/data-dev/26.4 test/runs/pilot/02-frozen/world --fresh
+```
+
+For the two seed 12345 pilots, add `--density PATH` to compare the bit
+patterns with a fresh stock probe file produced below.
 
 ## Run the diagnostic
 

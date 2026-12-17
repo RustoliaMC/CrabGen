@@ -141,7 +141,7 @@ fn stock_starts() {
         traces += 1;
     }
     assert_eq!(traces, 8);
-    for (seed, min, candidates, winners, extra) in [(12345, 1000, 59, 15, 14), (0, -24, 35, 3, 0)] {
+    for (seed, min, candidates, winners, extra) in [(12345, 1000, 63, 17, 14), (0, -24, 38, 3, 0)] {
         let biomes = Biomes::overworld(&data, seed).unwrap();
         let starts = Starts::overworld(&data, seed, &biomes, &placements).unwrap();
         assert!(matches!(
@@ -207,4 +207,18 @@ fn replay(starts: &Starts<'_>, min: i32, input: &str) -> (usize, usize, usize) {
         accepted += actual.len();
     }
     (candidates.len(), accepted, chunks.len())
+}
+
+#[test]
+fn monuments_require_every_quart_even_at_the_far_edge() {
+    let mut visited = vec![];
+    assert!(!monument_surroundings([-1, 0], |p| {
+        visited.push(p);
+        p != [20, 92, 36]
+    }));
+    assert_eq!(visited.len(), 15 * 16 * 15);
+    assert_eq!(visited[0], [-36, 32, -20]);
+    assert_eq!(visited[1], [-36, 36, -20]);
+    assert_eq!(visited[16], [-32, 32, -20]);
+    assert!(monument_surroundings([0, 0], |_| true));
 }

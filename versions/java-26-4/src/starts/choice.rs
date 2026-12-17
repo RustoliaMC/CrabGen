@@ -27,9 +27,18 @@ impl<T> Choices<T> {
     pub(crate) fn select<U>(
         &self,
         seed: i64,
-        [cx, cz]: [i32; 2],
-        mut attempt: impl FnMut(&T) -> Result<Option<U>, Error>,
+        chunk: [i32; 2],
+        attempt: impl FnMut(&T) -> Result<Option<U>, Error>,
     ) -> Result<Option<U>, Error> {
+        self.try_select(seed, chunk, attempt)
+    }
+
+    pub(crate) fn try_select<U, E: From<Error>>(
+        &self,
+        seed: i64,
+        [cx, cz]: [i32; 2],
+        mut attempt: impl FnMut(&T) -> Result<Option<U>, E>,
+    ) -> Result<Option<U>, E> {
         if let [(_, entry)] = self.entries.as_slice() {
             return attempt(entry);
         }
@@ -38,7 +47,7 @@ impl<T> Choices<T> {
         let mut remaining: Vec<_> = self.entries.iter().collect();
         let mut total = self.total;
         while !remaining.is_empty() {
-            let mut roll = random.next_int_bound(total)?;
+            let mut roll = random.next_int_bound(total).map_err(Error::from)?;
             let index = remaining
                 .iter()
                 .position(|(weight, _)| {

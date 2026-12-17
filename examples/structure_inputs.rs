@@ -1,8 +1,10 @@
-//! Test-only recovery of structure terrain inputs for the stopped 26.4 pilots.
-//! These saved references cannot supply structures for a new world.
+//! Test-only generation and recovery of structure terrain inputs for the stopped 26.4 pilots.
+//! Saved references are independent checks when --fresh is selected.
 
 #[path = "structure_inputs/extract.rs"]
 mod extract;
+#[path = "structure_inputs/fresh.rs"]
+mod fresh;
 #[path = "structure_inputs/measure.rs"]
 mod measure;
 
@@ -29,11 +31,14 @@ type Result<T> = std::result::Result<T, Box<dyn Error>>;
 struct Args {
     /// Pinned offline data with reports.
     data: PathBuf,
-    /// A stopped frozen pilot world for seed 12345.
+    /// A stopped frozen pilot world for seed 12345 or, with --fresh, seed 0.
     world: PathBuf,
     /// Optional binary reference from the stock 26.4 `StructureInputs` probe.
     #[arg(long)]
     density: Option<PathBuf>,
+    /// Generate structure geometry from the seed and check all 1,024 tables.
+    #[arg(long)]
+    fresh: bool,
 }
 
 fn field<'a>(root: &'a Compound, key: &str) -> Result<&'a Compound> {
@@ -113,43 +118,65 @@ fn verify_density(
 fn main() -> Result<()> {
     let args = Args::try_parse()?;
     let settings = save::inspect(&args.world)?.settings;
-    if settings != WorldSettings::normal(12_345) {
-        return Err("expected the normal 26.4 seed 12345 pilot with structures".into());
+    let zero = args.fresh && args.density.is_none() && settings == WorldSettings::normal(0);
+    if settings != WorldSettings::normal(12_345) && !zero {
+        return Err("expected the seed 12345 pilot or seed 0 with --fresh and no --density".into());
     }
     let folder = args.world.join(save::OVERWORLD).join("region");
     let data = DataPack::open(args.data)?;
     let provider = Terrain::overworld(&data, settings.seed)?;
+    let tile = args
+        .fresh
+        .then(|| fresh::compare(&data, &provider, &folder))
+        .transpose()?;
+    if zero {
+        return Ok(());
+    }
+    check_perimeter(&data, &provider, &folder, tile.as_ref(), args.density)
+}
+
+fn check_perimeter(
+    data: &DataPack,
+    provider: &Terrain,
+    folder: &Path,
+    tile: Option<&crabgen_java_26_4::structures::Tile>,
+    density: Option<PathBuf>,
+) -> Result<()> {
     let mut worker = provider.worker();
     let mut no_starts = Metrics::default();
     let mut baseline = Metrics::default();
     let mut adjusted = Metrics::default();
     let mut ordered_changes = 0;
-    let mut density = args
-        .density
-        .map(File::open)
-        .transpose()?
-        .map(BufReader::new);
+    let mut density = density.map(File::open).transpose()?.map(BufReader::new);
     let mut checked = 0;
     for position in neighbors() {
-        let root = read(&folder, position)?;
+        let root = read(folder, position)?;
         if root.get("status").and_then(Tag::as_str) != Some("minecraft:terrain") {
             return Err(format!("expected terrain stage at {position:?}").into());
         }
-        let selection = extract::select(&data, &folder, position, &root)?;
+        let selection = extract::select(data, folder, position, &root)?;
         let [starts, boxes, joints] = selection.counts();
         let empty = worker.generate_terrain(position)?;
-        let before = measure::measure(&root, &provider, &empty)?;
+        let before = measure::measure(&root, provider, &empty)?;
         if starts == 0 {
+            if let Some(tile) = tile
+                && !tile.density(position)?.is_empty()
+            {
+                return Err(format!("unexpected fresh structure influence at {position:?}").into());
+            }
             no_starts.accumulate(&before);
             continue;
         }
         baseline.accumulate(&before);
-        let inputs = selection.sampler();
+        let inputs = match tile {
+            Some(tile) => tile.density(position)?,
+            None => selection.sampler(),
+        };
         if let Some(input) = &mut density {
             checked += verify_density(input, position, &inputs)?;
         }
         let chunk = worker.with_structures(position, &inputs)?;
-        let after = measure::measure(&root, &provider, &chunk)?;
+        let after = measure::measure(&root, provider, &chunk)?;
         if starts > 1 {
             let alternate = worker.with_structures(position, &selection.reversed())?;
             if alternate.blocks != chunk.blocks || alternate.updates != chunk.updates {
@@ -170,7 +197,7 @@ fn main() -> Result<()> {
     }
     println!("No adjusted starts {no_starts:?}");
     println!("Referenced, no density adjustment {baseline:?}");
-    println!("Referenced, with recovered inputs {adjusted:?}");
+    println!("Referenced, with structure inputs {adjusted:?}");
     println!("Start reversal changed {ordered_changes} chunks");
     if adjusted.chunks != 19 || no_starts.chunks != 137 {
         return Err("unexpected structure references on the pilot terrain ring".into());

@@ -1,4 +1,4 @@
-//! Normal Overworld structure choice and generation points for the seven
+//! Normal Overworld structure choice and generation points for the eight
 //! center-height sets in [`SUPPORTED_SETS`]. This stage emits no pieces or NBT.
 
 pub(crate) mod choice;
@@ -17,11 +17,12 @@ use serde_json::Value;
 use std::collections::BTreeSet;
 
 /// Namespaced stock sets whose start conditions are implemented, in output order.
-pub const SUPPORTED_SETS: [&str; 7] = [
+pub const SUPPORTED_SETS: [&str; 8] = [
     "minecraft:buried_treasures",
     "minecraft:desert_pyramids",
     "minecraft:igloos",
     "minecraft:jungle_temples",
+    "minecraft:ocean_monuments",
     "minecraft:ocean_ruins",
     "minecraft:shipwrecks",
     "minecraft:swamp_huts",
@@ -68,6 +69,7 @@ pub struct Starts<'a> {
     seed: i64,
     biomes: &'a Biomes,
     sets: Vec<Set<'a>>,
+    surrounding: BTreeSet<BiomeId>,
 }
 
 #[derive(Debug)]
@@ -86,6 +88,7 @@ struct Entry {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Rule {
     OceanFloor,
+    Monument,
     Surface,
     Temple { width: i32, depth: i32 },
 }
@@ -138,7 +141,17 @@ impl<'a> Starts<'a> {
                 choices: Choices::new(weighted)?,
             });
         }
-        Ok(Self { seed, biomes, sets })
+        let surrounding =
+            placement::biomes(data, "#minecraft:required_ocean_monument_surrounding")?
+                .into_iter()
+                .map(|id| biomes.id(&id).ok_or(Error::Field("monument surroundings")))
+                .collect::<Result<_, _>>()?;
+        Ok(Self {
+            seed,
+            biomes,
+            sets,
+            surrounding,
+        })
     }
 
     /// Return starts in [`SUPPORTED_SETS`] order for an absolute X, Z chunk.
@@ -183,10 +196,10 @@ impl<'a> Starts<'a> {
         biome: &mut impl FnMut([i32; 3]) -> BiomeId,
     ) -> Result<Option<[i32; 3]>, Error> {
         let [x, z] = chunk.map(|c| c * 16 + 8);
-        let mut matches = |y| entry.biomes.contains(&biome([x, y, z]));
+        let matches = |id| entry.biomes.contains(&id);
         // GenerationContext tests quarts spanning minY-1 through maxY.
         // Do this before preparing any base columns, even for temples.
-        if !(-17..=79).any(|q| matches(q * 4)) {
+        if !(-17..=79).any(|q| matches(biome([x, q * 4, z]))) {
             return Ok(None);
         }
         if let Rule::Temple { width, depth } = entry.rule {
@@ -195,12 +208,17 @@ impl<'a> Starts<'a> {
                 return Ok(None);
             }
         }
+        if entry.rule == Rule::Monument
+            && !monument_surroundings(chunk, |at| self.surrounding.contains(&biome(at)))
+        {
+            return Ok(None);
+        }
         let heights = self.heights([x, z])?;
         let y = match entry.rule {
-            Rule::OceanFloor => heights.floor,
+            Rule::OceanFloor | Rule::Monument => heights.floor,
             Rule::Surface | Rule::Temple { .. } => heights.surface,
         };
-        Ok(matches(y.div_euclid(4) * 4).then_some([x, y, z]))
+        Ok(matches(biome([x, y.div_euclid(4) * 4, z])).then_some([x, y, z]))
     }
 
     fn heights(&self, at: [i32; 2]) -> Result<Heights, Error> {
@@ -223,6 +241,7 @@ impl Rule {
     fn load(config: &Value) -> Result<Self, Error> {
         match text(config, "type")? {
             "minecraft:buried_treasure" | "minecraft:ocean_ruin" => Ok(Self::OceanFloor),
+            "minecraft:ocean_monument" => Ok(Self::Monument),
             "minecraft:igloo" | "minecraft:swamp_hut" => Ok(Self::Surface),
             "minecraft:shipwreck" => match config["is_beached"].as_bool() {
                 Some(true) => Ok(Self::Surface),
@@ -244,6 +263,22 @@ impl Rule {
 
 fn text<'a>(value: &'a Value, key: &'static str) -> Result<&'a str, Error> {
     value[key].as_str().ok_or(Error::Field(key))
+}
+
+// NoiseBiomeResolver samples a closed box centered at local (9, 63, 9).
+// Floor both endpoints to quarts. The traversal order matters at ties.
+fn monument_surroundings([cx, cz]: [i32; 2], mut allowed: impl FnMut([i32; 3]) -> bool) -> bool {
+    let range = |center: i32| (center - 29).div_euclid(4)..=(center + 29).div_euclid(4);
+    for z in range(cz * 16 + 9) {
+        for x in range(cx * 16 + 9) {
+            for y in range(63) {
+                if !allowed([x * 4, y * 4, z * 4]) {
+                    return false;
+                }
+            }
+        }
+    }
+    true
 }
 
 // SinglePieceStructure tests offsets equal to the full dimensions, even when

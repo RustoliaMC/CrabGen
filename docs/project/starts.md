@@ -2,8 +2,8 @@
 
 [Starts](../../versions/java-26-4/src/starts.rs) checks which structure
 wins at a [placement candidate](placement.md) and returns the generation
-point used for its final biome check. The first implementation covers
-seven sets with nine structure variants in the normal Overworld.
+point used for its final biome check. This module covers
+eight sets with ten structure variants in the normal Overworld.
 
 ## Provider API
 
@@ -23,6 +23,7 @@ blocks. Piece origins may differ from this point.
 | Desert pyramids | World surface | All four corners at or above Y 63, offsets 21 × 21 |
 | Igloos | World surface | |
 | Jungle temples | World surface | All four corners at or above Y 63, offsets 12 × 15 |
+| Ocean monuments | Ocean floor | All surrounding quarts carry the required biome tag |
 | Ocean ruins | Ocean floor | Warm and cold variants have separate biome tags |
 | Shipwrecks | Ocean floor or world surface | Beached variant uses world surface |
 | Swamp huts | World surface | |
@@ -49,7 +50,11 @@ starts, [density influences](beardifier.md) and block placement are separate.
    combination of full width and depth offsets. Some checks reach the next
    chunk. The current aquifer rejects samples outside the horizontal world
    limit, including any such corner beyond that limit.
-5. Compute the center height from base density and aquifers without
+5. For a monument, sample the unzoomed biomes in the closed box of
+   radius 29 around local X and Z 9 at sea level. Floor each endpoint
+   to a quart, then iterate Z, X and Y in increasing order. Every one of
+   the 3,600 samples must be in `required_ocean_monument_surrounding`.
+6. Compute the center height from base density and aquifers without
    structures, carvers or material placement. World surface includes
    liquids. Ocean floor requires a solid. Both use the occupied block Y,
    falling back to −65 when empty. Convert the point to quart coordinates
@@ -69,8 +74,8 @@ The chunk ranges below are inclusive on both axes.
 
 | Seed | Chunks per axis | All candidates | All vanilla starts | Supported candidates | Supported starts |
 | --- | --- | ---: | ---: | ---: | ---: |
-| 12345 | 1000 through 1047 | 77 | 24 | 44 | 5 |
-| 0 | −24 through 23 | 63 | 19 | 35 | 3 |
+| 12345 | 1000 through 1047 | 77 | 24 | 48 | 7 |
+| 0 | −24 through 23 | 63 | 19 | 38 | 3 |
 
 The probe matched the two frozen server saves across all 4,608 chunks by
 chunk X and Z, start key and number of child pieces. The comparison used
@@ -84,8 +89,8 @@ With `--coverage`, 14 additional positions contribute 15 supported
 candidates and ten successes. They include warm ocean ruins, offshore
 shipwrecks, swamp huts, both temples and four temple rejections with an
 eligible center biome. [Rust replay](../../versions/java-26-4/src/starts/tests.rs)
-matched all 94 supported candidates' center height pairs and decisions,
-including all 18 accepted generation points, and found no unexpected
+matched all 101 supported candidates' center height pairs and decisions,
+including all 20 accepted generation points, and found no unexpected
 starts in 4,622 chunk queries. Eight synthetic five-entry sets with
 unequal weights and deliberately failing entries also matched the game's
 full retry sequences. These samples do not establish parity at every seed
