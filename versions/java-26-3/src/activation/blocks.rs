@@ -13,6 +13,7 @@ pub(super) enum Cell {
     Magma,
     Source,
     Dragging,
+    Mushroom,
     Lichen { attached: u8, wet: bool },
     Other,
 }
@@ -26,6 +27,7 @@ impl Cell {
         match state.name() {
             "minecraft:air" | "minecraft:cave_air" => Self::Air,
             "minecraft:gravel" => Self::Gravel,
+            "minecraft:brown_mushroom" | "minecraft:red_mushroom" => Self::Mushroom,
             "minecraft:magma_block" => Self::Magma,
             "minecraft:water" if state.is_default() => Self::Source,
             "minecraft:glow_lichen" => lichen(state),
@@ -85,6 +87,7 @@ impl Rules {
         }
         let mut states = Vec::with_capacity(blocks.state_count());
         let mut dragging = None;
+        let mut supports = Vec::with_capacity(blocks.state_count());
         for index in 0..blocks.state_count() {
             let id = StateId::new(u16::try_from(index).map_err(|_| Error::Registry)?);
             let state = blocks.state(id).ok_or(Error::Registry)?;
@@ -96,9 +99,14 @@ impl Rules {
             // Only columns created by this pass have known support. An
             // existing bubble column remains outside the verified subset.
             states.push(Cell::classify(state));
+            supports.push(super::mushrooms::Support::of(state.name()));
         }
         Ok(Self {
             states,
+            supports,
+            air: blocks
+                .default_state("minecraft:air")
+                .ok_or(Error::Registry)?,
             dragging: dragging.ok_or(Error::Registry)?,
         })
     }

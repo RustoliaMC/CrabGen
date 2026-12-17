@@ -115,3 +115,30 @@ brightness. The slot seed in each attempt is the decoration seed before
 `setFeatureSeed`. The validator checks ordered candidates, reads, marks,
 writes, survival results and forced shape order. Probe failure or a
 mismatched reference prevents fixture publication.
+
+## Rust survival check
+
+After the probe succeeds, run
+
+```powershell
+$env:CRABGEN_DATA_263 = (Resolve-Path test/runs/data-dev/26.3).Path
+$env:CRABGEN_MUSHROOM_263 = (Resolve-Path test/runs/live263/mushroom).Path
+cargo test --locked --release -p crabgen-java-26-3 --lib stock_mushrooms -- --ignored
+```
+
+[`Rules::transition_with_light`](../../versions/java-26-3/src/activation/mushrooms.rs)
+uses a caller-supplied raw light sample from the same immutable neighborhood
+as the block states. The caller must revalidate both before publishing.
+Only marked mushrooms receive this check. A failed check replaces the
+mushroom with air. Later visits see air, including a second visit to the
+same position. The plan contains no drops, notifications or tick requests
+from this replacement. Unknown support, missing light, invalid brightness
+and removals at horizontal chunk edges defer the entire plan. The older
+interfaces without lighting still reject marked mushrooms.
+
+The [Rust replay](../../versions/java-26-3/src/activation/mushrooms/tests.rs)
+matched all 190 survival results and all three seeded decisions at the
+target. With the recorded support and otherwise inert neighbors, 111
+mushrooms survived, 74 interior removals produced air and five removals at
+edges deferred. These are forced shape tests. They do not reproduce the
+scheduling of initial light publication.

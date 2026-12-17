@@ -6,6 +6,8 @@ use std::{collections::BTreeMap, env, fs, path::PathBuf};
 fn rules() -> Rules {
     Rules {
         dragging: StateId::new(6),
+        air: StateId::new(0),
+        supports: vec![mushrooms::Support::Unknown, mushrooms::Support::Solid],
         states: vec![
             Cell::Air,
             Cell::Solid,
@@ -18,6 +20,7 @@ fn rules() -> Rules {
             Cell::Magma,
             Cell::Other,
             Cell::Sand,
+            Cell::Mushroom,
         ],
     }
 }
@@ -226,7 +229,7 @@ fn check_case(rules: &Rules, chunk: [i32; 2], case: &Value) -> Option<Plan> {
             .any(|t| matches_queue(t, at, kind))
     };
     let mut events = Events::default();
-    let overlay = mutable.then(bubbles::Columns::default);
+    let overlay = mutable.then(Overlay::default);
     let result = rules.evaluate(chunk, &marks, read, pending, &mut events, overlay);
     if mutable {
         assert_eq!(rules.transition(chunk, &marks, read, pending), result);
@@ -494,4 +497,60 @@ fn stock_sand() {
         plan.ticks.iter().filter(|t| t.kind == Kind::Sand).count(),
         21
     );
+}
+
+#[test]
+fn only_marked_mushrooms_with_complete_light_may_change() {
+    let rules = rules();
+    let pos = [2, -62, 2];
+    let marks = input(&[0x222, 0x222]);
+    let read = |at| Some(StateId::new(if at == pos { 8 } else { 1 }));
+    let empty = |_, _| false;
+    assert_eq!(
+        rules.transition([0, 0], &marks, read, empty),
+        Err(Error::Deferred(pos))
+    );
+    assert_eq!(
+        rules.transition_with_light([0, 0], &marks, read, empty, |_| None),
+        Err(Error::Missing(pos))
+    );
+    assert_eq!(
+        rules.transition_with_light([0, 0], &marks, read, empty, |_| Some(16)),
+        Err(Error::Deferred(pos))
+    );
+    let mut calls = 0;
+    let changed = rules
+        .transition_with_light([0, 0], &marks, read, empty, |at| {
+            assert_eq!(at, pos);
+            calls += 1;
+            Some(13)
+        })
+        .unwrap();
+    assert_eq!(calls, 1);
+    assert_eq!(
+        changed.changes,
+        [Change {
+            position: pos,
+            before: StateId::new(8),
+            after: rules.air
+        }]
+    );
+    assert_eq!(changed.queues, Plan::default());
+    assert_eq!(
+        rules
+            .transition_with_light([0, 0], &marks, read, empty, |_| Some(12))
+            .unwrap(),
+        Transition::default()
+    );
+    assert_eq!(
+        rules.transition_with_light(
+            [0, 0],
+            &input(&[0x222, 0x223]),
+            |at| { (at != [4, -62, 2]).then(|| read(at)).flatten() },
+            empty,
+            |_| Some(15)
+        ),
+        Err(Error::Missing([4, -62, 2]))
+    );
+    assert_eq!(rules.mushroom_survives(StateId::new(0), 0), None);
 }

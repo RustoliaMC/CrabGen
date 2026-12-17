@@ -1,10 +1,11 @@
 //! Small overlay for downward bubble columns over magma. Only validated
 //! source water may change. Neighbor callbacks see earlier writes.
 
-use super::{Cell, DOWN, Error, Kind, Pass, Plan, Pos, Rules, SHAPES, StateId, Trace, UP, add};
-use std::collections::BTreeSet;
+use super::{
+    Cell, DOWN, Error, Kind, Overlay, Pass, Plan, Pos, Rules, SHAPES, StateId, Trace, UP, add,
+};
 
-/// One source water replacement, in vanilla visit and vertical order.
+/// One state replacement, in vanilla visit and vertical order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Change {
     /// Absolute block position in the target chunk.
@@ -21,16 +22,10 @@ pub struct Change {
 #[derive(Debug, Default, PartialEq, Eq)]
 #[must_use]
 pub struct Transition {
-    /// Ordered source water replacements.
+    /// Ordered replacements, including bubble columns and failed survival checks.
     pub changes: Vec<Change>,
     /// Includes scheduling requests from callbacks on neighboring blocks.
     pub queues: Plan,
-}
-
-#[derive(Default)]
-pub(super) struct Columns {
-    pub(super) written: BTreeSet<Pos>,
-    pub(super) changes: Vec<Change>,
 }
 
 impl Rules {
@@ -56,7 +51,7 @@ impl Rules {
             read,
             pending,
             &mut (),
-            Some(Columns::default()),
+            Some(Overlay::default()),
         )
     }
 }
@@ -75,7 +70,7 @@ where
             return Err(Error::Deferred(pos));
         }
         loop {
-            let columns = self.bubbles.as_mut().ok_or(Error::Deferred(pos))?;
+            let columns = self.overlay.as_mut().ok_or(Error::Deferred(pos))?;
             if !(-63..319).contains(&pos[1]) || !columns.written.insert(pos) {
                 return Err(Error::Deferred(pos));
             }
