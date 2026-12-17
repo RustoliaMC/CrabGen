@@ -14,13 +14,13 @@ use crate::{
     nether::{self, Terrain},
     pieces::{self, Generated},
     placement::{self, RandomSpread},
-    portals,
     ruined_portal_blocks::RuinedPortalBlocks,
     template_blocks::{self, Ignore, Prepared},
     templates::{self, Bounds, Rotation, Transform},
 };
 use crabgen_data::{DataPack, blocks::StateId};
 use crabgen_nbt::{Compound, Tag};
+use crabgen_worldgen::portals;
 use crabgen_worldgen::random::{InvalidBound, LegacyRandom, RandomSource, WorldgenRandom};
 use std::collections::BTreeMap;
 
@@ -88,6 +88,9 @@ impl<'a> NetherRuins<'a> {
     /// # Errors
     /// Rejects incompatible settings, missing resources or invalid states.
     pub fn new(data: &DataPack, source: &'a Terrain) -> Result<Self, Error> {
+        if data.version() != "26.4" || data.data_version() != crabgen_data::DATA_VERSION {
+            return Err(Error::Field("DataVersion"));
+        }
         let blocks = source.blocks();
         let spread = |name| -> Result<RandomSpread, Error> {
             let set = data.worldgen("structure_set", name)?;

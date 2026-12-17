@@ -93,7 +93,7 @@ fn supported_height(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::portals::LegacyRandom;
+    use crate::random::LegacyRandom;
 
     #[test]
     fn support_is_checked_at_one_level_and_stops_at_three_corners() {

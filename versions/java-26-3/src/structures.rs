@@ -8,6 +8,7 @@ mod jigsaws;
 mod links;
 mod mineshaft;
 mod monuments;
+mod portals;
 mod ruins;
 mod strongholds;
 use ruins::OceanRuins;
@@ -20,6 +21,7 @@ use crabgen_worldgen::{
     beardifier::{Inputs, InvalidBox},
     jigsaw, mineshaft as mine, monument, ocean_ruin,
     placement::{self, Grid, Spread},
+    portals as portal,
     random::InvalidBound,
     starts, stronghold,
     templates::Bounds,
@@ -29,7 +31,7 @@ pub use links::Linked;
 use mineshaft::Mineshafts;
 
 /// Implemented structure sets in query order.
-pub const SUPPORTED_SETS: [&str; 10] = [
+pub const SUPPORTED_SETS: [&str; 11] = [
     mine::SET,
     ocean_ruin::SET,
     jigsaws::SETS[0],
@@ -40,6 +42,7 @@ pub const SUPPORTED_SETS: [&str; 10] = [
     jigsaws::SETS[5],
     strongholds::SET,
     monuments::SET,
+    portal::SET,
 ];
 
 /// Failed to resolve or link the selected 26.3 structure families.
@@ -60,6 +63,9 @@ pub enum Error {
     /// The stronghold rings or layout could not be generated.
     #[error(transparent)]
     Stronghold(#[from] stronghold::Error),
+    /// A ruined portal setup, climate or geometry query failed.
+    #[error(transparent)]
+    Portal(#[from] portal::Error),
     /// A base column could not be sampled.
     #[error(transparent)]
     Height(#[from] crabgen_worldgen::aquifer::Error),
@@ -104,6 +110,7 @@ pub struct Structures<'a> {
     jigsaws: jigsaws::Jigsaws<'a>,
     strongholds: strongholds::Strongholds<'a>,
     monuments: monuments::Monuments<'a>,
+    portals: portals::Portals<'a>,
 }
 
 impl<'a> Structures<'a> {
@@ -125,6 +132,7 @@ impl<'a> Structures<'a> {
             jigsaws: jigsaws::Jigsaws::new(data, terrain)?,
             strongholds: strongholds::Strongholds::new(data, terrain)?,
             monuments: monuments::Monuments::new(data, terrain)?,
+            portals: portals::Portals::new(data, terrain)?,
         })
     }
 
@@ -158,6 +166,9 @@ impl<'a> Structures<'a> {
         if let Some(start) = self.monuments.in_chunk(chunk)? {
             found.push(owner(Family::Monument(start)));
         }
+        if let Some(start) = self.portals.in_chunk(chunk)? {
+            found.push(owner(Family::Portal(start)));
+        }
         Ok(found)
     }
 }
@@ -169,6 +180,7 @@ enum Family {
     Jigsaw(jigsaws::Start),
     Stronghold(stronghold::Generated),
     Monument(monument::Building),
+    Portal(portal::Start),
 }
 
 /// Unplaced accepted structure, retaining typed layout in memory.
@@ -189,6 +201,7 @@ impl Start {
             Family::Jigsaw(start) => &start.id,
             Family::Stronghold(_) => strongholds::ID,
             Family::Monument(_) => monuments::ID,
+            Family::Portal(start) => start.id(),
         }
     }
 
@@ -207,6 +220,7 @@ impl Start {
             Family::Jigsaw(start) => start.layout.bounds(),
             Family::Stronghold(start) => start.bounds(),
             Family::Monument(start) => start.bounds(),
+            Family::Portal(start) => start.bounds(),
         }
     }
 
@@ -216,7 +230,7 @@ impl Start {
             Family::Jigsaw(start) => {
                 start.adjustment != crabgen_worldgen::beardifier::Adjustment::None
             }
-            Family::Mine(_) | Family::Ruin(_) | Family::Monument(_) => false,
+            Family::Mine(_) | Family::Ruin(_) | Family::Monument(_) | Family::Portal(_) => false,
         }
     }
 
@@ -227,7 +241,7 @@ impl Start {
     /// Rejects inverted child bounds.
     pub fn contribute(&self, inputs: &mut Inputs) -> Result<(), InvalidBox> {
         match &self.family {
-            Family::Mine(_) | Family::Ruin(_) | Family::Monument(_) => Ok(()),
+            Family::Mine(_) | Family::Ruin(_) | Family::Monument(_) | Family::Portal(_) => Ok(()),
             Family::Jigsaw(start) => start.layout.contribute(inputs, start.adjustment),
             Family::Stronghold(start) => start.contribute(inputs),
         }
@@ -242,6 +256,7 @@ impl Start {
             Family::Ruin(start) => start.children(),
             Family::Stronghold(start) => start.children(),
             Family::Monument(start) => vec![start.child()],
+            Family::Portal(start) => vec![start.child()],
         };
         let children = children.into_iter().map(Tag::Compound).collect();
         Compound::from([

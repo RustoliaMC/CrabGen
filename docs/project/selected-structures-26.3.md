@@ -112,6 +112,23 @@ The unplaced start contains one `minecraft:omb` child. The building
 exposes an uninflated 58 by 23 by 58 block box at Y 39 through 61.
 It does not change terrain density. The room graph belongs to placement.
 
+## Ruined portals
+
+The [selector](../../versions/java-26-3/src/structures/portals.rs)
+uses a linear grid with spacing 40, separation 15 and salt 34222645.
+The [shared layout](../../crates/crabgen-worldgen/src/portals.rs)
+retries all seven weighted entries, retaining the ineligible Nether
+variant in the draw. Each attempted layout has a separate random stream.
+The biome column at the chunk minimum can reject variants before
+choosing a setup or loading the support columns.
+
+After drawing template, rotation and mirror, the center and four
+corners of the transformed template determine height. At least three
+corners must have support at the same level before the cutoff. Ocean
+floor placement excludes fluid support. The final generation point
+determines biome eligibility and temperature. The sole child retains
+the transformed bounds, setup and properties. It contributes no density.
+
 ## Replay
 
 Capture the three [original controls](structures-26.3.md) first.
@@ -151,9 +168,8 @@ The extended test also compares the cold ruin at (1021, 1020), the warm
 ruin at (−797358, 645129) and the seven-piece warm cluster at
 (−142893, −646675). The cold start uses three overlays. The isolated
 warm start uses one template. The extended halos include unrelated
-monuments and ruined portals, which have no terrain adjustment. Only the
-supported families' tags, adjusted bounds and references are checked in
-these extra cases.
+monuments and ruined portals, which have no terrain adjustment.
+The comparison also checks their tags, bounds and references.
 
 | Cases | Owner positions | Reference queries | Links | Terrain chunks | Ordered marks |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -175,13 +191,14 @@ produces each target. The preconditions for collecting them are the same
 as for the [original capture](structures-26.3.md).
 
 ```powershell
-.venv/Scripts/python.exe test/vanilla/live263_structures.py --out test/runs/live263/families --cases snowy plains taiga savanna desert city trail outpost forest_camp savanna_camp stronghold stronghold_zero monument monument_south portal ocean_portal mountain_portal jungle_portal swamp_portal --data test/runs/data-dev/26.3
+.venv/Scripts/python.exe test/vanilla/live263_structures.py --out test/runs/live263/families --cases snowy plains taiga savanna desert city trail outpost forest_camp savanna_camp stronghold stronghold_zero monument monument_south portal ocean_portal mountain_portal jungle_portal swamp_portal desert_portal --data test/runs/data-dev/26.3
 $env:CRABGEN_FAMILIES_263 = (Resolve-Path test/runs/live263/families).Path
 cargo test --locked --release -p crabgen-java-26-3 --test structures jigsaw_halos -- --ignored --nocapture
 ```
 
-The first ten halos contain all five village variants, both abandoned
-camp variants, an ancient city, a trail ruin and an outpost. Including
+The first ten halos contain all five village variants, the forest
+and savanna variants of eighteen abandoned camp types, an ancient
+city, a trail ruin and an outpost. Including
 nearby chambers and a second snowy village, all 16 jigsaw starts and
 2,001 ordered children matched. The nine queries per case returned 84
 jigsaw links in total. Across these ten chunks the comparison matched
@@ -210,6 +227,17 @@ At seed 12345, chunks (1037, 1014) and (1036, 1037) saved orientations
 3 and 1 respectively. Both starts, all 18 monument links, every terrain
 field and 124 pending marks matched.
 
+Replay the six portal variants from the same family capture.
+
+```powershell
+cargo test --locked --release -p crabgen-java-26-3 --test structures portal_halos -- --ignored --nocapture
+```
+
+The standard portal selected an underground setup at Y −4. Both swamp
+and ocean variants chose the ocean floor. The mountain and jungle
+portals chose the land surface and the desert variant was partly buried.
+The six starts, nine portal links, terrain fields and 289 marks matched.
+
 ### Mixed adjustments
 
 ```powershell
@@ -234,3 +262,21 @@ the order changes the selected piece sequence while preserving the
 reference arrays. It uses the observed ID order for the density and terrain
 comparison. Neither experiment establishes a general rule for guessing
 future mixed traversals.
+
+### Combined result
+
+With the four capture directories set above, run all seven checks together.
+
+```powershell
+cargo test --locked --release -p crabgen-java-26-3 --test structures -- --ignored --nocapture
+```
+
+Across 32 target chunks, the comparison covered 11,210 owner positions
+and 282 reference queries, including repeated coordinates. It matched
+94 supported starts with 9,631 children, 307 links, all 3,145,728
+structure density samples and all 3,145,728 terrain cells. There were
+129,530 nonzero density contributions and 951 marks on 942 distinct
+cells counted per target. Three additional shipwreck starts in the
+captures fall outside the supported sets. They have no terrain adjustment.
+The result covers eleven normal Overworld sets and does not establish
+full structure placement or live status parity.

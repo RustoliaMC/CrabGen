@@ -6,6 +6,11 @@ The provider covers the standard, desert, jungle, swamp, mountain and ocean vari
 
 ## Selection and height
 
+The [shared portal geometry and setup rules](../../crates/crabgen-worldgen/src/portals.rs)
+read the active cache. The 26.4 Nether provider uses the same template
+draws with its own base columns and height policy. The [26.3 provider](selected-structures-26.3.md#ruined-portals)
+resolves the Overworld set and biome selectors from its own release.
+
 1. Resolve placement and try the weighted entries in the stock retry order. The generation point is always at the owner chunk's minimum X and Z. Precheck the entire vertical quart column there to avoid sampling terrain for a biome set that cannot match.
 2. Start each candidate's separate large-feature stream. Only a choice between multiple setups consumes a setup draw. All stock air-pocket probabilities are zero or one. These endpoints consume no draw. Roll for giant size, template number, rotation and mirror.
 3. Compute [template bounds](templates.md) using the horizontal pivot at half the template dimensions. Sample the center of those bounds for the highest nonempty terrain block, or the highest solid for an ocean-floor setup. Choose the initial Y using the descriptor's surface, mountain, underground or partly buried rule.
