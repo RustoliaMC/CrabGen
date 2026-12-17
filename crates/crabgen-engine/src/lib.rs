@@ -74,6 +74,7 @@ pub use crabgen_worldgen::{
     biome::BiomeZoom,
     biomes::{BiomeId, Biomes},
     heightmaps::{Heightmaps, Kind},
+    iceberg::iceberg_rotation,
 };
 pub use world::{Binding, ChunkPos, QuartChunk, Terrain, Worker, World, WorldId};
 

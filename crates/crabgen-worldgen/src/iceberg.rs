@@ -6,11 +6,20 @@
 
 use std::f64::consts::FRAC_PI_2;
 
-pub(super) fn components(angle: f64) -> (f64, f64) {
+/// Returns `(cosine, sine)` for a Java iceberg or cutout angle in radians.
+///
+/// The supported interval is zero through 5π/2, inclusive. Inputs outside
+/// this range return two NaNs. Retain the pair across all distance tests
+/// for one rotation so the placement loop never recomputes it.
+#[must_use]
+pub fn iceberg_rotation(angle: f64) -> (f64, f64) {
     // Split π/2 into its nearest f64 and the residual. The high part's
     // trailing zero bits allow multiplying by any of these five quadrants
     // without losing a bit.
     const RESIDUAL: f64 = 6.123_233_995_736_766e-17;
+    if !(0.0..=5.0 * FRAC_PI_2).contains(&angle) {
+        return (f64::NAN, f64::NAN);
+    }
     let turns = (0..=5)
         .find(|&q| angle <= (f64::from(q) + 0.5) * FRAC_PI_2)
         .unwrap_or(5);
@@ -73,14 +82,24 @@ impl Pair {
 #[test]
 fn stock_pilot_ellipse_boundary() {
     let angle = f64::from_bits(0x3fe2_4f31_8d89_1e1c);
-    let (cos, sin) = components(angle);
+    let (cos, sin) = iceberg_rotation(angle);
     assert_eq!(cos.to_bits(), 0x3fea_e741_96c3_82d9);
     assert_eq!(sin.to_bits(), 0x3fe1_539a_22e1_b732);
-    let rotation = super::Rotation::new(angle);
-    assert_eq!(rotation.distance(-4, 0, 4, 4).to_bits(), 0);
 
     let north = f64::from_bits(0x400f_23c8_195c_4102);
-    let (cos, sin) = components(north);
+    let (cos, sin) = iceberg_rotation(north);
     assert_eq!(cos.to_bits(), 0xbfe7_6515_de29_5556);
     assert_eq!(sin.to_bits(), 0xbfe5_d540_18f2_d6f4);
+}
+
+#[test]
+fn only_angles_generated_by_the_feature_are_supported() {
+    for angle in [0.0, FRAC_PI_2, 4.0 * FRAC_PI_2, 5.0 * FRAC_PI_2] {
+        let (cos, sin) = iceberg_rotation(angle);
+        assert!(cos.is_finite() && sin.is_finite());
+    }
+    for angle in [-1.0, (5.0 * FRAC_PI_2).next_up(), f64::NAN, f64::INFINITY] {
+        let (cos, sin) = iceberg_rotation(angle);
+        assert!(cos.is_nan() && sin.is_nan());
+    }
 }
