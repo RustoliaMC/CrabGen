@@ -7,9 +7,11 @@ use super::{
 use crate::feature_values::{replace, state};
 use serde_json::Value;
 
-const SUPPORTED: [&str; 45] = [
+const SUPPORTED: [&str; 47] = [
     "acacia",
     "azalea_tree",
+    "bamboo_no_podzol",
+    "bamboo_some_podzol",
     "birch",
     "birch_bees_0002",
     "birch_bees_0002_leaf_litter",
@@ -76,6 +78,9 @@ pub(super) fn profiles(
         let id = leaf.id.trim_start_matches("minecraft:");
         if SUPPORTED.contains(&id) {
             let profile = match leaf.kind {
+                "minecraft:bamboo" => {
+                    Profile::Bamboo(super::decorators::probability(leaf.definition)?)
+                }
                 "minecraft:tree" => Profile::Standing(Tree::parse(data, blocks, leaf.definition)?),
                 "minecraft:fallen_tree" => Profile::Fallen(Fallen::parse(blocks, leaf.definition)?),
                 "minecraft:huge_brown_mushroom" | "minecraft:huge_red_mushroom" => {

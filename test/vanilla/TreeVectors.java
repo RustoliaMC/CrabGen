@@ -53,6 +53,7 @@ class TreeVectors {
     private static final List<String> CORE = List.of("spruce", "pine", "oak");
     private static final List<String> PALE = List.of("pale_oak", "pale_oak_creaking");
     private static final List<String> MANGROVE = List.of("mangrove", "tall_mangrove");
+    private static final List<String> STALKS = List.of("bamboo_no_podzol", "bamboo_some_podzol");
     private static final List<String> DARK = List.of("dark_oak_leaf_litter",
             "huge_brown_mushroom", "huge_red_mushroom");
     private static final List<String> TROPICAL = List.of("swamp_oak", "jungle_tree", "jungle_bush");
@@ -115,6 +116,8 @@ class TreeVectors {
         if (at.getY() < -64 || at.getY() > 319) return Blocks.VOID_AIR.defaultBlockState();
         int x = at.getX() - origin.getX(), y = at.getY() - origin.getY(), z = at.getZ() - origin.getZ();
         if (y < 0) {
+            if (profile == 20) return Blocks.GRAVEL.defaultBlockState();
+            if (profile == 21) return Blocks.SAND.defaultBlockState();
             if (profile == 14 && y > -3) return Blocks.MUD.defaultBlockState();
             if (profile == 15 && y >= -10) return Blocks.WATER.defaultBlockState();
             if (profile == 16 && y > -4) return Blocks.MUDDY_MANGROVE_ROOTS.defaultBlockState();
@@ -141,6 +144,7 @@ class TreeVectors {
             case 14, 16 -> y <= 1 ? Blocks.WATER : Blocks.AIR;
             case 15 -> y == 0 ? Blocks.MANGROVE_ROOTS : Blocks.AIR;
             case 18 -> y == 0 && r < 2 ? Blocks.MOSS_CARPET : Blocks.AIR;
+            case 19 -> y == 3 ? Blocks.STONE : Blocks.AIR;
             default -> Blocks.AIR;
         }).defaultBlockState();
     }
@@ -200,12 +204,15 @@ class TreeVectors {
         boolean extensive = DARK.contains(name) || TROPICAL.contains(name) || GIANT.contains(name)
                 || POPLAR.contains(name) || PALE.contains(name);
         boolean mangrove = MANGROVE.contains(name);
+        boolean stalk = STALKS.contains(name);
         int count = mangrove ? 192 : extensive ? 128 : azalea ? 64 : id.endsWith("_005") ? 192 : 36;
+        if (stalk) count = 256;
         for (int i=0; i<count; i++) {
             profile = i >= 36 ? 0 : i % 12;
             if (azalea && i >= 36) profile = 12 + i % 2;
             if (extensive && i >= 36) profile = i % 14;
             if (mangrove && i >= 36) profile = i % 19;
+            if (stalk && i >= 36) profile = i % 22;
             int x = i%2 == 0 ? -17 : 16, z = i%3 == 0 ? 29999967 : -1;
             int y = switch (i) {
                 case 12 -> -64;
@@ -324,6 +331,7 @@ class TreeVectors {
             case "dappled" -> List.of("trees_dappled_forest");
             case "garden" -> List.of("pale_garden_vegetation");
             case "swamp" -> List.of("trees_mangrove");
+            case "thicket" -> List.of("bamboo", "bamboo_light");
             default -> List.<String>of();
         };
         var ids = slots.isEmpty() ? switch(args[1]) {
@@ -339,6 +347,7 @@ class TreeVectors {
             case "poplar" -> POPLAR;
             case "pale" -> PALE;
             case "mangrove" -> MANGROVE;
+            case "stalks" -> STALKS;
             default -> throw new IllegalArgumentException("Unknown group");
         } : List.<String>of();
         try (var out = Files.newBufferedWriter(Path.of(args[0]), StandardOpenOption.CREATE_NEW)) {

@@ -1,9 +1,9 @@
 # Tree growth in Java Edition 26.4
 
 [Trees](../../versions/java-26-4/src/trees.rs) handles all 36 standing
-tree definitions, all six fallen tree definitions and both huge
-mushroom definitions reachable through
-Overworld biome decoration. The [profile list](../../versions/java-26-4/src/trees/config.rs)
+tree definitions, all six fallen tree definitions, both huge mushrooms
+and both bamboo profiles reachable through Overworld biome decoration.
+The [profile list](../../versions/java-26-4/src/trees/config.rs)
 covers spruce, pine, oak, dark oak, fancy oak, swamp oak, birch, super birch,
 acacia, azalea, cherry, jungle trees and bushes, giant spruce, giant pine,
 giant jungle trees, poplars, pale oak, mangroves and related fallen trees.
@@ -34,6 +34,7 @@ through bamboo vegetation. The other terminals use `Trees::place`.
 | Hills and dry biomes | `trees_badlands`, `trees_grove`, `meadow_trees`, `trees_windswept_hills`, `cherry_bees_005` |
 | Swamp and jungle | `swamp_oak`, `trees_sparse_jungle`, `trees_jungle`, `bamboo_vegetation`, `mangrove_vegetation` |
 | Old growth | `trees_old_growth_pine_taiga`, `trees_old_growth_spruce_taiga` |
+| Bamboo stalks | `bamboo_some_podzol`, `bamboo_no_podzol` |
 
 The placed slot `trees_meadow` points to `meadow_trees`.
 `trees_windswept_forest` shares `trees_windswept_hills` and
@@ -156,6 +157,17 @@ the target. Hanging propagules need two free cells below a leaf.
 The exclusion area prevents other propagules on the same level in
 the surrounding three-by-three square.
 
+## Bamboo stalks
+
+The placed slots `bamboo` and `bamboo_light` resolve to
+`bamboo_some_podzol` and `bamboo_no_podzol`. Both check for air at
+the origin first. An empty origin on unsupported terrain still returns
+true without draws or writes. On valid terrain both draw a stalk height
+and a podzol chance. The disc uses the live `WORLD_SURFACE` height at
+each column. When three or more stalk cells fit, the final crown starts
+at the first unfilled cell, even if that position held an obstacle.
+All stalk and podzol writes use flags 2.
+
 ## Reproduce the comparison
 
 Use PowerShell 7, JDK 25 and the [cache with reports](version-data.md#prepare-a-cache).
@@ -173,8 +185,8 @@ try {
     $classes = "." + [IO.Path]::PathSeparator + $cp
     $direct = 'core','pilot','related','azalea','birch','dark','tropical','giant','cherry','poplar'
     $chains = 'chains','forest','wet','tall','bamboo','grove','dappled'
-    $direct += 'pale','mangrove'
-    $chains += 'garden','swamp'
+    $direct += 'pale','mangrove','stalks'
+    $chains += 'garden','swamp','thicket'
     foreach ($group in ($direct + $chains)) {
         $file = if ($group -eq 'azalea') { 'azalea-trees.txt' } else { "$group.txt" }
         & "$env:JAVA_HOME/bin/java" -Xmx2g -XX:ActiveProcessorCount=3 -cp $classes TreeVectors $file $group
@@ -214,6 +226,7 @@ close the temporary world without entering the tick loop.
 | Poplars | 512 | 422 | 155,549 | 100,326 | 131 | 0 | 0 |
 | Pale oak | 256 | 201 | 88,188 | 39,945 | 169 | 0 | 0 |
 | Mangroves | 384 | 282 | 292,211 | 75,649 | 3,424 | 5 | 0 |
+| Bamboo stalks | 512 | 380 | 4,067 | 0 | 0 | 0 | 0 |
 | Chains | 448 | 267 | 273,028 | 330,708 | 0 | 2 | 6 |
 | Forest chains | 640 | 392 | 478,585 | 503,758 | 0 | 10 | 18 |
 | Swamp and sparse jungle chains | 128 | 124 | 52,693 | 28,462 | 0 | 0 | 0 |
@@ -223,6 +236,7 @@ close the temporary world without entering the tick loop.
 | Dappled forest chains | 64 | 64 | 162,186 | 119,862 | 0 | 0 | 6 |
 | Pale garden chains | 64 | 64 | 183,662 | 98,892 | 0 | 0 | 0 |
 | Mangrove swamp chains | 64 | 64 | 1,901,659 | 798,912 | 0 | 3 | 0 |
+| Bamboo and light bamboo chains | 128 | 28 | 24,946 | 0 | 0 | 0 | 0 |
 
 Direct trials reset the world for each attempt and include obstacles,
 height boundaries, shallow water, existing trees and unsupported logs.
@@ -263,6 +277,7 @@ e3c87f9d333b3ed5b89fff5c92f793cb1bbea21d4b08fcda9d1ce9593ee93adb  tropical.txt
 f7a03c406f0b21b3b5cacce3d69bda38f9a5dad2d5126dec0a424752dc7c9021  poplar.txt
 6d39b334baf3a49de57d855eec6a5290c0c04900fc9a548fde0eef28919ac87f  pale.txt
 c81e4f30129a53fbe666f2bad5ce43b58791efca24f5af13971ed7f52b9df2c8  mangrove.txt
+08fc3bc32fad8a1d7f3be416bceacb159098703a7351162f010edb5f3cda78d0  stalks.txt
 a0860bdb7e4a7b2b80187694b7874d5f9c44fe2ab2f8b22524cda23f66bbfdaf  chains.txt
 abaaa7587541a887079077667c113b2f4efd321f42d0666e6c39025876846c72  forest.txt
 4744c4250ee2be87d5b5bf65e189898ce070bd48971aeec330bdec9afed62537  wet.txt
@@ -272,6 +287,7 @@ e726cd07f7b78a9241404bd924d934161b22fa3a9e870895e9b7b9a3e3c7745a  grove.txt
 abfce2cee6fe8a5f0e970114b11ce3ebca36d333bb5abedb950c9e86dfd81d68  dappled.txt
 dbe0c82533d4940b5590cba0d7102ee571e1745a05667ef05fdd72e91f507776  garden.txt
 bba0e723c1dfd755c0fdddfe61c56e343ee5e4fc099cb0f4f055edce262c522f  swamp.txt
+ebd29e3ca8268ce2cbacab2f4d449decc2cbc2402523dad8498db399eab8af5a  thicket.txt
 ```
 
 ## Limits of the evidence

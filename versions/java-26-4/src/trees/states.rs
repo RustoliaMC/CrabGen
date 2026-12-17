@@ -106,6 +106,7 @@ impl Cell {
 
 #[derive(Debug)]
 pub(super) struct Rules {
+    pub(super) bamboo: super::bamboo::Bamboo,
     pub(super) roots: StateId,
     pub(super) propagule: StateId,
     pub(super) carpet: StateId,
@@ -220,19 +221,13 @@ impl Rules {
                 variants,
             });
         }
+        let block = |name: &'static str| blocks.default_state(name).ok_or(Error::Field(name));
         Ok(Self {
-            roots: blocks
-                .default_state("mangrove_roots")
-                .ok_or(Error::Field("roots"))?,
-            propagule: blocks
-                .default_state("mangrove_propagule")
-                .ok_or(Error::Field("propagule"))?,
-            carpet: blocks
-                .default_state("moss_carpet")
-                .ok_or(Error::Field("moss carpet"))?,
-            heart: blocks
-                .default_state("creaking_heart")
-                .ok_or(Error::Field("creaking heart"))?,
+            bamboo: super::bamboo::Bamboo::resolve(data, blocks)?,
+            roots: block("mangrove_roots")?,
+            propagule: block("mangrove_propagule")?,
+            carpet: block("moss_carpet")?,
+            heart: block("creaking_heart")?,
             moss: super::moss::MossEdges::resolve(blocks)?,
             shelves: super::shelves::Shelves::resolve(blocks)?,
             vines: vines
@@ -241,10 +236,10 @@ impl Rules {
                 .ok_or(Error::Field("vine faces"))?
                 .try_into()
                 .map_err(|_| Error::Field("vine state count"))?,
-            air: blocks.default_state("air").ok_or(Error::Field("air"))?,
-            dirt: blocks.default_state("dirt").ok_or(Error::Field("dirt"))?,
-            water: blocks.default_state("water").ok_or(Error::Field("water"))?,
-            vine: blocks.default_state("vine").ok_or(Error::Field("vine"))?,
+            air: block("air")?,
+            dirt: block("dirt")?,
+            water: block("water")?,
+            vine: block("vine")?,
             cells: cells.into_boxed_slice(),
         })
     }

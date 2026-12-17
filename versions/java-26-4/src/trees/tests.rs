@@ -100,6 +100,8 @@ impl<'a> Region<'a> {
         let (x, y, z) = (x - ox, y - oy, z - oz);
         let r = x.abs().max(z.abs());
         match self.profile {
+            20 if y < 0 => "gravel",
+            21 if y < 0 => "sand",
             14 if (-2..0).contains(&y) => "mud",
             15 if (-10..0).contains(&y) => "water",
             16 if (-3..0).contains(&y) => "muddy_mangrove_roots",
@@ -120,6 +122,7 @@ impl<'a> Region<'a> {
             14 | 16 if y <= 1 => "water",
             15 if y == 0 => "mangrove_roots",
             18 if y == 0 && r < 2 => "moss_carpet",
+            19 if y == 3 => "stone",
             _ => "air",
         }
     }
@@ -443,6 +446,18 @@ fn stock_swamp_chains() {
         chains("swamp.txt", 1),
         ([64, 64, 1_901_659, 798_912, 0, 3, 0], 1)
     );
+}
+
+#[test]
+#[ignore = "requires CRABGEN_DATA and CRABGEN_TREES from TreeVectors.java stalks"]
+fn stock_stalks() {
+    assert_eq!(replay("stalks.txt"), ([512, 380, 4067, 0, 0, 0, 0], 2));
+}
+
+#[test]
+#[ignore = "requires CRABGEN_DATA and CRABGEN_TREES from TreeVectors.java thicket"]
+fn stock_thicket_chains() {
+    assert_eq!(chains("thicket.txt", 2), ([128, 28, 24946, 0, 0, 0, 0], 2));
 }
 
 fn chains(file: &str, slots: usize) -> ([usize; 7], usize) {

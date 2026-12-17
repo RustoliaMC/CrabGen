@@ -17,6 +17,7 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
+mod bamboo;
 mod cherry;
 mod config;
 mod dark_oak;
@@ -185,6 +186,7 @@ struct Tree {
 
 #[derive(Debug)]
 enum Profile {
+    Bamboo(f32),
     Standing(Tree),
     Fallen(Fallen),
     Mushroom(mushroom::Mushroom),
@@ -250,6 +252,7 @@ impl Trees {
             extras: Vec::new(),
         };
         match profile {
+            Profile::Bamboo(chance) => attempt.bamboo(at, *chance),
             Profile::Standing(tree) => attempt.grow(tree, at),
             Profile::Fallen(tree) => attempt.fallen(tree, at),
             Profile::Mushroom(mushroom) => attempt.mushroom(mushroom, at),
