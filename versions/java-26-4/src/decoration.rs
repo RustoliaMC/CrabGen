@@ -6,8 +6,8 @@
 mod modifiers;
 mod order;
 
-pub(crate) use modifiers::states;
 pub use modifiers::{HeightSource, Modifiers, PlacementContext};
+pub(crate) use modifiers::{Nested, states};
 
 #[cfg(test)]
 mod tests;

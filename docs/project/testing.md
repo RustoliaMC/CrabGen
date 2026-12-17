@@ -27,7 +27,8 @@ Check the [saved structure input replay](structure-inputs.md) for the
 frozen pilot neighbors. Check [template geometry](templates.md) against the
 stock block state and structure transforms. [Decoration scheduling](decoration.md)
 verifies ordered seeds and [modifier traversal](decoration.md#modifier-replay)
-separately from block changes. Check [ore callbacks and ordered writes](ores.md)
+separately from block changes. Trace [nested selector decisions](branches.md)
+and [lava lake writes and block ticks](lake.md) independently. Check [ore callbacks and ordered writes](ores.md)
 with controlled materials, then [overlapping real terrain](neighborhood.md)
 including ordered marks and pending fluid ticks in the combined pass.
 Check the [disk and spring](deposits.md) effects independently of generic

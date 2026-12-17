@@ -255,7 +255,7 @@ impl Deposits {
                     let output = self.output(world, at, &spec.provider)?;
                     world.set_block(at, output)?;
                     if !previous {
-                        self.mark_above(world, at)?;
+                        mark_above(world, at, &self.states)?;
                     }
                     previous = true;
                     wrote = true;
@@ -263,16 +263,6 @@ impl Deposits {
             }
         }
         Ok(wrote)
-    }
-
-    fn mark_above(&self, world: &mut impl DepositWorld, [x, y, z]: Pos) -> Result<(), Error> {
-        for at in [[x, y + 1, z], [x, y + 2, z]] {
-            if self.read(world, at)?.has(states::AIR) {
-                break;
-            }
-            world.mark_postprocessing(at)?;
-        }
-        Ok(())
     }
 
     fn spring(&self, world: &mut impl DepositWorld, at: Pos, spec: &Spring) -> Result<bool, Error> {
@@ -305,4 +295,24 @@ impl Deposits {
         world.schedule_fluid_tick(at, spec.fluid, 0)?;
         Ok(true)
     }
+}
+
+/// Explicit post-processing used by both disk and lake features. Stop
+/// at the first air block, including void air beyond the build limit.
+pub(crate) fn mark_above(
+    world: &mut impl DepositWorld,
+    [x, y, z]: Pos,
+    states: &states::States,
+) -> Result<(), Error> {
+    for at in [[x, y + 1, z], [x, y + 2, z]] {
+        if !(-64..320).contains(&at[1]) {
+            break;
+        }
+        let id = world.block(at).ok_or(Error::Read(at))?;
+        if states.get(id)?.has(states::AIR) {
+            break;
+        }
+        world.mark_postprocessing(at)?;
+    }
+    Ok(())
 }

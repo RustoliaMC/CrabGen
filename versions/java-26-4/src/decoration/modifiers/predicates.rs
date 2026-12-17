@@ -51,9 +51,10 @@ enum Test {
     Inside,
     Flag(u32),
     Block(StateId),
+    Blocks(Vec<StateId>),
     Cactus,
     Cane(StateId),
-    Vegetation,
+    Support(u32),
 }
 
 impl Predicate {
@@ -98,7 +99,16 @@ impl Predicate {
             "inside_world_bounds" => Test::Inside,
             "below_heightmap" => Test::Below(HeightSource::parse(&value["heightmap"])?),
             "matching_block_tag" => Test::Flag(states::tag_mask(key(&value["tag"])?)?),
-            "matching_blocks" => Test::Block(block(key(&value["blocks"])?)?),
+            "matching_blocks" => match value["blocks"].as_array() {
+                None => Test::Block(block(key(&value["blocks"])?)?),
+                Some(items) if (1..=16).contains(&items.len()) => Test::Blocks(
+                    items
+                        .iter()
+                        .map(|item| block(key(item)?))
+                        .collect::<Result<_, _>>()?,
+                ),
+                _ => return Err(Error::Field("predicate blocks")),
+            },
             "matching_fluids" => Test::Flag(match (key(&value["fluids"])?, value.get("state")) {
                 ("water", None) => states::WATER,
                 ("water", Some(state)) if state["source"] == "true" => states::WATER_SOURCE,
@@ -116,7 +126,9 @@ impl Predicate {
                 "cactus" => Test::Cactus,
                 "sugar_cane" => Test::Cane(block("sugar_cane")?),
                 "firefly_bush" | "oak_sapling" | "birch_sapling" | "spruce_sapling"
-                | "cherry_sapling" => Test::Vegetation,
+                | "cherry_sapling" | "acacia_sapling" | "dark_oak_sapling" | "jungle_sapling"
+                | "pale_oak_sapling" | "poplar_sapling" => Test::Support(states::VEGETATION),
+                "mangrove_propagule" => Test::Support(states::MANGROVE),
                 _ => return Err(Error::Field("survival block")),
             },
             _ => return Err(Error::Field("predicate type")),
@@ -177,8 +189,9 @@ impl Predicate {
             Test::Inside => (-64..=319).contains(&y),
             Test::Below(source) => y < state.height(*source, [x, z])?,
             Test::Block(id) => read(at)?.default == *id,
+            Test::Blocks(ids) => ids.contains(&read(at)?.default),
             Test::Flag(flag) => read(at)?.has(*flag),
-            Test::Vegetation => read(below)?.has(states::VEGETATION),
+            Test::Support(tag) => read(below)?.has(*tag),
             Test::Cactus => {
                 for pos in neighbors(y) {
                     if read(pos)?.has(states::SOLID | states::LAVA) {
