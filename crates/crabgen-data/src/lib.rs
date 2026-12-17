@@ -12,6 +12,7 @@
 //! # Ok::<(), crabgen_data::Error>(())
 //! ```
 
+pub mod blocks;
 mod cache;
 
 use serde_json::Value;
