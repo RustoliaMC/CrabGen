@@ -42,8 +42,10 @@ squares. The [first live player request](rustolia-26.3.md#integrated-requests-an
 reached the client and survived an edit and restart. A [trial chamber
 request](rustolia-26.3.md#trial-chamber-request) also passed the packet,
 start and restart checks. The [movement test](window-26.3.md#movement-into-a-retained-column)
-covers queue-only changes on a retained owner. Wider postprocessing,
-running cancellation and stale holder replacement remain open.
+covers queue-only changes on a retained owner. [In-flight tests](rustolia-26.3.md#stopping-a-request-and-replacing-an-empty-holder)
+cover executor stop and overlapping pins during empty holder replacement.
+Wider postprocessing, cancellation of an individual player lease
+and replacement of a populated holder remain open.
 
 ### First 26.3 comparison
 

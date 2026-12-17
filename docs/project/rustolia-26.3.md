@@ -191,6 +191,31 @@ observation. Sustained tick percentiles, an unrelated player's latency,
 queue depths, cancellation during generation and stale holder replacement
 remain part of the [live test plan](testing.md#live-generation-in-rustolia).
 
+## Stopping a request and replacing an empty holder
+
+Run the [two tests](https://github.com/RustoliaMC/Rustolia/blob/71562d8438e98c184d75eb83a43c666b868bbeed/tests/crabgen_live/running.rs)
+with the same local inputs as the [player request](#integrated-requests-and-restart).
+
+```powershell
+cargo test --locked --release -p rustolia --test crabgen_live -- running:: --ignored --nocapture --test-threads=1
+```
+
+Both tests passed four consecutive times. Each checks that a worker
+really started and the required terrain inputs were still incomplete.
+On executor stop the current batch could finish and the callback
+reported failure. The target was absent from the published world and
+from the saved region. This test covers rejection before publication.
+It does not require interrupting a worker mid-calculation.
+
+The other case removed and recreated an empty holder during carving,
+pinned an overlapping window one chunk east and withdrew the first pin.
+An urgent request edited the shared target. The two 5 × 5 windows used
+90 distinct carved inputs and returned 30 decorated columns. The edit
+survived withdrawal of the last pin, holder retirement and shutdown.
+The first request could finish its reservation. Replacing an already
+populated holder and canceling a player lease during generation still
+need separate checks.
+
 ## Compare the packet and owner with stock
 
 Prepare the [two frozen saves](live-save-26.3.md) and the
