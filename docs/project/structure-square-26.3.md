@@ -89,3 +89,51 @@ the square.
 
 The nine-row JSONL occupied 31,564 bytes. A separate 81-chunk
 structure-free control reproduced its prior summary exactly.
+
+## First complete structured square
+
+At [Rustolia 572c962d](https://github.com/RustoliaMC/Rustolia/commit/572c962d8a8b4caf8844b71330366f2aea91ba93),
+run the [host square test](https://github.com/RustoliaMC/Rustolia/blob/572c962d/CRABGEN.md#frozen-owner-square)
+with `CRABGEN_SQUARE_STRUCTURES_263=1` and side 32. Use the same pair
+of stopped trials and [full comparison](#compare-a-capture) as above.
+Seed 12345 covers 1008 through 1039 on both axes.
+
+All four passes met the start-owner coverage check. The 1,024 selected
+chunks contained eight starts, 445 references and 199 block entities
+in each capture. Both Java saves agreed on the records that differed
+from the host.
+
+| Comparison | Chunks matching both trials |
+| --- | ---: |
+| Typed structures | 1,020 |
+| Structures retaining key order | 1,016 |
+| Typed block entities by position | 998 |
+| Block entities retaining key and list order | 960 |
+| Original five fields | 333 |
+
+At least one trial matched the original five fields for 380 chunks.
+All 1,572,864 quart biomes matched. There were 48,059 stable block
+differences and 747 unseen variants. There were 54,102 pending marks
+on 304 owners, with none in the two stock saves. Compare the
+[structure-free results](square-26.3.md#full-squares-after-iceberg-and-support-corrections)
+separately.
+
+### Fields to investigate
+
+* At (1016, 1014), (1036, 1016) and (1029, 1017), 109 mineshaft
+  crossing directions had matching values but the host encoded an
+  integer where stock used a byte. Four spider corridors recorded
+  `hps=false` even though their cave spider spawners existed. A change
+  to the source piece needs evidence from the actual successful write.
+  Two other spider corridors had false flags in both copies.
+* The cold ruin at (1021, 1020) recorded a mossy layer at Y 58 instead
+  of 57. The third child had different `TPY` and bounding box fields.
+  A brushable block was missing at (16336, 57, 16320) and one was extra
+  at (16336, 58, 16323). Check the frozen ocean floor used for the
+  starting height independently from the live depth scan.
+* All 30 changed records at shared block entity positions were unopened
+  chests. The host added an empty `Items` list for 29 dungeon chests
+  and one small underwater ruin chest. Loot tables and loot seeds agreed.
+  No record differed solely by a missing `keepPacked` flag. An inventory
+  reader must preserve unrelated contents and consume a loot table only
+  once.

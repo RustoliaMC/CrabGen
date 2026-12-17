@@ -90,3 +90,19 @@ observations. Those involved 158 packed ice transitions, 15 water sources
 versus dragging bubble columns, 13 dirt versus sand, three lapis ore
 variants, two granite versus diorite and two glow lichen differences.
 The comparison does not establish the cause of those differences.
+
+## Second observation
+
+The [revised fresh promotion](https://github.com/RustoliaMC/Rustolia/commit/572c962d8a8b4caf8844b71330366f2aea91ba93)
+sets the live byte on newly promoted registered entities while retaining
+explicit flags and stored records. All 36 typed block entity records in
+the cold window and all 36 after reopening matched by position. Four
+outer lists still differed in order. All nine typed structure records
+and the complete vault matched both stock controls.
+
+The revised iceberg rotation removed the 158 packed ice differences
+from the cold window. Stable block differences fell from 193 to 35.
+A further 126 positions still matched one of the two observed variants.
+The host retained 342 marks on three chunks. The deficits of eight block
+ticks and 53 fluid ticks remained. The [larger comparison](structure-square-26.3.md#first-complete-structured-square)
+shows discrepancies outside this window.

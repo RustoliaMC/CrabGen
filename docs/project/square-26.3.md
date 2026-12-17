@@ -273,3 +273,45 @@ differences fell by 13 to 7,833. The 874 unseen block variants remained.
 At least one trial matched all five fields for 23 owners. Relative to the
 first frozen trial the host lacked 742 block ticks and 512 fluid ticks
 and had 1,084 extra block ticks and two extra fluid ticks.
+
+## Full squares after iceberg and support corrections
+
+The [isolated host revision](https://github.com/RustoliaMC/Rustolia/commit/572c962d8a8b4caf8844b71330366f2aea91ba93)
+used the same four independent forced passes, with the stock biome
+resolver, additional support and wet callback rules and corrected iceberg
+rotation. Both structure-free captures span 1,024 chunks. Use the
+[original comparison](#first-complete-forced-capture) for seed 12345.
+For seed zero use the [origin procedure](#a-second-seed-across-the-origin)
+with side 32 and omit `--bounds` in the comparison.
+
+| Field | Seed 12345, four trials | Seed 0, two trials |
+| --- | ---: | ---: |
+| Inclusive X and Z | 1008 to 1039 | −16 to 15 |
+| Stable equal blocks | 100,582,903 | 100,256,430 |
+| Stable block differences | 39,753 | 189,627 |
+| Matched one observed block variant | 39,000 | 173,795 |
+| Unseen block variant | 1,640 | 43,444 |
+| Stable equal quart samples | 1,572,864 | 1,572,864 |
+| Owners with pending marks | 196 | 191 |
+| Pending owner marks | 36,630 | 33,646 |
+| Owner block / fluid ticks | 67,364 / 6,017 | 213,858 / 1,024 |
+| Ordered block / fluid lists matching every trial | 716 / 806 | 229 / 856 |
+| All five fields equal to every trial | 338 | 37 |
+| All five fields equal to at least one trial | 453 | 42 |
+
+The earlier positive [tree capture](#tree-callbacks) matched at least
+one trial on 288 complete records and left 84,802 marks. The new
+capture lacked 7,139 block ticks and 9,745 fluid ticks relative to the
+first trial and added 6,180 and four, respectively. These differences
+combine placement, callback and activation effects. Multiple changes
+landed between runs. The comparison cannot assign the improvement to
+any single change.
+
+Seed zero is a separate workload. Both stock saves retained 16 marks
+absent from the host. Against the first control, the host lacked 91,590
+block ticks and added 92,849. At 119,044 stable differences one side
+was air and the other leaves. All of those cells were air at the
+[carved terrain stage](terrain-26.3.md). Compare planting history and
+leaf placement before tuning saved tick lists. See the [structure-enabled
+capture](structure-square-26.3.md#first-complete-structured-square) for
+a separate workload at seed 12345.
