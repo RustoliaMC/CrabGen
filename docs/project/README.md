@@ -1,6 +1,6 @@
 # CrabGen development guide
 
-The [CLI and desktop](../user-guide/README.md) plan and verify squares,
+The [CLI and desktop](../user-guide/README.md) plan nine shapes, verify squares,
 [create experimental saves](creation.md) and [measure in-memory terrain](scheduler.md#terrain-benchmark).
 The [Python tools](../../test/README.md) compare stock saves and Rust copies.
 The goal for 1.0.0 is to generate **vanilla Minecraft Java Edition 26.4** saves
@@ -44,7 +44,7 @@ offline on **Windows and Linux x86-64**. Server-specific exports are
 | Creating a new world's settings | [Fresh metadata](fresh-save.md), [initial spawn](spawn.md) and [bonus chest](bonus.md) |
 | Multiple worlds, command workflows, recovery and local IPC | [Job management](job-management.md) |
 | Parallel generation inside one world and dimension | [Shared CPU pool](scheduler.md), [traversal](traversal.md) and [single-world scheduling](generation-pipeline.md#parallel-generation-within-one-world) |
-| Selection, traversal, neighborhood dependencies and stage ordering | [Generation pipeline](generation-pipeline.md) |
+| Selection, traversal, neighborhood dependencies and stage ordering | [Selection geometry](selection.md) and [generation pipeline](generation-pipeline.md) |
 | Measurement, fairness, memory and realistic workloads | [Performance plan](performance.md) |
 | Running the current black-box tests and qualifying the release | [Testing guide](testing.md) |
 | What stock Minecraft did in six runs | [26.4 pilot report](vanilla-26.4.md) |

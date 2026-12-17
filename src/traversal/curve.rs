@@ -53,7 +53,17 @@ impl Curve {
     }
 
     /// Skip a number of in-bounds regions and consume the following one.
-    pub(super) fn advance(&mut self, mut skip: u64) -> Option<RegionPos> {
+    pub(super) fn advance(&mut self, skip: u64) -> Option<RegionPos> {
+        self.advance_where(skip, |_, _| true)
+    }
+
+    /// Skip empty Hilbert subtrees before descending to individual
+    /// regions. The predicate receives clipped, inclusive region bounds.
+    pub(super) fn advance_where(
+        &mut self,
+        mut skip: u64,
+        mut intersects: impl FnMut(RegionPos, RegionPos) -> bool,
+    ) -> Option<RegionPos> {
         if skip >= self.remaining {
             self.pending.clear();
             self.remaining = 0;
@@ -73,7 +83,22 @@ impl Curve {
                 let z = self.origin.z().checked_add_unsigned(tile.z)?;
                 return RegionPos::new(x, z);
             } else {
-                self.pending.extend(tile.children().into_iter().rev());
+                let at = |x, z| {
+                    RegionPos::new(
+                        self.origin.x().checked_add_unsigned(x)?,
+                        self.origin.z().checked_add_unsigned(z)?,
+                    )
+                };
+                let first = at(tile.x, tile.z)?;
+                let last = at(
+                    (tile.x + tile.side).min(self.bounds[0]) - 1,
+                    (tile.z + tile.side).min(self.bounds[1]) - 1,
+                )?;
+                if intersects(first, last) {
+                    self.pending.extend(tile.children().into_iter().rev());
+                } else {
+                    self.remaining -= area;
+                }
             }
         }
         None

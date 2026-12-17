@@ -21,7 +21,7 @@ pub struct Metadata {
     pub generation: Document,
 }
 
-fn read(path: &Path) -> Result<Document, SaveError> {
+pub(crate) fn read(path: &Path) -> Result<Document, SaveError> {
     let limits = Limits::default();
     let mut bytes = Vec::new();
     File::open(path)
@@ -114,7 +114,7 @@ fn parse_settings(root: &Compound) -> Result<WorldSettings, SaveError> {
     })
 }
 
-pub(super) fn check_dimension(metadata: &Metadata, dimension: Dimension) -> Result<(), SaveError> {
+pub(crate) fn check_dimension(metadata: &Metadata, dimension: Dimension) -> Result<(), SaveError> {
     let (id, key) = match dimension {
         Dimension::Overworld => return Ok(()), // Already validated by parse_settings.
         Dimension::Nether => ("minecraft:the_nether", "minecraft:nether"),

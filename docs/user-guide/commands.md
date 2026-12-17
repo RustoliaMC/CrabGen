@@ -18,6 +18,7 @@ that a folder name starting with a dash is treated as a path.
 | Invocation | Result |
 |---|---|
 | `crabgen plan <side> [<center-x> <center-z>] [options]` | Calculate inclusive chunk ranges and total count, optionally with world settings. |
+| `crabgen plan --shape <name> <size-options> [options]` | Resolve a shaped selection and optionally count existing terrain in a stopped world. |
 | `crabgen create <world> <side> [<center-x> <center-z>] --data <path> --seed <value> [options]` | Write a new experimental 26.4 world. |
 | `crabgen benchmark <side> [<center-x> <center-z>] --data <path> --seed <value> [--threads <n>]` | Measure normal 26.4 Overworld terrain in memory. Repeat `--seed` or replace it with `--random-seed`. |
 | `crabgen inspect <world>` | Read vanilla 26.4 metadata and print the version, seed, preset and structure setting. |
@@ -32,7 +33,7 @@ mark optional arguments. Use `--version` for the application version.
 
 ## plan
 
-Enter distances and coordinates as whole numbers without thousands separators.
+For a simple square use these positional arguments in blocks.
 
 | Argument | Required | Meaning |
 |---|---|---|
@@ -44,10 +45,52 @@ Supply both center coordinates or omit both. On each axis, the first block is
 `center - floor(side / 2)` and the last is `first + side - 1`. All selected
 blocks must be within −29,999,984 through 29,999,983 inclusive.
 
+### Shapes and saved worlds
+
+Choose a positional side or one of the size forms below. Distances
+accept blocks (`160` or `160b`), chunks (`10c`) and thousands of blocks
+(`0.16k`). Use positive values that resolve to whole blocks. Coordinates
+are signed integer blocks in the selected dimension. There is no automatic
+coordinate scaling.
+
+| Option | Meaning |
+|---|---|
+| `--shape <name>` | `square` (default), `rectangle`, `circle`, `ellipse`, `triangle`, `diamond`, `pentagon`, `hexagon` or `star`. |
+| `--side <length>` or `--radius <length>` | Full extent or half extent on both axes. |
+| `--width <length> --depth <length>` or `--radii <x> <z>` | Separate full or half extents for rectangle and ellipse. |
+| `--center <x> <z>` | Center of an explicit size. Defaults to the origin. Omit positional coordinates when using this option. |
+| `--corners <x1> <z1> <x2> <z2>` | Inclusive opposite blocks in either order. Replaces both center and size. |
+| `--expand <length>` or `--contract <length>` | Add or subtract this distance on each edge after resolving the box. Use at most one. |
+| `--world <path>` | Read a stopped 26.4 save and inherit its settings. Incompatible with seed, preset, version and structures options. Allows `--dimension`. |
+| `--spawn` | Use the saved spawn as center. Requires `--world`, a size and the spawn dimension. |
+| `--border` | Use the stopped world's stationary border for center and size. Requires `--world`. Rounds out to block edges. Missing border data uses the stock default. |
+
+Shapes other than rectangle and ellipse need equal framing extents. Do
+not combine anchor types. Polygons point north. Count each chunk with
+positive overlap once, excluding mere edge or corner contact. The
+[geometry rules](../project/selection.md) describe rounding and exact
+membership. Shape planning is read-only. Current creation, benchmark
+and verification commands still use positional square sizes in blocks.
+
+```sh
+crabgen plan --shape ellipse --radii 5c 3c --center -512 -16
+crabgen plan --shape rectangle --corners -592 -64 -433 31
+crabgen plan --shape star --radius 10k --expand 32 --seed 0
+crabgen plan --world my-world --spawn --shape diamond --radius 48
+crabgen plan --world my-world --dimension nether --border --contract 1c
+```
+
+Extended plans report shape, block extents, chunk bounds, chunk and
+region counts. With `--world` they also count full, partial and missing
+terrain. Keep the save stopped throughout the read. Corrupt selected
+records or incompatible metadata stop the command. This planner does
+not verify entity or POI stores. Estimates for supporting work, time and
+disk use are unavailable.
+
 ### Plan a specific world
 
-For coverage alone, omit all options. To include world settings, choose one
-of `--seed` or `--random-seed`. All other world options require that choice.
+To plan a fresh world with settings, choose one of `--seed` or
+`--random-seed`. For a stopped save, use `--world` instead.
 
 | Option | Meaning |
 |---|---|
@@ -252,7 +295,7 @@ It never regenerates or repairs missing chunks.
 For example, `crabgen plan 0` exits with code 2 and prints
 
 ```text
-Side length must be positive. Run crabgen --help for usage.
+selection width and depth must both be positive. Run crabgen --help for usage.
 ```
 
 [User guide](README.md) · [Documentation index](../README.md)

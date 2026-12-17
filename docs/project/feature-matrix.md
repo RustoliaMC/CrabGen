@@ -6,7 +6,7 @@ The first table lists release requirements. Examples and API sketches do not cou
 as implementations. Update each row with the implementing revision, tested
 scope and evidence as work lands.
 
-**Current status.** The Rust library, CLI and egui desktop plan squares, inspect records
+**Current status.** The Rust library, CLI and egui desktop plan nine shapes, inspect records
 and [create experimental single and multi-dimension saves](creation.md). Python drives stock 26.4 and checks the Rust storage
 [round trip](testing.md#round-trip-the-pilot).
 A private [decorated save experiment](decorated.md) writes normal Overworld
@@ -20,10 +20,10 @@ records from a seed. Complete generation and production rates remain unverified.
 | W4 | Standard world creation settings | Partial | P04, P11 | [Creation settings](creation.md#gameplay-settings) include exact spawn, modes, difficulty, cheats, hardcore, all 58 rules, borders and a [bonus chest](bonus.md). [Spawn search](spawn.md) reproduced nine saved positions from decorated terrain. [Live spawn](spawn.md#live-spawn-on-a-bounded-square) uses climate or a selected center. Qualify structure inhabitants at all difficulties and more border combinations. |
 | W5 | Same-version expansion and skipping | Unimplemented | P04, P11 | Preserve pre-existing edits, handle supported partial neighbors and prove idempotence on repeat. |
 | W7 | Compatibility checks | Partial | P01, P04 | [Plan tests](../../tests/planning.rs) reject unknown versions, dimensions and presets. Reject unsupported content, ambiguous layout, live save or blending before mutation. |
-| S1 | Nine selection shapes | Partial | P06 | [Square planner](../../src/lib.rs) exists. Match exact coordinate fixtures for all shapes. |
-| S2 | Units, size forms, anchors and adjustments | Partial | P06 | CLI accepts side and center. Verify radius equivalence, X/Z radii, corners, spawn, border, expansion and contraction. |
-| S3 | Membership and one traversal | Partial | P06, P07 | [Region traversal](traversal.md) covers clipped squares, negative origins and sparse masks. Extend to every shape and resume. |
-| S4 | Read-only planning and estimates | Partial | P06, P12 | [Seeded plans](../user-guide/commands.md#plan-a-specific-world) report ranges, totals and world settings. Add remaining work, time and storage estimates with uncertainty. |
+| S1 | Nine selection shapes | Partial | P06 | [Nine shape plans](selection.md) have fixture and traversal tests. Compare Chunky edges and integrate generation. |
+| S2 | Units, size forms, anchors and adjustments | Partial | P06 | [Input fixtures](../../tests/selection_cli.rs) exercise radii, units, corners, saved spawn and borders, expansion and contraction. Verify generation and maintenance use the same inputs. |
+| S3 | Membership and one traversal | Partial | P06, P07 | [Region traversal](traversal.md) covers clipped squares, negative origins and sparse masks. [All nine outlines](../../tests/selection.rs) use the same masks. Verify resume. |
+| S4 | Read-only planning and estimates | Partial | P06, P12 | [Seeded plans](../user-guide/commands.md#plan-a-specific-world) report ranges, totals and world settings. [Stopped-world plans](selection.md) count full, partial and missing terrain. Add estimates for supporting work, time and storage. |
 | J1 | Multiple jobs and worlds | Partial | P07 | [Two normal Overworld jobs](scheduler.md) make concurrent progress in one pool. Verify a second dimension and conflicting writers. |
 | J2 | Lifecycle and recovery | Unimplemented | P07, P11 | Pause, restart, resume, cancel, duplicate and view history. Recover each injected failure exactly once. |
 | J3 | Resource management | Partial | P07, P13 | [Pool](scheduler.md) checks CPU caps, active jobs and transient reservations. Add full RAM, compression, storage backpressure and disk limits. |

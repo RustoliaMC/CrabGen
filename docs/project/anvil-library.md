@@ -26,6 +26,7 @@ Y ranges, registry IDs or whether a file contains terrain, entities or POIs.
 
 | API capability | Contract |
 |---|---|
+| File names | `RegionPos::parse(&path)` validates canonical `r.<x>.<z>.mca` names and coordinate bounds without accessing the filesystem. This lets a selection skip unrelated files before opening any regions. `RegionPos::file_name()` returns the canonical name. |
 | Open, create, edit | Separate read-only, create-new and writable entry points. Read-only access never creates a file, repairs a header or updates a timestamp. Creation refuses an existing path. |
 | Inspect | Expose region identity, occupied slots, timestamps, compression, lengths, external status, sector usage, free space and validation findings. Iterate without inflating payloads. |
 | Read | Distinguish absent records from malformed ones. Offer validated compressed records and bounded decompressed bytes. Supply explicit size limits for untrusted saves. |

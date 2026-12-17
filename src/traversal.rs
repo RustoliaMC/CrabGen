@@ -127,10 +127,21 @@ impl ExactSizeIterator for Regions {}
 pub fn hilbert(
     first: RegionPos,
     last: RegionPos,
+    membership: impl FnMut(RegionPos) -> [u32; 32],
+) -> impl FusedIterator<Item = RegionMask> {
+    clipped_hilbert(first, last, |_, _| true, membership)
+}
+
+/// A false intersection lets the traversal skip an entire subtree.
+/// Leaves still use the same row masks as the public custom traversal.
+pub(crate) fn clipped_hilbert(
+    first: RegionPos,
+    last: RegionPos,
+    mut intersects: impl FnMut(RegionPos, RegionPos) -> bool,
     mut membership: impl FnMut(RegionPos) -> [u32; 32],
 ) -> impl FusedIterator<Item = RegionMask> {
     let mut curve = Curve::new(first, last);
-    std::iter::from_fn(move || curve.advance(0))
+    std::iter::from_fn(move || curve.advance_where(0, &mut intersects))
         .filter_map(move |position| RegionMask::from_rows(position, membership(position)))
         .fuse()
 }

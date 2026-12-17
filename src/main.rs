@@ -67,7 +67,7 @@ fn main() -> ExitCode {
         Err(message) => {
             if message
                 .downcast_ref::<action::Error>()
-                .is_some_and(|e| !matches!(e, action::Error::Plan(_)))
+                .is_some_and(|e| !matches!(e, action::Error::Plan(_) | action::Error::Selection(_)))
             {
                 eprintln!("{message}");
                 return ExitCode::FAILURE;

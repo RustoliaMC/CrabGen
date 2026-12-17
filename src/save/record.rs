@@ -44,7 +44,7 @@ pub enum RecordError {
     },
 }
 
-pub(super) fn decode(
+pub(crate) fn decode(
     bytes: &[u8],
     pos: ChunkPos,
     store: Store,

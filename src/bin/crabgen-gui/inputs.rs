@@ -29,6 +29,9 @@ fn additional(ui: &mut Ui, label: &str, area: &mut ExtraSquare) {
 }
 
 pub(super) fn fields(ui: &mut Ui, form: &mut Form) {
+    if form.mode == Mode::Plan && crate::planning::fields(ui, form) {
+        return;
+    }
     if form.mode.has_square() {
         theme::title(
             ui,
@@ -69,12 +72,12 @@ pub(super) fn fields(ui: &mut Ui, form: &mut Form) {
     }
 }
 
-fn plan(ui: &mut Ui, form: &mut Form) {
+pub(super) fn plan(ui: &mut Ui, form: &mut Form) {
     ui.checkbox(&mut form.seeded, "Include world settings");
     if !form.seeded {
         theme::note(
             ui,
-            "Count every chunk the square touches. Add a seed to include world settings in your plan.",
+            "Count every chunk the selection covers. Add a seed to include world settings in your plan.",
         );
         return;
     }
@@ -86,7 +89,7 @@ fn plan(ui: &mut Ui, form: &mut Form) {
     ui.checkbox(&mut form.structures, "Generate structures");
 }
 
-fn dimension(ui: &mut Ui, selection: &mut Dimension) {
+pub(super) fn dimension(ui: &mut Ui, selection: &mut Dimension) {
     ui.label("Dimension");
     ComboBox::from_id_salt("dimension")
         .width(ui.available_width())
@@ -138,7 +141,7 @@ fn seed_field(ui: &mut Ui, seed: &mut Seed) {
     }
 }
 
-fn folder(ui: &mut Ui, label: &str, value: &mut String) {
+pub(super) fn folder(ui: &mut Ui, label: &str, value: &mut String) {
     ui.label(label);
     ui.horizontal(|ui| {
         ui.add(

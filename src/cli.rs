@@ -1,14 +1,17 @@
 //! Command-line interface for the `CrabGen` library.
 
+#[path = "cli/selection.rs"]
+mod selection;
 #[path = "cli/settings.rs"]
 mod settings;
 use clap::{Args, Parser, Subcommand};
 use crabgen::{
     action::{self, Request},
     benchmark, create,
-    profile::{Dimension, GameVersion, JAVA_26_4, Preset, WorldSettings},
+    profile::{Dimension, Preset},
     seed::SeedInput,
 };
+use selection::PlanArgs;
 use std::{error::Error, num::NonZeroUsize, path::PathBuf};
 
 #[derive(Debug, Parser)]
@@ -25,7 +28,7 @@ pub(crate) struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
-    /// Count chunks intersecting a square. No files are written.
+    /// Count chunks intersecting a selection. No files are written.
     #[command(after_help = "Example: crabgen plan 512 16384 16384 --seed 12345")]
     Plan(PlanArgs),
     /// Create an experimental Java 26.4 save. New directory only.
@@ -167,62 +170,6 @@ struct BenchmarkArgs {
     /// Positive worker limit shared across seeds. Capped by available CPUs and work.
     #[arg(long, default_value_t = benchmark::available_threads())]
     threads: NonZeroUsize,
-}
-
-#[derive(Debug, Args)]
-struct PlanArgs {
-    #[command(flatten)]
-    square: Square,
-    /// Signed number or text. Blank input requests a random seed.
-    #[arg(long, allow_negative_numbers = true, conflicts_with = "random_seed")]
-    seed: Option<String>,
-    /// Pick a random seed once and show the resolved value.
-    #[arg(long)]
-    random_seed: bool,
-    /// Exact Minecraft version (default 26.4). Requires a seed choice.
-    #[arg(long)]
-    game_version: Option<GameVersion>,
-    /// overworld (default), nether or end. Requires a seed choice.
-    #[arg(long)]
-    dimension: Option<Dimension>,
-    /// Overworld preset (normal, `large_biomes`, amplified or superflat). Requires a seed choice.
-    #[arg(long)]
-    preset: Option<Preset>,
-    /// Disable structure generation for this plan. Requires a seed choice.
-    #[arg(long)]
-    no_structures: bool,
-}
-
-impl PlanArgs {
-    fn request(&self) -> Result<Request, Box<dyn Error>> {
-        let world = if self.seed.is_some() || self.random_seed {
-            let settings = WorldSettings {
-                version: self.game_version.unwrap_or(JAVA_26_4),
-                seed: self
-                    .seed
-                    .as_deref()
-                    .map_or(SeedInput::Random, SeedInput::parse)
-                    .resolve()?,
-                preset: self.preset.unwrap_or_default(),
-                structures: !self.no_structures,
-            };
-            let dimension = self.dimension.unwrap_or_default();
-            Some((settings, dimension))
-        } else {
-            if self.game_version.is_some()
-                || self.dimension.is_some()
-                || self.preset.is_some()
-                || self.no_structures
-            {
-                return Err("World options require --seed or --random-seed".into());
-            }
-            None
-        };
-        Ok(Request::Plan {
-            area: self.square.into(),
-            world,
-        })
-    }
 }
 
 fn additional(values: Option<&[i32]>) -> Result<Option<action::Square>, &'static str> {

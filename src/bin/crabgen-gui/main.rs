@@ -8,6 +8,7 @@ mod cli;
 mod command;
 mod form;
 mod inputs;
+mod planning;
 mod settings;
 #[cfg(test)]
 mod tests;
@@ -172,6 +173,10 @@ impl Desktop {
     }
 
     fn coverage(&self, ui: &mut Ui) {
+        if self.form.mode == Mode::Plan && self.form.planning.active() {
+            planning::coverage(ui, &self.form);
+            return;
+        }
         if self.form.mode.has_square()
             && let Ok(area) = self.form.area()
             && let Ok(chunks) = area.plan()

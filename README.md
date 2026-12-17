@@ -1,7 +1,7 @@
 # CrabGen
 
 CrabGen creates small Minecraft Java 26.4 saves, plans
-squares, benchmarks terrain and checks existing saves offline. Both
+nine selection shapes, benchmarks terrain and checks existing saves offline. Both
 the Rust CLI and [egui desktop](docs/user-guide/README.md#desktop-app)
 run without starting Minecraft or Java once the cache is ready.
 
@@ -45,6 +45,10 @@ The default build stays headless.
 
 See the [user guide](docs/user-guide/README.md) for build instructions and
 the [command reference](docs/user-guide/commands.md) for limits and examples.
+
+The [extended planner](docs/user-guide/commands.md#shapes-and-saved-worlds)
+can count full, partial and missing terrain in a stopped world using
+its saved spawn or border. Generation currently takes square selections.
 
 ## Create a test world
 

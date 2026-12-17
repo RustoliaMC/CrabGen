@@ -75,6 +75,30 @@ relative paths. The command box wraps long lines for display. Paths must
 be Unicode. Copying is disabled for control characters and for typographic
 single quotes in PowerShell paths.
 
+### Plan other shapes or inspect existing coverage
+
+In **Plan**, enable **More selection options** to choose a **Shape**.
+Use **Center** with **Full size** or **Radius**. For an ellipse, enter
+`5c` and `3c` as the X and Z radii and set the center to (−512, −16).
+With **Corners** the two entered blocks mark opposite corners of the
+framing box. **Adjustment** expands or contracts each edge.
+
+Select **Read a stopped world** and choose the folder containing
+`level.dat` and the dimension. **World spawn** and **World border**
+are then available as anchors. **Calculate plan** checks existing
+terrain and reports full, partial and missing chunks. No files change.
+Copied commands preserve the footprint and any saved anchor. The
+planner can resolve more shapes and sizes than the current **Create**
+and **Verify** actions.
+
+```sh
+crabgen plan --shape ellipse --radii 5c 3c --center -512 -16
+crabgen plan --world my-world --spawn --shape diamond --radius 48
+```
+
+See the [planner reference](commands.md#shapes-and-saved-worlds) for
+all supported sizes and shapes.
+
 ### Create a test world
 
 1. Prepare the [26.4 cache with reports](../project/version-data.md#prepare-a-cache)
