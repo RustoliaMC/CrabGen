@@ -50,6 +50,7 @@ fn example() -> Router {
         },
     ];
     Router {
+        preset: super::NoisePreset::Normal,
         key: Xoroshiro::new(0).fork_positional(),
         nodes,
         names: BTreeMap::new(),

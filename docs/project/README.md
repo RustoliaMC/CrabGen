@@ -30,6 +30,7 @@ offline on **Windows and Linux x86-64**. Server-specific exports are
 | Checking density values and saved biome IDs | [26.4 terrain tests](density-26.4.md) |
 | Comparing local fluid pockets and solid material rules | [Aquifers](aquifers.md) and [ore veins](veins.md) |
 | Generating in-memory terrain and computing heights | [Terrain pass](terrain-26.4.md) and [heightmaps](heightmaps.md) |
+| Generating other dimensions and Overworld presets | [Nether](nether.md), [End](end.md), [Amplified and Large Biomes](terrain-26.4.md#amplified-and-large-biomes), [Superflat](flat.md) |
 | Choosing structure candidates and applying selected terrain adjustments | [Structure sets](placement.md), [start eligibility](starts.md), [stronghold rings](rings.md), [stronghold layout](stronghold.md) and [density adjustments](beardifier.md) |
 | Encoding partial section fields and postprocessing requests | [Terrain records](terrain-records.md), [full chunk encoding](complete-records.md) and [stock checkpoint continuation](proto.md) and [decorated save trials with live population and neighbor checkpoints](decorated.md) |
 | Diagnosing pieces and planning decoration steps | [Fresh and saved structure inputs](structure-inputs.md), [template transforms](templates.md), [template placement and igloos](template-blocks.md), [pieces and references](pieces.md), [mineshaft networks](mineshafts.md), [mineshaft placement](mineshaft-blocks.md), [monument placement](monument-blocks.md), [shipwrecks and ocean ruins](marine-blocks.md), [trial chamber placement](trial-blocks.md), [template entity conversion](template-entities.md), [ruined portal starts](portals.md), [ruined portal placement](ruined-portal-blocks.md), [mansions](mansions.md), [jigsaw starts](jigsaw.md) and [decoration order and filters](decoration.md) |
@@ -58,7 +59,7 @@ offline on **Windows and Linux x86-64**. Server-specific exports are
 | [Anvil](../../crates/crabgen-anvil/README.md) | Validate region files, read chunk payloads and create fresh regions. |
 | [World generation primitives](../../crates/crabgen-worldgen/README.md) | Reproduce Java random streams, positional seed derivation and [noise samplers](../../crates/crabgen-worldgen/NOISE.md) with numeric reference tests. |
 | [Version data](../../crates/crabgen-data/README.md) | Verify and load the pinned offline inputs and resolve [block states](../../crates/crabgen-data/BLOCKS.md). |
-| [26.4 provider](../../versions/java-26-4/src/lib.rs) | Generate normal Overworld biome volumes and pre-decoration terrain with cave and canyon carving in an empty structure context. |
+| [26.4 provider](../../versions/java-26-4/src/lib.rs) | Generate terrain and biomes for all three dimensions, with four Overworld presets. See individual probes for later stages. |
 | [Climate lookup](../../crates/crabgen-worldgen/CLIMATE.md) | Select a parameter row from six sampled climate values, including order-sensitive ties. |
 | [Vanilla controller](../../test/vanilla/vanilla.py) | Drive fresh stock servers from the console in normal or frozen mode. |
 | [Save comparator](../../test/vanilla/compare.py) | Decode and compare the saved data for the requested coordinates across vanilla trials. |

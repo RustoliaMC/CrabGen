@@ -1,6 +1,10 @@
 //! Full materialized state and postprocessing comparison using `TerrainVectors`.
 use crabgen_data::{DataPack, blocks::StateId};
-use crabgen_java_26_4::{heightmaps::VOLUME, terrain::Terrain};
+use crabgen_java_26_4::{
+    density::NoisePreset,
+    heightmaps::VOLUME,
+    terrain::{Chunk, Terrain},
+};
 use std::{
     collections::BTreeMap,
     fs::File,
@@ -10,24 +14,91 @@ use std::{
 #[test]
 #[ignore = "requires pinned data and TerrainVectors output"]
 fn stock_terrain() {
-    compare(false).unwrap();
+    compare(false, NoisePreset::Normal).unwrap();
 }
 
 #[test]
 #[ignore = "requires pinned data and carved TerrainVectors output"]
 fn stock_carved() {
-    compare(true).unwrap();
+    compare(true, NoisePreset::Normal).unwrap();
 }
 
-fn compare(carved: bool) -> Result<(), Box<dyn std::error::Error>> {
+#[test]
+#[ignore = "requires CRABGEN_PRESETS with amplified.txt and large_biomes.txt"]
+fn stock_noise_presets() {
+    for preset in [NoisePreset::Amplified, NoisePreset::LargeBiomes] {
+        compare(true, preset).unwrap();
+    }
+}
+
+#[test]
+fn noise_settings_keys_are_distinct() {
+    for preset in [
+        NoisePreset::Normal,
+        NoisePreset::Amplified,
+        NoisePreset::LargeBiomes,
+    ] {
+        assert_eq!(NoisePreset::from_settings(preset.settings()), Some(preset));
+    }
+    assert_eq!(NoisePreset::from_settings("minecraft:flat"), None);
+    assert_eq!(NoisePreset::from_settings("minecraft:nether"), None);
+}
+
+fn compare_biomes(
+    terrain: &Terrain,
+    chunk: &Chunk,
+    row: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let mut fields = row.split_whitespace();
+    let preset = terrain.biomes().router().preset();
+    assert_eq!(
+        format!("minecraft:{}", fields.next().ok_or("truncated biome row")?),
+        preset.settings()
+    );
+    let mut seen = 0;
+    while let Some(count) = fields.next() {
+        let count = count.parse::<usize>()?;
+        assert!((1..=VOLUME - seen).contains(&count));
+        let name = fields.next().ok_or("truncated biome row")?;
+        let expected = terrain.biomes().id(name).ok_or("unknown biome")?;
+        for (index, &actual) in chunk.biomes[seen..seen + count].iter().enumerate() {
+            assert_eq!(
+                actual,
+                expected,
+                "{preset:?} {:?} index {} expected {name}",
+                chunk.position,
+                seen + index
+            );
+        }
+        seen += count;
+    }
+    assert_eq!(seen, VOLUME);
+    Ok(())
+}
+
+fn transcript(preset: NoisePreset) -> Result<File, Box<dyn std::error::Error>> {
+    let path = if preset == NoisePreset::Normal {
+        std::path::PathBuf::from(std::env::var_os("CRABGEN_TERRAIN").ok_or("missing input path")?)
+    } else {
+        let dir = std::env::var_os("CRABGEN_PRESETS").ok_or("missing preset fixtures")?;
+        let key = preset
+            .settings()
+            .strip_prefix("minecraft:")
+            .ok_or("wrong namespace")?;
+        std::path::PathBuf::from(dir).join(format!("{key}.txt"))
+    };
+    Ok(File::open(path)?)
+}
+
+fn compare(carved: bool, preset: NoisePreset) -> Result<(), Box<dyn std::error::Error>> {
     let data = DataPack::open(std::env::var_os("CRABGEN_DATA").ok_or("missing input path")?)?;
-    let reference = File::open(std::env::var_os("CRABGEN_TERRAIN").ok_or("missing input path")?)?;
+    let reference = transcript(preset)?;
     let mut rows = BufReader::new(reference).lines().peekable();
     let mut chunks = 0;
     let mut totals = BTreeMap::new();
     while let Some(row) = rows.peek() {
         let seed = seed_of(row)?;
-        let terrain = Terrain::overworld(&data, seed)?;
+        let terrain = Terrain::with_preset(&data, seed, preset)?;
         let mut worker = terrain.worker();
         let name = |id: StateId| {
             terrain
@@ -87,6 +158,9 @@ fn compare(carved: bool) -> Result<(), Box<dyn std::error::Error>> {
             assert_eq!(count, VOLUME);
             chunks += 1;
             rows.next();
+            if preset != NoisePreset::Normal {
+                compare_biomes(&terrain, &chunk, &rows.next().ok_or("missing biomes")??)?;
+            }
         }
     }
     assert!(chunks > 0);

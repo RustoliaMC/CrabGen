@@ -185,6 +185,9 @@ impl<'a> StructurePass<'a> {
         entry: Entry<'_>,
         random: &mut WorldgenRandom<Xoroshiro>,
     ) -> Result<Option<Slot>, Error> {
+        if self.tile.is_superflat() != world.features.flat_biome.is_some() {
+            return Err(Error::Profile);
+        }
         let terrain = world.features.source.seed();
         if terrain != self.tile.seed() {
             return Err(Error::Seed {

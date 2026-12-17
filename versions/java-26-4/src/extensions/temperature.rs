@@ -78,10 +78,10 @@ impl Temperature {
 
 /// Two-dimensional simplex lattice with the origin fixed at zero.
 #[derive(Debug)]
-struct Simplex([u8; 256]);
+pub(crate) struct Simplex([u8; 256]);
 
 impl Simplex {
-    fn new(random: &mut LegacyRandom) -> Result<Self, InvalidBound> {
+    pub(crate) fn new(random: &mut LegacyRandom) -> Result<Self, InvalidBound> {
         // Three unused double offsets still advance the legacy stream.
         random.consume(6);
         let mut permutation = [0; 256];
@@ -100,7 +100,7 @@ impl Simplex {
         clippy::cast_possible_truncation,
         reason = "Java floors skewed coordinates to ints and narrows the final sample to float"
     )]
-    fn sample(&self, x: f64, z: f64) -> f32 {
+    pub(crate) fn sample(&self, x: f64, z: f64) -> f32 {
         let root = 3.0_f64.sqrt();
         let skew = (x + z) * (0.5 * (root - 1.0));
         let cell_x = (x + skew).floor() as i32;

@@ -49,6 +49,15 @@ struct Layout {
 }
 
 pub(super) fn generate(seed: i64, chunk: [i32; 2]) -> Result<Generated, Error> {
+    generate_at(seed, chunk, -64, 63)
+}
+
+pub(super) fn generate_at(
+    seed: i64,
+    chunk: [i32; 2],
+    min_y: i32,
+    sea_level: i32,
+) -> Result<Generated, Error> {
     let mut attempt = seed;
     loop {
         let mut layout = Layout::new(attempt, chunk)?;
@@ -61,7 +70,7 @@ pub(super) fn generate(seed: i64, chunk: [i32; 2]) -> Result<Generated, Error> {
             layout.expand(index)?;
         }
         if layout.pieces.iter().any(|piece| piece.kind == Portal) {
-            return layout.finish(chunk);
+            return layout.finish(chunk, min_y, sea_level);
         }
         // A failed attempt cannot affect the next stream; increment the
         // world seed and reset the entire piece selection state.
@@ -152,7 +161,7 @@ impl Layout {
             .transpose()
     }
 
-    fn finish(mut self, chunk: [i32; 2]) -> Result<Generated, Error> {
+    fn finish(mut self, chunk: [i32; 2], min_y: i32, sea_level: i32) -> Result<Generated, Error> {
         let mut bounds = self.pieces[0].bounds;
         for piece in &self.pieces[1..] {
             for i in 0..3 {
@@ -160,9 +169,10 @@ impl Layout {
                 bounds.max[i] = bounds.max[i].max(piece.bounds.max[i]);
             }
         }
-        let mut top = bounds.max[1] - bounds.min[1] + 1 - 64 + 1;
-        if top < 53 {
-            top += self.random.next_int_bound(53 - top)?;
+        let mut top = bounds.max[1] - bounds.min[1] + 1 + min_y + 1;
+        let limit = sea_level - 10;
+        if top < limit {
+            top += self.random.next_int_bound(limit - top)?;
         }
         let shift = top - bounds.max[1];
         let pieces = self.pieces.into_iter().map(|p| p.tag(shift)).collect();

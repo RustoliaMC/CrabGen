@@ -11,8 +11,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 type Result<T> = std::result::Result<T, Error>;
 
-pub(super) fn overworld(data: &DataPack, seed: i64) -> Result<Router> {
-    let settings = data.worldgen("noise_settings", "minecraft:overworld")?;
+pub(super) fn overworld(data: &DataPack, seed: i64, preset: super::NoisePreset) -> Result<Router> {
+    let settings = data.worldgen("noise_settings", preset.settings())?;
     let root = &settings["noise_router"];
     let mut graph = Compiler {
         data,
@@ -44,6 +44,7 @@ pub(super) fn overworld(data: &DataPack, seed: i64) -> Result<Router> {
         graph.named(&format!("minecraft:overworld/ore_vein/{field}"))?;
     }
     Ok(Router {
+        preset,
         key: graph.key,
         nodes: graph.nodes,
         names: graph.names,

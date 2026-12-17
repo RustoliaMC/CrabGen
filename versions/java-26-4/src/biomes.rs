@@ -1,4 +1,4 @@
-//! Fresh normal Overworld biome volumes, before feature placement.
+//! Fresh noise-based Overworld biome volumes, before feature placement.
 //!
 //! Resolve all 4×4×4 quart points in a section with a stable cursor, then
 //! choose a jittered source quart for every block using neighboring columns.
@@ -61,6 +61,20 @@ impl Biomes {
     ///
     /// Requires the 26.4 Overworld parameter report and all referenced noise data.
     pub fn overworld(data: &DataPack, seed: i64) -> Result<Self, Error> {
+        Self::with_preset(data, seed, crate::density::NoisePreset::Normal)
+    }
+
+    /// Build a climate lookup for any of the three Overworld noise presets.
+    /// They share a biome parameter table and use distinct density inputs.
+    ///
+    /// # Errors
+    ///
+    /// Rejects missing or invalid climate data, settings or density functions.
+    pub fn with_preset(
+        data: &DataPack,
+        seed: i64,
+        preset: crate::density::NoisePreset,
+    ) -> Result<Self, Error> {
         let report = data.json("reports/biome_parameters/minecraft/overworld.json")?;
         let values = report["biomes"].as_array().ok_or(Error::Report)?;
         let mut ids = BTreeMap::new();
@@ -81,7 +95,7 @@ impl Biomes {
             rows.push(id);
         }
         Ok(Self {
-            router: Router::overworld(data, seed)?,
+            router: Router::with_preset(data, seed, preset)?,
             resolver: Resolver::new(params)?,
             names,
             rows,
