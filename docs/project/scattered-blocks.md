@@ -73,6 +73,25 @@ logic. Forward `Effect::Template` for both. Four flags on the piece
 track successful placements. This stage sets initial redstone states
 without running neighbor simulation.
 
+## Desert well
+
+This is a configured feature. The stock placement checks rarity, the
+surface, a two-layer foundation and biome eligibility before entering
+the `minecraft:desert_well` overlay. Use the [branch graph](branches.md)
+for the three nested offsets. Route terminals accepted by
+`ScatteredBlocks::supports_well` to `desert_well_with`. Pass the inline ID,
+the terminal position, the same decoration stream and an effect sink.
+Do not center the origin a second time.
+
+The first terminal places the well. Two independent offset selections
+choose the buried sand positions at depths one and two. Each template
+consumes a singleton weight draw, a rotation and a single palette draw.
+The overlay therefore consumes 11 counted draws. Each buried sand
+processor appends the archaeology loot table and uses a positional
+legacy random source for the seed. Forward the block entity, changed,
+neighbor, block tick and fluid tick requests through the same template
+handler as other structures.
+
 ## Reproduction
 
 Use the [pinned 26.4 cache with reports](version-data.md) and a JDK.
@@ -144,3 +163,28 @@ and subsequent words from both streams matched. Each jungle temple
 consumed 1530 counted draws. Results cover first placement in X then Z
 target order. Other targets may arrive first during normal decoration,
 and earlier features can change terrain heights and foundation reads.
+
+For the [desert well probe](../../test/vanilla/DesertWellVectors.java)
+reuse the extracted dependencies and environment above.
+
+```powershell
+$well = (Resolve-Path test/vanilla/DesertWellVectors.java).Path
+Push-Location $run.FullName
+try {
+    & "$env:JAVA_HOME/bin/javac" -J-XX:ActiveProcessorCount=3 -J-Xmx1g -proc:none -cp $cp -d . $well
+    if ($LASTEXITCODE -ne 0) { throw "Probe compilation failed" }
+    & "$env:JAVA_HOME/bin/java" -Xmx1800m -XX:ActiveProcessorCount=3 -cp ('.' + [IO.Path]::PathSeparator + $cp) DesertWellVectors wells.nbt
+    if ($LASTEXITCODE -ne 0) { throw "Well probe failed" }
+} finally {
+    Pop-Location
+}
+$env:CRABGEN_WELLS = Join-Path $run.FullName wells.nbt
+cargo test --locked -p crabgen-java-26-4 --lib -j 3 -- scattered_blocks::well:: --include-ignored
+```
+
+The stock configured feature matched the Rust graph for 48 dry and
+16 submerged controls. Checks covered 8576 writes, 8256 neighbor updates,
+5072 water tick requests, 9124 block tick requests, all 128 brushable
+block entity records, the draw count and the following random word.
+This test enters the overlay directly and bypasses the outer placement
+filters, including the one-in-1000 rarity check.
