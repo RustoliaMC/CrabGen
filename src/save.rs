@@ -1,5 +1,6 @@
-//! Read-only inspection of stopped, normal Overworld saves from Java 26.4.
+//! Inspection and metadata for stopped, normal Overworld saves from Java 26.4.
 
+pub mod fresh;
 mod metadata;
 mod record;
 

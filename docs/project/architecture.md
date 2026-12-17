@@ -44,7 +44,8 @@ journal. It never enters terrain generation.
 | `crabgen-anvil` | Region files, slot indexing, compressed records, sidecars and file-level recovery | Standalone, optional independently distributable NBT adapter |
 | `crabgen-world` | Save sessions, dimension paths, version-neutral chunk model, storage transactions and codec interfaces | Core, NBT, Anvil |
 | `crabgen-worldgen` | Random sources, math, shared algorithms, stage contracts and generation data types | Core and neutral world types |
-| `versions/java-26-4` | Registry profile, version-specific algorithms, stage descriptors, settings, chunk and world codecs | Core, world, worldgen, NBT |
+| `crabgen-data` | Immutable offline inputs and block state registry | Standalone |
+| `versions/java-26-4` | Registry profile, [seeded density and biome evaluation](density-26.4.md), stage descriptors, settings, chunk and world codecs | Core, world, worldgen, data, NBT |
 | `crabgen-scheduler` | Readiness, traversal, priorities, resource permits and cancellation | Core and version-neutral stage contracts |
 | `crabgen-engine` | Requests, job persistence, world ownership, local IPC, progress and failure handling | Core, world, worldgen, scheduler and injected version registry |
 | `crabgen-cli`, `crabgen-gui` | Input, presentation, command formatting and local client controls | Application API, egui only in the GUI |

@@ -150,12 +150,19 @@ def trial(folder, config, frozen):
     print(folder.name, 'ticks', stats['elapsed_ticks'], flush=True)
 
 
+def signed_seed(text):
+    seed = int(text)
+    if not -(2**63) <= seed < 2**63:
+        raise argparse.ArgumentTypeError('Use a signed 64-bit numeric seed')
+    return seed
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--jar', type=Path, default=ROOT/'vanilla26.4server.jar')
     p.add_argument('--java', default=str(Path(os.environ['JAVA_HOME'])/'bin/java')
                    if 'JAVA_HOME' in os.environ else 'java')
-    p.add_argument('--seed', type=int, default=12345)
+    p.add_argument('--seed', type=signed_seed, default=12345)
     p.add_argument('--side', type=int, default=512)
     p.add_argument('--processors', type=int, help='Override the JVM active processor count')
     p.add_argument('--center', nargs=2, type=int, default=[16384, 16384])
@@ -168,8 +175,6 @@ def main():
     a = p.parse_args()
     if a.compare:
         from compare import compare
-    if not a.seed or not -(2**63) <= a.seed < 2**63:
-        p.error('Use a nonzero signed 64-bit numeric seed')
     if hashlib.sha256(a.jar.read_bytes()).hexdigest() != SHA256:
         p.error('Expected the unmodified Mojang server JAR for 26.4')
     flags = []
