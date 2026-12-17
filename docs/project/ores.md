@@ -5,11 +5,17 @@
 block neighborhood. These are decoration calls. The earlier terrain
 pass handles the [large ore veins](veins.md) in the noise fill.
 
-The stock registry has 35 configured ore features. The normal Overworld
+The stock registry has 35 named configured ore features. The normal Overworld
 uses 27 of them through 35 placed IDs. Eight others, including the two
 scattered ancient debris definitions, were tested separately on synthetic
 materials with Overworld height limits. This provides no evidence about
 other dimensions' biome schedules or terrain.
+
+For ice-cave sequences, also call `ores.with_branches(&blocks, &graph)`
+to bind 26 inline definitions from the [dispatch graph](branches.md).
+The first vein can restore stone or deepslate using an either-tag test
+inside a height check. Run the second vein only if the first succeeds.
+See the combined [lake and ore trial](neighborhood.md).
 
 ## Integrating with the decoration pass
 

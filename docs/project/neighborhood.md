@@ -5,7 +5,8 @@ carved normal Overworld [terrain](terrain-26.4.md) to the [placed feature
 chains](decoration.md). It gives successive calls access to the same mutable
 block states and heightmaps. The first diagnostic runs only [ores](ores.md).
 The second interleaves them with [disks and springs](deposits.md). A third
-adds [top-layer freezing](freeze.md). All skip structure placement and
+adds [top-layer freezing](freeze.md). The fourth adds [lava lakes](lake.md) and
+[nested](branches.md) ice-cave ore sequences. All skip structure placement and
 other feature types. These inputs and resulting
 chunks cannot be marked complete or compared directly to a finished save.
 
@@ -20,7 +21,8 @@ chunks cannot be marked complete or compared directly to a finished save.
    X increasing fastest from the northwest corner. Select either
    `features.diagnostic(chunks, pass)` with one fixed `Pass` for the trial.
    `features.ores_only` and `features.with_deposits` are shortcuts for
-   `Pass::Ores` and `Pass::Deposits`. Use `Pass::Freeze` for the third trial.
+   `Pass::Ores` and `Pass::Deposits`. Use `Pass::Freeze` for the third trial
+   and `Pass::Lakes` for the fourth.
    The schedule uses the union of all nine biome palettes. Biome reads clamp
    Y at the build limits, block reads outside build height return void air,
    and missing horizontal inputs are errors. Receivers of cross-chunk writes
@@ -35,7 +37,9 @@ chunks cannot be marked complete or compared directly to a finished save.
    descending Y. Preserve repeats from explicit feature requests and
    [region writes](postprocess.md) in submission order. Group them by
    vertical section for persistence. Queue the first fluid tick per position
-   and type. No simulation runs here.
+   and type. Block ticks use a separate queue with the same first-request
+   rule, keyed by the default state of the requested block type. This
+   queue accepts positions above the build ceiling. No simulation runs here.
 6. The caller orders conflicting windows deterministically. Never share
    writable buffers across workers. Reject a failed working set before
    exposing it to another stage. Publication and recovery are separate work.
@@ -89,6 +93,15 @@ successful), 177,491 draws in total, 12,582,912 states, 196,608 heights,
 chunks. This checks the composed subset. Plants and structure writes may
 still change the inputs at the freezing step in a complete pass.
 
+The `--lakes` trial uses the four original samples and four more with
+seed 12345. The first two, (−11305, 4147) and (−700, −7022), exercise ice
+caves. The next two, (480, −463) and (−349, −332), include surface and
+underground lake attempts. Stock and Rust agreed on all 1,400 slots
+(721 successes), 177,117 random draws, 12,582,912 blocks, 196,608 heights,
+11,139 marks, 421 cave-air ticks and six fluid ticks. The 13 composite ore
+features use the [selector graph](branches.md) and the same mutable random
+stream for the first vein and the conditional second vein.
+
 ## Reproduction
 
 Use the [verified cache with reports](version-data.md) and the local
@@ -110,6 +123,8 @@ try {
     if ($LASTEXITCODE) { throw "Stock deposit placement failed" }
     & "$env:JAVA_HOME/bin/java" -XX:ActiveProcessorCount=3 -Xmx2G -cp ".;$cp" NeighborhoodVectors freeze.bin --freeze
     if ($LASTEXITCODE) { throw "Stock freezing pass failed" }
+    & "$env:JAVA_HOME/bin/java" -XX:ActiveProcessorCount=3 -Xmx2G -cp ".;$cp" NeighborhoodVectors lakes.bin --lakes
+    if ($LASTEXITCODE) { throw "Stock lake placement failed" }
 } finally {
     Pop-Location
 }
@@ -117,6 +132,7 @@ $env:CRABGEN_DATA = (Resolve-Path test/runs/data-dev/26.4).Path
 $env:CRABGEN_NEIGHBORHOODS = Join-Path $run.FullName ore.bin
 $env:CRABGEN_DEPOSIT_NEIGHBORHOODS = Join-Path $run.FullName deposits.bin
 $env:CRABGEN_FREEZE_NEIGHBORHOODS = Join-Path $run.FullName freeze.bin
+$env:CRABGEN_LAKE_NEIGHBORHOODS = Join-Path $run.FullName lakes.bin
 cargo test -p crabgen-java-26-4 --locked --release --lib neighborhood:: -- --include-ignored --nocapture
 ```
 
@@ -126,7 +142,9 @@ step (byte), index (short), success (boolean) and draw count (int) with
 0xff as a step terminator. Each of the sixteen chunks then supplies 98,304
 unsigned state shorts in X, Z, Y order followed by six arrays of 256 signed
 height shorts. Both horizontal traversals use X fastest.
-With `--deposits` or `--freeze`, each chunk continues with 24 lists from bottom to top.
+With any optional pass, each chunk continues with 24 lists from bottom to top.
 Each list has an int count followed by packed position shorts (local X, Y,
-Z in the low, middle and high nibbles). An int fluid count precedes the
+Z in the low, middle and high nibbles). With `--lakes`, an int block count precedes block tick
+records, each an unsigned default state short and five ints for X, Y, Z,
+delay and priority. An int fluid count precedes the
 tick records, each a lava flag and five ints for X, Y, Z, delay and priority.

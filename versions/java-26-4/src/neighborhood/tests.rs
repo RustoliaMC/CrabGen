@@ -66,7 +66,13 @@ fn real_freeze_neighborhoods() {
     compare("CRABGEN_FREEZE_NEIGHBORHOODS", Pass::Freeze);
 }
 
-fn check_pending(chunk: &DecorationChunk, input: &mut Cursor<Vec<u8>>) {
+#[test]
+#[ignore = "needs local 26.4 cache and NeighborhoodVectors --lakes"]
+fn real_lake_neighborhoods() {
+    compare("CRABGEN_LAKE_NEIGHBORHOODS", Pass::Lakes);
+}
+
+fn check_pending(chunk: &DecorationChunk, input: &mut Cursor<Vec<u8>>, pass: Pass) {
     let pos = chunk.terrain().position;
     for section in -4..20 {
         let count = u32::from_be_bytes(take(input));
@@ -80,6 +86,23 @@ fn check_pending(chunk: &DecorationChunk, input: &mut Cursor<Vec<u8>>) {
             .map(|[x, y, z]| (x & 15) | ((y & 15) << 4) | ((z & 15) << 8))
             .collect();
         assert_eq!(marks, expected, "{pos:?}, section {section}");
+    }
+    if pass == Pass::Lakes {
+        let count = u32::from_be_bytes(take(input));
+        assert_eq!(
+            chunk.block_ticks().len(),
+            usize::try_from(count).unwrap(),
+            "{pos:?}"
+        );
+        for tick in chunk.block_ticks() {
+            let block = StateId::new(u16::from_be_bytes(take(input)));
+            let at = std::array::from_fn(|_| i32::from_be_bytes(take(input)));
+            let delay = u32::from_be_bytes(take(input));
+            assert_eq!(i32::from_be_bytes(take(input)), 0);
+            assert_eq!(*tick, BlockTick { at, block, delay });
+        }
+    } else {
+        assert_eq!(chunk.block_ticks(), []);
     }
     let count = u32::from_be_bytes(take(input));
     assert_eq!(chunk.fluid_ticks().len(), usize::try_from(count).unwrap());
@@ -95,11 +118,7 @@ fn check_pending(chunk: &DecorationChunk, input: &mut Cursor<Vec<u8>>) {
     }
 }
 
-fn compare(path: &str, pass: Pass) {
-    let pack = DataPack::open(std::env::var_os("CRABGEN_DATA").unwrap()).unwrap();
-    let mut input = Cursor::new(std::fs::read(std::env::var_os(path).unwrap()).unwrap());
-    let mut slots = 0;
-    let mut successes = 0;
+fn sample_points(pass: Pass) -> Vec<(i64, i32, i32)> {
     let mut points = vec![
         (12345, 1023, 1023),
         (0, -1, -1),
@@ -114,6 +133,23 @@ fn compare(path: &str, pass: Pass) {
             (12345, -8972, 1849),
         ]);
     }
+    if pass == Pass::Lakes {
+        points.extend([
+            (12345, -11305, 4147),
+            (12345, -700, -7022),
+            (12345, 480, -463),
+            (12345, -349, -332),
+        ]);
+    }
+    points
+}
+
+fn compare(path: &str, pass: Pass) {
+    let pack = DataPack::open(std::env::var_os("CRABGEN_DATA").unwrap()).unwrap();
+    let mut input = Cursor::new(std::fs::read(std::env::var_os(path).unwrap()).unwrap());
+    let mut slots = 0;
+    let mut successes = 0;
+    let points = sample_points(pass);
     let count = points.len() * 16;
     for point in points {
         let seed = i64::from_be_bytes(take(&mut input));
@@ -145,7 +181,7 @@ fn compare(path: &str, pass: Pass) {
             let placed = match pass {
                 Pass::Ores => rules.ores_only(chunks),
                 Pass::Deposits => rules.with_deposits(chunks),
-                Pass::Freeze => rules.diagnostic(chunks, pass),
+                Pass::Freeze | Pass::Lakes => rules.diagnostic(chunks, pass),
             };
             for slot in placed.unwrap() {
                 let expected = Slot {
@@ -163,7 +199,7 @@ fn compare(path: &str, pass: Pass) {
         for chunk in &area {
             check_chunk(chunk, &mut input, &rules.heights);
             if pass != Pass::Ores {
-                check_pending(chunk, &mut input);
+                check_pending(chunk, &mut input, pass);
             }
         }
     }

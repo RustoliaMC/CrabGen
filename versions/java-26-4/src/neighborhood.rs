@@ -4,10 +4,12 @@
 //! and wait for all writes before encoding or lighting a target.
 
 use crate::{
+    branches::{self, Branches},
     decoration::{self, HeightSource, Modifiers, PlacementContext},
     deposits::{self, Deposits},
     freeze::{self, Freeze},
     heightmaps::{self, Heightmap, Heightmaps, Kind, Rules, VOLUME},
+    lake::{self, Lake},
     ores::{self, OreWorld, Ores},
     postprocess,
     terrain::{Chunk, Terrain},
@@ -16,8 +18,8 @@ use crabgen_data::{DataPack, blocks::StateId};
 use crabgen_worldgen::random::{WorldgenRandom, Xoroshiro};
 
 mod pending;
-pub use pending::FluidTick;
 use pending::Pending;
+pub use pending::{BlockTick, FluidTick};
 
 #[cfg(test)]
 mod tests;
@@ -46,6 +48,12 @@ pub enum Error {
     /// Invalid feature selection or placement chain.
     #[error(transparent)]
     Placement(#[from] decoration::Error),
+    /// A configured selector or sequence failed.
+    #[error(transparent)]
+    Branch(#[from] branches::Error),
+    /// A lava lake failed.
+    #[error(transparent)]
+    Lake(#[from] lake::Error),
     /// A configured ore failed.
     #[error(transparent)]
     Ore(#[from] ores::Error),
@@ -115,6 +123,8 @@ pub struct Features<'a> {
     source: &'a Terrain,
     heights: Rules,
     modifiers: Modifiers,
+    branches: Branches,
+    lake: Lake,
     ores: Ores,
     deposits: Deposits,
     freeze: Freeze,
@@ -133,10 +143,14 @@ pub enum Pass {
     Deposits,
     /// Ores, disks and springs plus top-layer snow and ice.
     Freeze,
+    /// Also include the nested ice-cave ore sequences and lava lakes.
+    Lakes,
 }
 
 enum Handler {
     Ore,
+    Sequence,
+    Lake,
     Deposit,
     Freeze,
 }
@@ -149,11 +163,16 @@ impl<'a> Features<'a> {
     /// Rejects missing registry IDs or unsupported placement data.
     pub fn new(data: &DataPack, source: &'a Terrain) -> Result<Self, Error> {
         let blocks = source.blocks();
+        let modifiers = Modifiers::with_blocks(data, blocks)?;
+        let branches = Branches::load(data, blocks, &modifiers)?;
+        let ores = Ores::load(data, blocks)?.with_branches(blocks, &branches)?;
         Ok(Self {
             source,
             heights: Rules::load(data, blocks)?,
-            modifiers: Modifiers::with_blocks(data, blocks)?,
-            ores: Ores::load(data, blocks)?,
+            modifiers,
+            branches,
+            ores,
+            lake: Lake::load(data, blocks)?,
             deposits: Deposits::load(data, blocks)?,
             freeze: Freeze::load(data, blocks)?,
             postprocess: postprocess::Rules::load(blocks)?,
@@ -236,8 +255,12 @@ impl<'a> Features<'a> {
             Some(Handler::Ore)
         } else if pass != Pass::Ores && self.deposits.supports(id) {
             Some(Handler::Deposit)
-        } else if pass == Pass::Freeze && id == "minecraft:freeze_top_layer" {
+        } else if matches!(pass, Pass::Freeze | Pass::Lakes) && id == "minecraft:freeze_top_layer" {
             Some(Handler::Freeze)
+        } else if pass == Pass::Lakes && id == "minecraft:lake_lava" {
+            Some(Handler::Lake)
+        } else if pass == Pass::Lakes && id.starts_with("minecraft:ice_cave_ore_") {
+            Some(Handler::Sequence)
         } else {
             None
         }
@@ -284,6 +307,17 @@ impl<'a> Features<'a> {
                 &mut window,
                 |world, feature, at, stream| -> Result<bool, Error> {
                     match handler {
+                        Handler::Sequence => self.branches.visit(
+                            &self.modifiers,
+                            world,
+                            feature,
+                            at,
+                            stream,
+                            |world, leaf, at, stream| {
+                                Ok(self.ores.place(world, leaf.id, at, stream)?)
+                            },
+                        ),
+                        Handler::Lake => Ok(self.lake.place(world, at, stream)?),
                         Handler::Ore => Ok(self.ores.place(world, feature, at, stream)?),
                         Handler::Deposit => Ok(self.deposits.place(world, feature, at, stream)?),
                         Handler::Freeze => Ok(self.freeze.place(world, at)?),

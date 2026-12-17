@@ -3,8 +3,22 @@
 use super::{DecorationChunk, Window, cell};
 use crate::{
     deposits::{DepositWorld, Error, Fluid},
+    lake,
     terrain::Chunk,
 };
+
+use crabgen_data::blocks::StateId;
+
+/// One block update for a future normal-priority tick.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BlockTick {
+    /// Absolute block X, Y, Z. The queue can contain positions above build height.
+    pub at: [i32; 3],
+    /// Default state identifying the scheduled block type.
+    pub block: StateId,
+    /// Delay in ticks from game time zero.
+    pub delay: u32,
+}
 
 /// One queued spring tick. The stock entries use normal priority.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,6 +35,7 @@ pub struct FluidTick {
 pub(super) struct Pending {
     pub(super) marks: Vec<[i32; 3]>,
     fluids: Vec<FluidTick>,
+    blocks: Vec<BlockTick>,
 }
 
 impl Pending {
@@ -40,6 +55,16 @@ impl Pending {
         }
         output
     }
+    fn schedule_block(&mut self, tick: BlockTick) {
+        if !self
+            .blocks
+            .iter()
+            .any(|t| t.at == tick.at && t.block == tick.block)
+        {
+            self.blocks.push(tick);
+        }
+    }
+
     fn schedule(&mut self, tick: FluidTick) {
         // ProtoChunkTicks retains the first request per type and position.
         if !self
@@ -53,6 +78,12 @@ impl Pending {
 }
 
 impl DecorationChunk {
+    /// Unique pending block updates in submission order.
+    #[must_use]
+    pub fn block_ticks(&self) -> &[BlockTick] {
+        &self.pending.blocks
+    }
+
     /// Absolute positions awaiting postprocessing, including terrain flags.
     /// Preserve duplicates and order when grouping them into sections.
     #[must_use]
@@ -64,6 +95,30 @@ impl DecorationChunk {
     #[must_use]
     pub fn fluid_ticks(&self) -> &[FluidTick] {
         &self.pending.fluids
+    }
+}
+
+impl Window<'_> {
+    fn queue_block(&mut self, at: [i32; 3], state: StateId, delay: u32) -> Option<()> {
+        let index = self.index(at[0], at[2])?;
+        let registry = self.features.source.blocks();
+        let block = registry.default_state(registry.state(state)?.name())?;
+        self.chunks[index]
+            .pending
+            .schedule_block(BlockTick { at, block, delay });
+        Some(())
+    }
+}
+
+impl lake::LakeWorld for Window<'_> {
+    fn schedule_block_tick(
+        &mut self,
+        at: [i32; 3],
+        state: StateId,
+        delay: u32,
+    ) -> Result<(), lake::Error> {
+        self.queue_block(at, state, delay)
+            .ok_or(lake::Error::Tick(at))
     }
 }
 
@@ -106,6 +161,24 @@ mod tests {
             terrain.updates[cell(at).unwrap()] = true;
         }
         assert_eq!(Pending::terrain(&terrain).marks, points);
+    }
+
+    #[test]
+    fn queued_blocks_preserve_type_and_position_above_the_ceiling() {
+        let mut pending = Pending::default();
+        let first = BlockTick {
+            at: [-1, 320, 16],
+            block: StateId::new(1),
+            delay: 4,
+        };
+        let second = BlockTick {
+            block: StateId::new(2),
+            ..first
+        };
+        pending.schedule_block(first);
+        pending.schedule_block(second);
+        pending.schedule_block(BlockTick { delay: 0, ..first });
+        assert_eq!(pending.blocks, [first, second]);
     }
 
     #[test]

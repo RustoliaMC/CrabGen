@@ -40,6 +40,8 @@ import net.minecraft.world.level.levelgen.WorldgenRandom;
 import net.minecraft.world.level.levelgen.XoroshiroRandomSource;
 import net.minecraft.world.level.levelgen.densityfunction.DensityVolume;
 import net.minecraft.world.level.levelgen.feature.DiskFeature;
+import net.minecraft.world.level.levelgen.feature.LakeFeature;
+import net.minecraft.world.level.levelgen.feature.SequenceFeature;
 import net.minecraft.world.level.levelgen.feature.SpringFeature;
 import net.minecraft.world.level.levelgen.feature.SnowAndFreezeFeature;
 import net.minecraft.world.level.material.Fluid;
@@ -54,7 +56,7 @@ class NeighborhoodVectors {
     private final NoiseBasedChunkGenerator generator;
     private final long seed;
     private final WorldGenLevel level;
-    private enum Pass { ORES, DEPOSITS, FREEZE }
+    private enum Pass { ORES, DEPOSITS, FREEZE, LAKES }
     private final Pass pass;
     private long order;
 
@@ -115,8 +117,13 @@ class NeighborhoodVectors {
                     }
                     case "scheduleTick" -> {
                         var pos = (BlockPos)args[0];
-                        at(pos).getFluidTicks().schedule(new ScheduledTick<>((Fluid)args[1],
-                                pos.immutable(), (int)args[2], order++));
+                        if (args[1] instanceof Block block) {
+                            at(pos).getBlockTicks().schedule(new ScheduledTick<>(block,
+                                    pos.immutable(), (int)args[2], order++));
+                        } else {
+                            at(pos).getFluidTicks().schedule(new ScheduledTick<>((Fluid)args[1],
+                                    pos.immutable(), (int)args[2], order++));
+                        }
                         yield null;
                     }
                     default -> InvocationHandler.invokeDefault(proxy, method, args);
@@ -156,7 +163,15 @@ class NeighborhoodVectors {
                 boolean ore = feature instanceof OreFeature || feature instanceof ScatteredOreFeature;
                 boolean extra = feature instanceof DiskFeature || feature instanceof SpringFeature;
                 boolean frost = feature instanceof SnowAndFreezeFeature;
-                if (!ore && !(pass != Pass.ORES && extra) && !(pass == Pass.FREEZE && frost)) continue;
+                boolean underground = feature instanceof LakeFeature || (feature instanceof SequenceFeature
+                        && slot.feature().unwrapKey().orElseThrow().identifier().toString().startsWith("minecraft:ice_cave_ore_"));
+                boolean enabled = switch (pass) {
+                    case ORES -> ore;
+                    case DEPOSITS -> ore || extra;
+                    case FREEZE -> ore || extra || frost;
+                    case LAKES -> ore || extra || frost || underground;
+                };
+                if (!enabled) continue;
                 if (biomes.stream().noneMatch(b -> b.value().getGenerationSettings().hasFeature(slot))) continue;
                 int index = group.indexMapping().applyAsInt(slot);
                 random.setFeatureSeed(decoration, index, step);
@@ -196,13 +211,23 @@ class NeighborhoodVectors {
         }
     }
 
-    private static void dumpPending(DataOutputStream out, ProtoChunk chunk) throws IOException {
+    private void dumpPending(DataOutputStream out, ProtoChunk chunk) throws IOException {
         for (var section : chunk.getPostProcessing()) {
             out.writeInt(section == null ? 0 : section.size());
             if (section != null) for (short mark : section) out.writeShort(mark);
         }
         var ticks = chunk.getTicksForSerialization(0L);
-        if (!ticks.blocks().isEmpty()) throw new AssertionError("Unexpected block tick");
+        if (pass == Pass.LAKES) {
+            out.writeInt(ticks.blocks().size());
+            for (var tick : ticks.blocks()) {
+                out.writeShort(Block.getId(tick.type().defaultBlockState()));
+                out.writeInt(tick.pos().getX());
+                out.writeInt(tick.pos().getY());
+                out.writeInt(tick.pos().getZ());
+                out.writeInt(tick.delay());
+                out.writeInt(tick.priority().getValue());
+            }
+        } else if (!ticks.blocks().isEmpty()) throw new AssertionError("Unexpected block tick");
         out.writeInt(ticks.fluids().size());
         for (var tick : ticks.fluids()) {
             if (tick.type() != Fluids.WATER && tick.type() != Fluids.LAVA) throw new AssertionError(tick);
@@ -217,11 +242,12 @@ class NeighborhoodVectors {
 
     public static void main(String[] args) throws Exception {
         if (args.length < 1 || args.length > 2) {
-            throw new IllegalArgumentException("Expected new file [--deposits|--freeze]");
+            throw new IllegalArgumentException("Expected new file [--deposits|--freeze|--lakes]");
         }
         var pass = args.length == 1 ? Pass.ORES : switch (args[1]) {
             case "--deposits" -> Pass.DEPOSITS;
             case "--freeze" -> Pass.FREEZE;
+            case "--lakes" -> Pass.LAKES;
             default -> throw new IllegalArgumentException(args[1]);
         };
         SharedConstants.tryDetectVersion();
@@ -235,6 +261,9 @@ class NeighborhoodVectors {
             }));
             if (pass == Pass.FREEZE) points.addAll(List.of(new long[][] {
                     {172L, 7, -8}, {12345L, 534, 1638}, {12345L, 1693, 3635}, {12345L, -8972, 1849}
+            }));
+            if (pass == Pass.LAKES) points.addAll(List.of(new long[][] {
+                    {12345L, -11305, 4147}, {12345L, -700, -7022}, {12345L, 480, -463}, {12345L, -349, -332}
             }));
             for (long[] point : points) {
                 int cx = (int)point[1], cz = (int)point[2];

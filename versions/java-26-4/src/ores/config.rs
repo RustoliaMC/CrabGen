@@ -57,6 +57,18 @@ fn tag(raw: &Value) -> Result<u8, Error> {
         .ok_or(Error::Field("tag"))
 }
 
+// The first child of an ice-cave sequence also accepts either of
+// two tags inside a height-constrained rule.
+fn combined_tags(rule: &Value) -> Result<u8, Error> {
+    if rule["predicate_type"] == "minecraft:any_of" {
+        let Some([a, b]) = rule["rules"].as_array().map(Vec::as_slice) else {
+            return Err(Error::Field("any_of"));
+        };
+        return Ok(tag(a)? | tag(b)?);
+    }
+    tag(rule)
+}
+
 impl Target {
     fn parse(raw: &Value, blocks: &BlockRegistry) -> Result<Self, Error> {
         let output = raw["state"]
@@ -81,14 +93,9 @@ impl Target {
                 if low > high {
                     return Err(Error::Field("height range"));
                 }
-                tag(blocks)?
+                combined_tags(blocks)?
             }
-            Some("minecraft:any_of") => {
-                let Some([a, b]) = rule["rules"].as_array().map(Vec::as_slice) else {
-                    return Err(Error::Field("any_of"));
-                };
-                tag(a)? | tag(b)?
-            }
+            Some("minecraft:any_of") => combined_tags(rule)?,
             _ => return Err(Error::Field("target")),
         };
         Ok(Self {
@@ -147,6 +154,27 @@ impl Feature {
 }
 
 impl Ores {
+    /// Add the inline ore children from a resolved feature graph.
+    ///
+    /// # Errors
+    ///
+    /// Rejects unsupported inline rules and missing replacement states.
+    pub fn with_branches(
+        mut self,
+        blocks: &BlockRegistry,
+        graph: &crate::branches::Branches,
+    ) -> Result<Self, Error> {
+        for leaf in graph.terminals() {
+            if leaf.kind == "minecraft:ore" && !self.supports(leaf.id) {
+                self.features.insert(
+                    leaf.id.to_owned(),
+                    Feature::parse(leaf.definition, blocks, false)?,
+                );
+            }
+        }
+        Ok(self)
+    }
+
     /// Load the 26.4 configured ore registry and resolve all state masks.
     /// Supply a block registry from the same verified data cache.
     ///
