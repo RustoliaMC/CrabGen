@@ -1,5 +1,6 @@
 //! Inspection and metadata for stopped, normal Overworld saves from Java 26.4.
 
+pub mod complete;
 pub mod fresh;
 mod metadata;
 pub mod proto;
