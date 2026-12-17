@@ -78,6 +78,20 @@ saved queue order for this prepared input. They cannot determine how
 many callbacks ran, the relative dispatch order at equal deadlines,
 or falling-entity behavior over an empty floor.
 
+## Rustolia replay
+
+The [host fixture](https://github.com/RustoliaMC/Rustolia/blob/c35803b9d17b1c59086d86c0cabf700fe7c39282/src/play/world/tests/crabgen_ticks.rs)
+ran against CrabGen `9c319b1d02d116aed787e9d1947768b86523c454` on Rustolia
+`1924a04202db6701c33ef645b3ad50746af70e16` with the dispatch changes
+committed as `c35803b9d17b1c59086d86c0cabf700fe7c39282` and the concurrent
+generation-height work committed as `bceb00c0d3bee7d9be2dbd7b65abfa0d4003507b`.
+It matched the stock cells and ordered block and fluid requests in this
+case and kept the stone edit after restart. The host also tested a
+missing dispatcher, a neighboring writer, a removed floor, a replaced
+request and an unrelated leaf record. Unsupported falling work and
+undispatched leaf requests stayed pending. These guards are host checks.
+Do not infer Java behavior for the additional cases.
+
 Keep [mounted Rustolia execution](https://github.com/RustoliaMC/CrabGen/issues/222)
 separate from this control. Require a missing dispatcher, an active writer
 and a read-only image to leave protected work intact. Check the resulting

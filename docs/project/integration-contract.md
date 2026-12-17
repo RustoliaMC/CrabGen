@@ -283,7 +283,7 @@ One successful `Terrain` owns the center's results. Install them together.
 | --- | --- |
 | `chunk.position`, `chunk.blocks`, `chunk.biomes` | Target coordinates, registry-local carved block states and per-block zoomed biome IDs in engine volume order. No placed structures or features. |
 | `quarts` | Center's unzoomed biome volume. Keep it for later lookup and storage. |
-| `heights` | `Heightmaps::get(Kind)` for `WorldSurface`, `OceanFloor`, `MotionBlocking` and `MotionBlockingNoLeaves`. `Kind::ALL` and `key()` identify the maps. `relative()` has 256 values indexed `x + 16*z`, first-free height 0–384 above −64. `first_available(x,z)` gives absolute Y, −64 if empty. `packed()` provides the packed map. Freeze the terrain surface and floor for world-generation queries while maintaining separate live heights after mutations. |
+| `heights` | `Heightmaps::get(Kind)` for `WorldSurface`, `OceanFloor`, `MotionBlocking` and `MotionBlockingNoLeaves`. `Kind::ALL` and `key()` identify the maps. `relative()` has 256 values indexed `x + 16*z`, first-free height 0–384 above −64. `first_available(x,z)` gives absolute Y, −64 if empty. `packed()` provides the packed map. Retain both [generation heights](feature-order-26.3.md#generation-heights-after-neighboring-feature-writes) for fresh `WORLD_SURFACE_WG` and `OCEAN_FLOOR_WG` queries. Update separate live heights after mutations. |
 | `updates` | Authoritative `[Vec<u16>; 24]` of ordered [postprocessing events](terrain-updates.md). Append subsequent feature marks in generation order. |
 | `chunk.updates` | Per-block membership flags. Installing them again as events would duplicate work. |
 

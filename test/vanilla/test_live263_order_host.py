@@ -154,6 +154,24 @@ class HostTests(unittest.TestCase):
         self.assertEqual(second["center"]["blocks"]["different"], 0)
 
 
+class MatchedOrderTest(unittest.TestCase):
+    def test_each_matching_area_must_be_complete_including_tick_order(self):
+        def window():
+            return dict(chunks=25, blocks=dict(compared=2457600, different=0),
+                        biomes=dict(compared=38400, different=0), block_ticks=dict(exact_queue_matches=25))
+
+        report = {"comparisons": {name: {name: {"full": window()}} for name in host.order.TRIALS}}
+        host.require_matched(report)
+        for name in host.order.TRIALS:
+            for field, metric, value in [("blocks", "different", 1), ("biomes", "compared", 38399),
+                                         ("block_ticks", "exact_queue_matches", 24)]:
+                area = report["comparisons"][name][name]
+                area["full"][field][metric] = value
+                with self.assertRaises(ValueError):
+                    host.require_matched(report)
+                area["full"] = window()
+
+
 class FullBoundsTest(unittest.TestCase):
     def setUp(self):
         self.target = (3, -12)

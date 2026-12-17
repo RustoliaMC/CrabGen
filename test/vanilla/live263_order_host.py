@@ -263,6 +263,19 @@ def inspect(host, source, evidence, data, blocks):
     }
 
 
+def require_matched(report):
+    """Gate the two corresponding full windows, leaving the traversal controls diagnostic."""
+    for scene in order.TRIALS:
+        window = report["comparisons"][scene][scene]["full"]
+        require(window["chunks"] == len(CHUNKS), f"{scene}: incomplete comparison")
+        for field, count in (("blocks", BLOCKS), ("biomes", QUARTS)):
+            totals = window[field]
+            require(totals["compared"] == len(CHUNKS) * count and totals["different"] == 0,
+                    f"{scene}: mismatched or missing {field}")
+        require(window["block_ticks"]["exact_queue_matches"] == len(CHUNKS),
+                f"{scene}: ordered block tick queues differ")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", required=True, type=Path, help="directory containing the three host replays")
@@ -270,9 +283,13 @@ def main():
     parser.add_argument("--evidence", type=Path, default=order.STUDY / "evidence")
     parser.add_argument("--blocks", type=Path, default=BASE / "repeat/blocks.tsv")
     parser.add_argument("--data", type=Path, default=CACHE_ROOT / JAVA_26_3.version)
+    parser.add_argument("--require-matched", action="store_true",
+                        help="fail on any corresponding state, quart or retained block queue mismatch")
     args = parser.parse_args()
     try:
         report = inspect(args.host, args.source, args.evidence, args.data, args.blocks)
+        if args.require_matched:
+            require_matched(report)
     except (OSError, ValueError, IndexError, KeyError, TypeError, EOFError, struct.error) as error:
         parser.exit(1, f"26.3 ordered host comparison failed: {error}\n")
     print(json.dumps(report, indent=2, sort_keys=True))

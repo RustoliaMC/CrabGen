@@ -295,6 +295,7 @@ and performance independently.
 
 For controlled source order, [replay both recorded forest traversals](feature-order-26.3.md#replay-the-recorded-orders-through-rustolia).
 Report the pre-activation replay separately from player delivery.
+[Compare retained heights](feature-order-26.3.md#generation-heights-after-neighboring-feature-writes) before diagnosing placement offsets.
 
 See the [baseline and integrated requests](rustolia-26.3.md). Run the
 [packet and owner comparison](rustolia-26.3.md#compare-the-packet-and-owner-with-stock)

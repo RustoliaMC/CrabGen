@@ -283,3 +283,80 @@ committed through `1924a04202db6701c33ef645b3ad50746af70e16`. These
 included the cache adapter, queue instrumentation, mounted tick guard,
 activation publication and rock tests. Only the last test uses this
 table.
+
+## Generation heights after neighboring feature writes
+
+The 26.3 placement modifiers distinguish `WORLD_SURFACE_WG` and
+`OCEAN_FLOOR_WG` from the live heightmaps. A fresh feature stage can
+see changed blocks at a column while a generation height lookup at
+that column still returns its earlier terrain value.
+
+Recheck the recorded saves against the independent end-of-terrain
+control. Use the same two verified recordings and 9 × 9 terrain window
+as for the feature replay. The [checker](../../test/vanilla/live263_wg.py)
+verifies the control's version, hashes, seed and settings, decodes the
+packed nine-bit values, and checks status and map presence for every
+owner. A change to a retained generation height fails the comparison.
+
+```powershell
+.\.venv\Scripts\python.exe -B test/vanilla/live263_wg.py
+.\.venv\Scripts\python.exe -B -m unittest discover -s test/vanilla -p test_live263_wg.py
+```
+
+At the end of terrain, the generation and live maps matched at all
+20,736 X/Z positions per map. In each stopped save the 25 full chunks
+lacked both generation maps. The other 56 contained both. Every retained
+generation value matched its terrain control, including the outer ring
+that received writes before its own feature visit.
+
+| Recording | Status | Positions per map | Live surface differs from saved WG | Live ocean floor differs from saved WG |
+| --- | --- | ---: | ---: | ---: |
+| First | Initialize light | 6,144 | 3,901 | 2,973 |
+| First | Terrain | 8,192 | 365 | 179 |
+| Second | Initialize light | 6,144 | 4,075 | 3,183 |
+| Second | Terrain | 8,192 | 341 | 165 |
+
+Use the [terrain result](integration-contract.md#operations) to retain
+both original maps for a fresh decoration window. Update the live maps
+as writes arrive. These comparisons cannot recover a missing map on a
+full, previously saved or player-edited owner.
+
+### Recheck both recordings with generation heights
+
+The [Rustolia adapter](https://github.com/RustoliaMC/Rustolia/blob/bceb00c0d3bee7d9be2dbd7b65abfa0d4003507b/src/generation/crabgen.rs)
+retains the original surface next to the ocean floor in each fresh
+input. The extra 256 heights cost 512 bytes. The host reads this map
+only for an explicit `WORLD_SURFACE_WG` placement. A test places grass
+with and without earlier writes at the two origins (58, −193) and
+(49, −185). Even with live surfaces at 88, the sampled Y values
+remained 83 and 87. The test recovered all six target grass positions.
+
+The host replay used CrabGen `9c319b1d02d116aed787e9d1947768b86523c454` and
+Rustolia `1924a04202db6701c33ef645b3ad50746af70e16` with the generation
+heights and tests committed as `bceb00c0d3bee7d9be2dbd7b65abfa0d4003507b`.
+The same binary included mounted scheduled update changes committed
+as `c35803b9d17b1c59086d86c0cabf700fe7c39282`. The replay never starts a
+simulation dispatcher. The first result table above retains the
+previous host baseline.
+
+| Traversal and save | Block differences in 25 chunks | Quart differences | Identical ordered block queues |
+| --- | ---: | ---: | ---: |
+| First recording and first save | 0 | 0 | 25 |
+| Second recording and second save | 0 | 0 | 25 |
+| Either recording and opposite save | 11,996 | 0 | 1 |
+| X advancing fastest and first save | 17,413 | 0 | 0 |
+| X advancing fastest and second save | 17,927 | 0 | 0 |
+
+The two corresponding results matched all 2,457,600 blocks and 38,400
+quarts per run. The 7,838 and 7,709 retained block requests matched in
+key, order, delay and priority, including the center oak leaf at
+(55, 85, −190). No special block tick ordering was added.
+
+Use the [replay instructions](#replay-the-recorded-orders-through-rustolia)
+with the updated host and add `--require-matched` to the Python comparison.
+The check fails if either corresponding 25-chunk area has a missing or
+different block, quart or retained block queue. It passed on the new
+captures and rejected the original host captures. The opposite-order
+and X-fast comparisons remain diagnostic. This check does not cover
+fluid queues, activation marks, simulation or autonomous selection of
+a live feature order.
