@@ -2,8 +2,8 @@
 use super::{Error, io_error};
 use std::{cell::Cell, io, path::Path};
 thread_local! {
-    static FAIL_AT:Cell<Option<&'static str>>=const{Cell::new(None)};
-    static FAIL:Cell<Option<usize>>=const{Cell::new(None)};
+    pub(super) static FAIL_AT:Cell<Option<&'static str>>=const{Cell::new(None)};
+    pub(super) static FAIL:Cell<Option<usize>>=const{Cell::new(None)};
 }
 
 pub(super) fn boundary(path: &Path) -> Result<(), Error> {
@@ -73,7 +73,7 @@ fn terrain(pos: ChunkPos) -> Compound {
     ])
 }
 
-fn record(store: Store, pos: ChunkPos) -> Vec<u8> {
+pub(super) fn record(store: Store, pos: ChunkPos) -> Vec<u8> {
     let mut root = match store {
         Store::Terrain => terrain(pos),
         Store::Entities => Compound::from([
@@ -131,7 +131,7 @@ fn write_store(root: &Path, store: Store) {
     fs::write(path, bytes).unwrap();
 }
 
-fn fixture() -> TempDir {
+pub(super) fn fixture() -> TempDir {
     let temp = tempdir().unwrap();
     let root = temp.path();
     let metadata =

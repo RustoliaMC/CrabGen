@@ -33,7 +33,21 @@ impl Key {
         self.0 % WIDTH == MAIN
     }
 
-    fn store(self) -> Store {
+    pub(super) fn primary(store: Store) -> Self {
+        Self(match store {
+            Store::Terrain => MAIN,
+            Store::Entities => WIDTH + MAIN,
+            Store::Poi => 2 * WIDTH + MAIN,
+        })
+    }
+    pub(super) fn external(store: Store, pos: ChunkPos) -> Result<Self, Error> {
+        let slot = u16::try_from(pos.slot()).map_err(|_| Error::Target(pos))?;
+        Ok(Self(Self::primary(store).0 - MAIN + slot))
+    }
+    pub(super) fn slot(self) -> usize {
+        usize::from(self.0 % WIDTH)
+    }
+    pub(super) fn store(self) -> Store {
         STORES[usize::from(self.0 / WIDTH)]
     }
 
@@ -58,6 +72,10 @@ impl Key {
         let parent = root
             .join(scope.dimension.directory())
             .join(self.store().directory());
+        self.local(&parent, scope)
+    }
+
+    pub(super) fn local(self, parent: &Path, scope: &Scope) -> PathBuf {
         if self.main() {
             return parent.join(scope.region.file_name());
         }
@@ -314,7 +332,7 @@ impl Plan {
         Self::evaluate(root, scope, world, before, Some(stop), &mut select)
     }
 
-    fn evaluate(
+    pub(super) fn evaluate(
         root: &Path,
         mut scope: Scope,
         world: [u8; 32],

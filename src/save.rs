@@ -6,6 +6,7 @@ pub mod entities;
 pub mod fresh;
 pub mod inspect;
 pub mod journal;
+pub use journal::append;
 pub mod maintenance;
 mod metadata;
 pub mod proto;
