@@ -70,10 +70,10 @@ alone does not establish safe in-place editing of a server's existing saves.
 
 ## Planning inputs
 
-The [compiled registry](../../src/profile.rs) currently provides version
+The [compiled registry](../../crates/crabgen-app/src/profile.rs) currently provides version
 identity, completed status and Overworld section bounds for 26.4. A
 test-only profile changes those rules to exercise version isolation.
-The [seed parser](../../src/seed.rs) uses the semantics of
+The [seed parser](../../crates/crabgen-app/src/seed.rs) uses the semantics of
 `WorldOptions.parseSeed` in the pinned server. Numeric vectors were checked
 by calling that method with JDK 25, including zero, both signed limits,
 overflow, whitespace, supplementary characters and mixed-script digits.

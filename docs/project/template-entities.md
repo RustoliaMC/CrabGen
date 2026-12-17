@@ -1,7 +1,7 @@
 # Java 26.4 structure template entity records
 
 The [placement converter](../../versions/java-26-4/src/template_entities.rs)
-and [entity helpers](../../src/save/entities/templates.rs) interpret effects
+and [entity helpers](../../crates/crabgen-app/src/save/entities/templates.rs) interpret effects
 from the [template engine](template-blocks.md) for fresh igloos, shipwrecks,
 ocean ruins and trial chambers. Process the effects in their original order.
 
@@ -101,7 +101,7 @@ container loading and marker changes, and creates controlled drowned
 spawns with separate seeded region and entity streams. It reloads the
 drowned before their final save. The probe rejects Halloween dates.
 
-The [Rust replay](../../src/save/entities/tests/placed.rs) matched all 16
+The [Rust replay](../../crates/crabgen-app/src/save/entities/tests/placed.rs) matched all 16
 igloo block entities, eight resident entities, eight container cases and
 four subsequent chest loot assignments. Of 256 drowned controls, 250
 matched both streams' next long and all saved fields. The other six
@@ -139,5 +139,5 @@ try {
 $env:CRABGEN_DATA = (Resolve-Path test/runs/data-dev/26.4).Path
 $env:CRABGEN_TEMPLATE_ENTITIES = Join-Path $run.FullName entities.nbt
 cargo test --locked -j 3 -p crabgen-java-26-4 --lib -- template_entities::
-cargo test --locked -j 3 -p crabgen --lib -- save::entities::tests::placed --include-ignored
+cargo test --locked -j 3 -p crabgen-app --lib -- save::entities::tests::placed --include-ignored
 ```

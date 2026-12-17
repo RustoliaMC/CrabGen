@@ -1,6 +1,6 @@
 # Region traversal for generation plans
 
-[`ChunkPlan::regions()`](../../src/traversal.rs) returns an owned, lazy
+[`ChunkPlan::regions()`](../../crates/crabgen-app/src/traversal.rs) returns an owned, lazy
 iterator. Its results are generation priorities for the
 [scheduler](generation-pipeline.md#parallel-generation-within-one-world).
 Reading the iterator does no I/O and makes no changes to a save.
@@ -24,7 +24,7 @@ fn main() -> Result<(), crabgen::PlanError> {
 
 ## Revision 1
 
-The [curve](../../src/traversal/curve.rs) starts at the minimum region X
+The [curve](../../crates/crabgen-app/src/traversal/curve.rs) starts at the minimum region X
 and Z. It encloses the inclusive region rectangle in a power-of-two
 square, then walks a Hilbert curve while skipping out-of-bounds subtrees.
 The orientation of each child depends on its parent. A two-by-two
@@ -55,7 +55,7 @@ The generator, lighting pass and stopped-save verifier iterate the same
 nonempty masks. For nonrectangular shapes the iterator counts selected
 regions one row at a time, skips empty subtrees during traversal and
 seeks by advancing over selected masks. The iterator retains its exact
-remaining count. [Tests](../../src/traversal/tests.rs) compare every
+remaining count. [Tests](../../crates/crabgen-app/src/traversal/tests.rs) compare every
 mask, seek position and length with the geometric selection.
 
 For custom shapes, `traversal::hilbert(first, last, membership)` visits
@@ -86,7 +86,7 @@ require inspecting all preceding candidates.
 
 ## Checks
 
-[Traversal tests](../../src/traversal/tests.rs) compare the curve
+[Traversal tests](../../crates/crabgen-app/src/traversal/tests.rs) compare the curve
 against an independent distance-to-coordinate implementation for all
 289 rectangles with widths and depths from 1 through 17. They compare
 membership against direct enumeration for aligned, partially covered
@@ -97,7 +97,7 @@ holes, empty masks, cloned and resumed walks, single-axis strips
 From the workspace root run
 
 ```sh
-cargo test --locked -p crabgen --lib traversal::tests
-cargo test --locked -p crabgen --lib --release traversal::tests
-cargo test --locked -p crabgen --doc traversal
+cargo test --locked -p crabgen-app --lib traversal::tests
+cargo test --locked -p crabgen-app --lib --release traversal::tests
+cargo test --locked -p crabgen-app --doc traversal
 ```

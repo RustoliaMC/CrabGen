@@ -1,6 +1,6 @@
 # Fresh Java 26.4 entity records
 
-[`save::entities::encode`](../../src/save/entities.rs) assembles one
+[`save::entities::encode`](../../crates/crabgen-app/src/save/entities.rs) assembles one
 in-memory entity slot from an ordered list of fresh, stationary entities.
 The caller supplies every entity for the chunk, including any creatures
 placed during [population](population.md). An empty list returns `None`
@@ -78,7 +78,7 @@ matched, including four zero loot seeds and eight left-handed guardians.
 The next region long matched after every finalization across four world
 seeds and zero to four preceding draws.
 
-The [stopped-save test](../../src/save/entities/tests/reference.rs) scans
+The [stopped-save test](../../crates/crabgen-app/src/save/entities/tests/reference.rs) scans
 three 512 × 512 squares. It extracts type, floored block, UUID and any loot
 seed, reconstructs guardian traits from the initial region stream of each
 measured chunk, and compares all fields. Every structure entity matched
@@ -124,5 +124,5 @@ try {
 }
 $env:CRABGEN_ENTITIES = Join-Path $run.FullName entities.nbt
 cargo test --locked -j 3 -p crabgen-java-26-4 --lib -- spawn_traits::
-cargo test --locked -j 3 -p crabgen --lib -- save::entities:: --include-ignored --nocapture
+cargo test --locked -j 3 -p crabgen-app --lib -- save::entities:: --include-ignored --nocapture
 ```

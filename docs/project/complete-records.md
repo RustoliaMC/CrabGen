@@ -1,6 +1,6 @@
 # Java 26.4 full terrain records
 
-[`save::complete::encode`](../../src/save/complete.rs) builds one in-memory
+[`save::complete::encode`](../../crates/crabgen-app/src/save/complete.rs) builds one in-memory
 NBT document for the terrain store of a fresh Overworld. Use it
 only after the provider has finished the chunk and resolved every write
 from its neighbors. This API has no file, scheduler or publication side
@@ -68,7 +68,7 @@ With a local [26.4 cache and reports](version-data.md) and stopped runs,
 execute from the repository root.
 
 ```powershell
-cargo test --locked -p crabgen --lib -- save::complete::
+cargo test --locked -p crabgen-app --lib -- save::complete::
 cargo run --locked --release --example check_complete -- test/runs/data-dev/26.4 test/runs/pilot/02-frozen/world
 cargo run --locked --release --example check_complete -- test/runs/data-dev/26.4 test/runs/pilot/03-frozen/world
 cargo run --locked --release --example check_complete -- test/runs/data-dev/26.4 test/runs/zero-origin/01-frozen/world --seed 0 --center 0 0

@@ -134,7 +134,7 @@ cargo run --release --locked -p crabgen -j 3 --example check_spawn -- test/runs/
 
 ## Live spawn on a bounded square
 
-[`Trial::with_spawn`](../../src/decorated.rs) resolves the origin first,
+[`Trial::with_spawn`](../../crates/crabgen-app/src/decorated.rs) resolves the origin first,
 runs the whole placement sweep, then scans the completed target blocks.
 Use `SpawnSearch::Climate` for vanilla's default or `SpawnSearch::Near`
 to begin the same spiral in an explicitly chosen chunk. Neither option
@@ -152,5 +152,5 @@ Do not treat the spawn at either height as a universal seed fixture.
 Set `CRABGEN_DATA` to the verified 26.4 cache with reports and run
 
 ```sh
-cargo test --release --locked -p crabgen --lib climate_search_uses_live_negative_chunk_across_worker_counts -- --ignored
+cargo test --release --locked -p crabgen-app --lib climate_search_uses_live_negative_chunk_across_worker_counts -- --ignored
 ```

@@ -1,6 +1,6 @@
 # Decorated Overworld save trials
 
-[Trial](../../src/decorated.rs) assembles terrain, structure density,
+[Trial](../../crates/crabgen-app/src/decorated.rs) assembles terrain, structure density,
 decoration, lighting, heightmaps, pending work, block entities, points
 of interest, structure mobs and creature groups from a verified 26.4 cache.
 It takes no vanilla save as input. The [example](../../examples/decorated_world.rs)
@@ -174,7 +174,7 @@ To check the camp by itself, set `CRABGEN_DATA` to the prepared cache
 and run the following from the repository root.
 
 ```sh
-cargo test --release --locked -p crabgen --lib camp_dispatch_saves_both_cushions -- --ignored
+cargo test --release --locked -p crabgen-app --lib camp_dispatch_saves_both_cushions -- --ignored
 ```
 
 Both 512-block areas now have a handler for every linked structure in

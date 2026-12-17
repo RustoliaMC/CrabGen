@@ -2,7 +2,7 @@
 
 The [user workflow](../user-guide/README.md#create-a-test-world) and
 [`create` command](../user-guide/commands.md#create) use the same
-[typed action](../../src/action.rs). [Creation](../../src/create.rs)
+[typed action](../../crates/crabgen-app/src/action.rs). [Creation](../../crates/crabgen-app/src/create.rs)
 accepts one new Java 26.4 world with a required Overworld selection and
 optional Nether and End selections. Each uses the same [mask as planning](selection.md#generation-targets). It cannot edit, adopt
 or resume an existing destination. [Batches](scheduler.md#concurrent-world-creation)
@@ -32,7 +32,7 @@ terrain, ordered decoration columns, lighting and neighbor encoding.
 The cache must include reports. World generation requires no server
 or Java process. Preparing the cache currently requires separate tooling.
 
-[Secondary dimension generation](../../src/decorated/secondary.rs) reuses
+[Secondary dimension generation](../../crates/crabgen-app/src/decorated/secondary.rs) reuses
 the worker pool, handling one dimension at a time in Overworld, Nether,
 End order. All dimensions share the seed and structures switch. The
 Overworld supplies global spawn. Each additional selection uses its own
@@ -47,7 +47,7 @@ with up to eleven rings of partial neighbors. Encoded records remain in memory u
 
 ## Storage and cancellation
 
-The [writer](../../src/create/storage.rs) is for fresh saves on a trusted
+The [writer](../../crates/crabgen-app/src/create/storage.rs) is for fresh saves on a trusted
 local filesystem. The output parent must exist and support hard links.
 Do not open the destination or change its ancestors while a job is active.
 
@@ -84,8 +84,8 @@ Run the workspace checks and prepare the [cache](version-data.md) with
 reports. Set `CRABGEN_DATA` to its path before the following additional tests.
 
 ```sh
-cargo test --release --locked -p crabgen --lib decorated::tests:: -- --include-ignored --test-threads=1
-cargo test --release --locked -p crabgen --lib create::tests:: -- --include-ignored --test-threads=1
+cargo test --release --locked -p crabgen-app --lib decorated::tests:: -- --include-ignored --test-threads=1
+cargo test --release --locked -p crabgen-app --lib create::tests:: -- --include-ignored --test-threads=1
 ```
 
 The seed-zero cancellation test stops immediately before publication,

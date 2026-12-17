@@ -73,7 +73,7 @@ including those in the eight initialized neighbors taken together. The
 For the Rust Nether and End regressions, set `CRABGEN_DATA` to the
 verified 26.4 cache and `CRABGEN_DIRECT_FULL` to the direct probe's
 `full/probe` directory. Run
-`cargo test --locked -p crabgen --lib decorated::secondary::tests -- --ignored --test-threads=1`.
+`cargo test --locked -p crabgen-app --lib decorated::secondary::tests -- --ignored --test-threads=1`.
 These tests compare section coordinates and light arrays at each
 coordinate. The three-dimension checker also reports remaining nonlight
 differences in block entity order and resident data.

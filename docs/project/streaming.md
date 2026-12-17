@@ -1,6 +1,6 @@
 # Bounded fresh generation
 
-The [sweep schedule](../../src/decorated/stream.rs) plans a moving interval
+The [sweep schedule](../../crates/crabgen-app/src/decorated/stream.rs) plans a moving interval
 of terrain for fresh 26.4 worlds. It shares the [direct dependency
 footprint](chunk-dependencies.md) with the current generator. The planning
 API is available independently. Larger saves remain under development.
@@ -42,7 +42,7 @@ These figures count terrain chunks. They exclude structure geometry,
 scratch buffers, encoded records and disk staging. They are not measured
 process memory.
 
-[Schedule tests](../../src/decorated/stream/tests.rs) exercise one to four
+[Schedule tests](../../crates/crabgen-app/src/decorated/stream/tests.rs) exercise one to four
 columns per batch, all spawn barrier alignments used by the fixtures, word
 boundaries in the mask and the tail flush. Run them with
-`cargo test --locked -p crabgen --lib decorated::stream::`.
+`cargo test --locked -p crabgen-app --lib decorated::stream::`.

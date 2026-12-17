@@ -1,6 +1,6 @@
 # Partial terrain records for Java 26.4
 
-[The encoder](../../src/save/terrain.rs) builds an in-memory NBT compound
+[The encoder](../../crates/crabgen-app/src/save/terrain.rs) builds an in-memory NBT compound
 for diagnostics. It writes no files and assigns no chunk status. Use it
 only on materialized normal Overworld columns. Retain original data when
 working with existing saves.
@@ -13,7 +13,7 @@ computed from the same blocks. Each ID volume contains 98,304 cells, X
 fastest, then Z, then Y from −64 through 319. Block and biome lookups
 resolve each distinct ID at most once per chunk. Return a `palette::State`
 using the block's canonical palette properties and the biome's namespaced
-string, respectively. The [test adapter](../../src/save/terrain/tests/pilot.rs)
+string, respectively. The [test adapter](../../crates/crabgen-app/src/save/terrain/tests/pilot.rs)
 demonstrates both lookups without introducing a version provider dependency
 in the save layer.
 
@@ -40,8 +40,8 @@ bounds, palette, offset and duplicate cases. The second runs two opt-in
 round trips through binary NBT.
 
 ```sh
-cargo test --locked -p crabgen --lib save::terrain
-cargo test --release --locked -p crabgen --lib save::terrain::tests::pilot -- --ignored
+cargo test --locked -p crabgen-app --lib save::terrain
+cargo test --release --locked -p crabgen-app --lib save::terrain::tests::pilot -- --ignored
 ```
 
 - Both stopped frozen 26.4 saves at seed 12345 matched throughout chunks
@@ -58,7 +58,7 @@ cargo test --release --locked -p crabgen --lib save::terrain::tests::pilot -- --
 ## Why postprocessing needs an ordered stream
 
 The [ordered Java probe](terrain-probe.md#ordered-postprocessing-lists)
-and [neighbor test](../../src/save/terrain/tests/updates.rs) compare the
+and [neighbor test](../../crates/crabgen-app/src/save/terrain/tests/updates.rs) compare the
 isolated carved terrain pass with the corresponding saved chunk lists.
 Distance is the number of chunk rings outside the requested square. The
 probe excluded structures, decorations and old terrain blending. All

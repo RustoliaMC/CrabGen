@@ -472,20 +472,14 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "crabgen-anvil",
+ "crabgen-app",
+ "crabgen-cli",
  "crabgen-data",
+ "crabgen-gui",
  "crabgen-java-26-4",
  "crabgen-nbt",
  "crabgen-scheduler",
- "crabgen-worldgen",
- "eframe",
- "flate2",
- "getrandom",
- "nix",
- "rfd",
- "sha2",
  "tempfile",
- "thiserror 2.0.21",
- "winapi-util",
 ]
 
 [[package]]
@@ -497,6 +491,33 @@ dependencies = [
  "sha2",
  "tempfile",
  "xxhash-rust",
+]
+
+[[package]]
+name = "crabgen-app"
+version = "0.1.0"
+dependencies = [
+ "crabgen-anvil",
+ "crabgen-data",
+ "crabgen-java-26-4",
+ "crabgen-nbt",
+ "crabgen-scheduler",
+ "crabgen-worldgen",
+ "flate2",
+ "getrandom",
+ "nix",
+ "sha2",
+ "tempfile",
+ "thiserror 2.0.21",
+ "winapi-util",
+]
+
+[[package]]
+name = "crabgen-cli"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "crabgen-app",
 ]
 
 [[package]]
@@ -519,6 +540,20 @@ dependencies = [
  "crabgen-nbt",
  "crabgen-worldgen",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "crabgen-gui"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "crabgen-anvil",
+ "crabgen-app",
+ "crabgen-cli",
+ "crabgen-nbt",
+ "eframe",
+ "rfd",
+ "tempfile",
 ]
 
 [[package]]

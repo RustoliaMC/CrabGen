@@ -197,7 +197,7 @@ crabgen create distant 512 16384 16384 --data test/runs/data-dev/26.4 --seed 123
 | `--hardcore` | Enable hardcore and default to hard. Requires survival, hard difficulty, no cheats and no bonus chest. |
 | `--cheats` | Enable single-player commands. Off by default. |
 | `--bonus-chest` | Place a chest with a loot seed and attempt nearby torches in the spawn area. Off by default. Uses a reproducible stream where vanilla uses runtime randomness. |
-| `--rule <name=value>` | Override a [vanilla game rule](../../src/save/fresh/rules.rs). Use lowercase names with or without `minecraft:`. Use `true`, `false` or an integer according to the rule. Repeat for distinct names. Unspecified rules retain stock defaults. |
+| `--rule <name=value>` | Override a [vanilla game rule](../../crates/crabgen-app/src/save/fresh/rules.rs). Use lowercase names with or without `minecraft:`. Use `true`, `false` or an integer according to the rule. Repeat for distinct names. Unspecified rules retain stock defaults. |
 | `--border <size> <x> <z>` | Static diameter from 1 to 59,999,968 blocks and center within ±29,999,984. Decimals allowed. Same values in each dimension. Omit to leave the stock border unchanged. |
 | `--border-damage <damage> <safe-blocks>` | Nonnegative damage per block and buffer distance, default 0.2 and 5. Requires `--border`. |
 | `--border-warning <blocks> <ticks>` | Nonnegative integer warning distance and time, default 5 and 300. Requires `--border`. |

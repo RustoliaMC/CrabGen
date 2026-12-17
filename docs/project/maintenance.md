@@ -9,7 +9,7 @@ editors stopped. Make an independent backup before editing.
 - `Operation::Compact` visits all existing region groups in the dimension
   and packs retained records. It includes empty files and groups without
   reclaimable space.
-- `Operation::Trim` uses a resolved [selection](../../src/selection.rs).
+- `Operation::Trim` uses a resolved [selection](../../crates/crabgen-app/src/selection.rs).
   `Side::Outside` is the default. `Side::Inside` removes only eligible
   terrain within the selection. Chunk membership uses the same exact
   geometry as planning. The operation never scales coordinates between
@@ -49,7 +49,7 @@ and dimensions, side, inclusive threshold, world identity and every
 validated group, including skipped groups. An approval cannot be transferred
 to a copied world or a different request with the same victim count.
 
-Acquire a [writer session](../../src/save/session.rs) and call
+Acquire a [writer session](../../crates/crabgen-app/src/save/session.rs) and call
 `plan.apply(&mut session, approved, &stop, on_progress)`. The entire
 request is previewed again under lock before the first group. Each affected
 group is then independently checked against its own approved token before
@@ -90,7 +90,7 @@ bounded to one region group. Publication needs temporary disk space for
 one compact group and its journals. Immutable history uses one small file
 per committed group, including the filesystem cost of its directory entry.
 
-Run the synthetic tests with `cargo test --locked -p crabgen --lib save::maintenance`.
+Run the synthetic tests with `cargo test --locked -p crabgen-app --lib save::maintenance`.
 They cover inclusive filtering, outside and inside masks, missing dimensions,
 stale skipped inputs, compaction, cancellation, receipt deduplication and
 interrupted checkpoints. The journal tests separately interrupt physical

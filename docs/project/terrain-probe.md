@@ -175,7 +175,7 @@ try {
 } finally {
     Pop-Location
 }
-cargo test --release --locked -p crabgen --lib neighbor_postprocessing -- --ignored --nocapture
+cargo test --release --locked -p crabgen-app --lib neighbor_postprocessing -- --ignored --nocapture
 ```
 
 The ordered probe produced 28,904 requests with no repeated positions,

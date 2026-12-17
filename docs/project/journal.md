@@ -8,7 +8,7 @@ new data and can create missing native files. Deleting the last record
 retains an 8 KiB header. The journal never writes world metadata.
 
 The group limit is three MCA files, 3,072 external MCC files and 1,024
-terrain slots. Record validation uses the [writer session](../../src/save/session.rs)
+terrain slots. Record validation uses the [writer session](../../crates/crabgen-app/src/save/session.rs)
 and the [Anvil library](anvil-library.md). Keep the game, standalone region
 editors and all other writers stopped. Take an independent backup before
 editing. A rollback link does not protect against storage failure.
@@ -92,7 +92,7 @@ Recovery never starts another destructive request.
 ## Verification
 
 ```text
-cargo test --locked -p crabgen --lib save::journal -- --include-ignored --test-threads=2 --nocapture
+cargo test --locked -p crabgen-app --lib save::journal -- --include-ignored --test-threads=2 --nocapture
 ```
 
 Tests create independent temporary worlds with negative coordinates, known

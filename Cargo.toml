@@ -22,32 +22,24 @@ required-features = ["gui"]
 
 [features]
 default = []
-gui = ["dep:eframe", "dep:rfd"]
+gui = ["dep:crabgen-gui", "crabgen-gui/gui"]
 
 [dependencies]
+crabgen-app = { path = "crates/crabgen-app" }
+crabgen-cli = { path = "crates/crabgen-cli" }
+crabgen-gui = { path = "crates/crabgen-gui", optional = true, default-features = false }
+
+[dev-dependencies]
 clap = { version = "4.6", features = ["derive"] }
 crabgen-anvil = { path = "crates/crabgen-anvil" }
 crabgen-data = { path = "crates/crabgen-data" }
 crabgen-java-26-4 = { path = "versions/java-26-4" }
 crabgen-nbt = { path = "crates/crabgen-nbt" }
 crabgen-scheduler = { path = "crates/crabgen-scheduler" }
-crabgen-worldgen = { path = "crates/crabgen-worldgen" }
-eframe = { version = "0.38.1", optional = true, default-features = false, features = ["clipboard", "default_fonts", "glow", "wayland", "x11"] }
-flate2 = "1.1"
-getrandom = { version = "0.4", features = ["std"] }
-rfd = { version = "0.18", optional = true }
-sha2 = "0.11"
-thiserror = "2"
 tempfile = { version = "3", default-features = false }
 
 [lints]
 workspace = true
-
-[target.'cfg(target_os = "linux")'.dependencies]
-nix = { version = "0.31", default-features = false, features = ["fs"] }
-
-[target."cfg(windows)".dependencies]
-winapi-util = "0.1"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

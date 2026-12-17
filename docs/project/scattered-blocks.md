@@ -42,7 +42,7 @@ preserve insertion order. The witch consumes three words, the cat
 another five. The structure tag selects the all-black variant and the
 next draw chooses between classic and royal sound. Use the returned
 mob's `id()` for UUID generation and
-[`Entity::hut`](../../src/save/entities/hut.rs) to build the persistent
+[`Entity::hut`](../../crates/crabgen-app/src/save/entities/hut.rs) to build the persistent
 resident. Separate piece flags prevent duplicate spawns.
 
 ## Desert pyramids
@@ -118,7 +118,7 @@ try {
 $env:CRABGEN_DATA = (Resolve-Path test/runs/data-dev/26.4).Path
 $env:CRABGEN_SCATTERED = Join-Path $run.FullName scattered.nbt
 cargo test --locked -p crabgen-java-26-4 --lib -j 3 -- scattered_blocks:: --include-ignored
-cargo test --locked -p crabgen --lib -j 3 -- save::entities::hut:: --include-ignored
+cargo test --locked -p crabgen-app --lib -j 3 -- save::entities::hut:: --include-ignored
 ```
 
 [ScatteredBlockVectors](../../test/vanilla/ScatteredBlockVectors.java)

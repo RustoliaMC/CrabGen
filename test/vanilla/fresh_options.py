@@ -79,7 +79,7 @@ def main():
     if hashlib.sha256(jar.read_bytes()).hexdigest() != SHA256:
         parser.error('Expected the unmodified Mojang server JAR for 26.4')
     output.parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run(['cargo', 'test', '--locked', '-p', 'crabgen', '--lib', '-j', '2',
+    subprocess.run(['cargo', 'test', '--locked', '-p', 'crabgen-app', '--lib', '-j', '2',
                     'save::fresh::tests::options::prepare_fresh_option_trials', '--',
                     '--exact', '--ignored'], cwd=ROOT.parent.parent, check=True,
                    env={**os.environ, 'CRABGEN_FRESH_TRIALS': str(output)})

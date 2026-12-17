@@ -63,7 +63,7 @@ reads. The result retains statuses and the identity digest.
 
 ## Verification
 
-Run `cargo test --locked -p crabgen --lib save::session::neighborhood`.
+Run `cargo test --locked -p crabgen-app --lib save::session::neighborhood`.
 Disposable fixtures cover repeated and reordered positions, negative region
 coordinates, partial support, all-full skips, omitted records, unselected
 payload changes, replacement with identical bytes, invalid optional stores,

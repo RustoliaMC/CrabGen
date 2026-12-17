@@ -40,7 +40,7 @@ try {
 $env:CRABGEN_DATA = (Resolve-Path test/runs/data-dev/26.4).Path
 $env:CRABGEN_MANSION_BLOCKS = Join-Path $run.FullName blocks.nbt
 cargo test --locked -j 3 -p crabgen-java-26-4 --release --lib mansion_blocks:: -- --include-ignored
-cargo test --locked -j 3 -p crabgen --lib save::entities::tests::mansion:: -- --include-ignored
+cargo test --locked -j 3 -p crabgen-app --lib save::entities::tests::mansion:: -- --include-ignored
 ```
 
 The reference calls stock start generation and placement at seed 12345. It supplies uneven stone, air and water, full brightness, normal initial difficulty and a controlled independent region seed per target. Live edits persist across the targets of each start. The replay covers 62 of 73 templates and all 12 mirror and rotation combinations.

@@ -1,9 +1,9 @@
 # Expanding a stopped Java 26.4 save
 
 The [CLI](../user-guide/commands.md#expand) and [desktop](../user-guide/README.md)
-share the [expansion action](../../src/action/maintenance/expansion.rs).
+share the [expansion action](../../crates/crabgen-app/src/action/maintenance/expansion.rs).
 It resolves the selected dimension’s saved border, saved spawn or explicit
-coordinates before calling [the expansion library](../../src/expand.rs).
+coordinates before calling [the expansion library](../../crates/crabgen-app/src/expand.rs).
 Stop the game, server and other editors. Keep an independent backup.
 
 ## Approval and generation

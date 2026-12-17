@@ -77,7 +77,7 @@ juvenile roll for later members. Camels, donkeys and pandas use twenty
 percent. These rules cover initial population under default settings.
 Ticks, later natural spawning and breeding are separate.
 
-[The entity adapter](../../src/save/creatures.rs) takes a seed and the
+[The entity adapter](../../crates/crabgen-app/src/save/creatures.rs) takes a seed and the
 complete ordered resident slice. Append its result to the chunk's
 structure entities before calling `save::entities::encode`. Entity UUIDs
 use `stable_uuid` with the floored position, type and zero-based occurrence
@@ -119,7 +119,7 @@ $env:CRABGEN_CREATURES = Join-Path $run.FullName creatures.nbt
 $env:CRABGEN_PILOTS = Join-Path $run.FullName pilot.bin
 python test/vanilla/population_inputs.py $env:CRABGEN_PILOTS
 if ($LASTEXITCODE -ne 0) { throw "Pilot extraction failed" }
-cargo test --locked --release -j 3 -p crabgen-java-26-4 -p crabgen --lib -- --include-ignored population_rules:: save::creatures::
+cargo test --locked --release -j 3 -p crabgen-java-26-4 -p crabgen-app --lib -- --include-ignored population_rules:: save::creatures::
 ```
 
 [PopulationRuleVectors.java](../../test/vanilla/PopulationRuleVectors.java)
@@ -156,7 +156,7 @@ whether the species could spawn in that biome. Every group starts with
 a seeded region stream. Every member starts with a separate seeded
 private stream immediately before finalization.
 
-[The group comparison](../../src/save/creatures/tests/groups.rs) matched
+[The group comparison](../../crates/crabgen-app/src/save/creatures/tests/groups.rs) matched
 the next region long for all 640 groups, the next private long for all
 2,560 members and all 2,560 reloaded NBT compounds. It supplies the
 reference UUID and sorts only the attribute list by ID because JVM

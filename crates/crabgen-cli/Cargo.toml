@@ -1,0 +1,14 @@
+[package]
+name = "crabgen-cli"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+description = "Headless command-line client for CrabGen"
+publish = false
+
+[dependencies]
+clap = { version = "4.6", features = ["derive"] }
+crabgen-app = { path = "../crabgen-app" }
+
+[lints]
+workspace = true

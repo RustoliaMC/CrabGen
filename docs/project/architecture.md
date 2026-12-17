@@ -81,7 +81,7 @@ journal. It never enters terrain generation.
 Keep the existing Cargo workspace, with shared crates in `crates/` and
 release providers in `versions/`. Rustolia remains a separate repository
 and depends on the library at a pinned revision. The following arrows
-show which packages a consumer calls after the split.
+show the target dependencies for both consumers.
 
 ```text
 crabgen-cli ─┐
@@ -112,17 +112,25 @@ management out of the engine dependency graph. NBT payloads can represent block 
 structures without encoding a whole chunk for transfer. Verify separate
 consumer builds for the engine and [Anvil library](anvil-library.md#independent-distribution).
 
-### Before the split
+### Application packages
 
-The [root manifest](../../Cargo.toml) currently builds the application
-with [shared actions](../../src/action.rs), [CLI](../../src/cli.rs) and
-[desktop](../../src/bin/crabgen-gui/main.rs). NBT, Anvil, shared generation
-primitives, data, scheduling and the [26.4 provider](../../versions/java-26-4/src/lib.rs)
-already have packages. The [engine](engine.md) binds both profiles and runs
-the first [26.3 stages](../../versions/java-26-3/src/lib.rs). Extraction of the
-three application packages is planned. Preserve the root invocation, binary names, optional
-GUI, `ChunkPlan::square` behavior and existing tests through extraction.
-Update these links when the sources move.
+The [root package](../../Cargo.toml) keeps both launch commands and
+[re-exports the app API](../../src/lib.rs) for existing callers of
+`crabgen::ChunkPlan` and the other offline modules. Put shared validation,
+defaults and job behavior in [the app](../../crates/crabgen-app/src/action.rs).
+Its [command renderer](../../crates/crabgen-app/src/command.rs) converts a
+resolved request to arguments or a quoted PowerShell or POSIX command.
+
+The [CLI](../../crates/crabgen-cli/src/lib.rs) parses arguments with Clap.
+The [desktop](../../crates/crabgen-gui/src/lib.rs) sends the same requests
+directly and uses the CLI parser only in tests. The `gui` feature enables
+eframe and native file dialogs. See [the consumer checks](testing.md#desktop-checks)
+for the build boundaries.
+
+The offline app currently calls the [26.4 provider](../../versions/java-26-4/src/lib.rs)
+directly. Routing those stages through the [engine](engine.md) in the
+diagram above remains part of the migration. Rustolia uses the engine
+without pulling in any application package.
 
 ## Shared contracts
 

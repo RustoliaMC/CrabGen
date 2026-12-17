@@ -14,7 +14,7 @@ Prepare the [26.4 data cache including reports](version-data.md) and the
 repository root.
 
 ```sh
-cargo test --locked -p crabgen --lib save::proto
+cargo test --locked -p crabgen-app --lib save::proto
 cargo run --release --locked -p crabgen --example proto_world -- test/runs/data-dev/26.4
 ```
 
@@ -43,7 +43,7 @@ under the ignored test directory.
 
 ## What the record contains
 
-[`save::proto::terrain`](../../src/save/proto.rs) builds an in-memory
+[`save::proto::terrain`](../../crates/crabgen-app/src/save/proto.rs) builds an in-memory
 document. It requires the normal 26.4 settings with structures off,
 [materialized terrain](terrain-records.md), corresponding pre-zoom biome
 samples and registry lookups. The caller must supply the actual carved
@@ -124,7 +124,7 @@ Two Windows x86-64 trials with OpenJDK 25.0.1 gave these results.
   performance counter and server lag warnings occurred during startup
   and first generation.
 
-The [Rust tests](../../src/save/proto/tests.rs) reject structures enabled,
+The [Rust tests](../../crates/crabgen-app/src/save/proto/tests.rs) reject structures enabled,
 a missing noise section and an unresolved quart biome. They also check
 three-bit padding and the sign bit of a packed long. Separate negative
 checks on disposable copies rejected an out-of-scope directory, missing

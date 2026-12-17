@@ -29,11 +29,11 @@ of those work areas used by the test.
 | 5. Complete standalone support (P04–P07, P11–P12) | Route offline jobs through the same stages. Finish 26.3 save handling, expansion, maintenance, scheduling and interface coverage. | Both consumers match the same stock fixtures. A standalone save survives stock reload and extension. Reject mixed saves and checkpoints before mutation. |
 | 6. Qualify both consumers (P13) | Run the full platform, compatibility and performance checks. | Meet the [release checklist](#release-checklist) with version-specific evidence. |
 
-**Workspace split.** Extract `crabgen-app`, then `crabgen-cli` and
-`crabgen-gui` in the existing workspace alongside the live work. Preserve
-26.4 behavior and the [P12 workflows](#p12--complete-cli-and-egui-workflows).
-Neither this extraction nor the offline 26.3 save pipeline blocks the first
-Rustolia request.
+The [application packages](architecture.md#application-packages) now share
+requests and command rendering through `crabgen-app`. Keep `crabgen-cli`
+headless and `crabgen-gui` optional. Step 5 still needs the engine to serve
+the offline stages. Preserve 26.4 behavior and the
+[P12 workflows](#p12--complete-cli-and-egui-workflows).
 
 [Engine checks](engine.md#verification) cover the first stage contract and
 [stock terrain comparisons](terrain-26.3.md) cover fresh, structure-free
@@ -246,7 +246,7 @@ settings, complete metadata and playable output in both consumers.
 
 ## P12 · Complete CLI and egui workflows
 
-**Preserve current workflows during extraction.** Keep launch commands,
+Keep launch commands,
 CLI syntax, exit codes and desktop controls stable. Completing the workflows
 depends on P07 for the job model and P11 for final validation.
 **Delivers** headless and desktop workflows covering the required operations

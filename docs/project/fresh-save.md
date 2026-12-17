@@ -1,6 +1,6 @@
 # Fresh Java 26.4 world metadata
 
-[`save::fresh::metadata`](../../src/save/fresh.rs) builds two named NBT
+[`save::fresh::metadata`](../../crates/crabgen-app/src/save/fresh.rs) builds two named NBT
 documents in memory for a new world. Both root names are empty.
 The caller supplies a resolved signed seed, preset, structure setting, display name
 and Overworld spawn block in X, Y, Z order. The function does no I/O and
@@ -19,7 +19,7 @@ document. A successful launch alone cannot establish that the seed survived.
 
 ## Configuring a new world
 
-Pass [`fresh::Options`](../../src/save/fresh/options.rs) to
+Pass [`fresh::Options`](../../crates/crabgen-app/src/save/fresh/options.rs) to
 `metadata_with_options(settings, name, spawn, &options)`. Call
 `options.validate()` before generation and stage every
 `(relative_path, document)` from `options.additional_files()?` along with
@@ -61,7 +61,7 @@ fn main() -> Result<(), fresh::Error> {
 | Game rules | A changed rule emits `data/minecraft/game_rules.dat` with all enabled vanilla rules, including unchanged defaults. |
 | Border | An explicit stationary border emits `dimensions/minecraft/<dimension>/data/minecraft/world_border.dat` for overworld, the_nether and the_end, using each dimension's own coordinates. |
 
-[`GameRules`](../../src/save/fresh/rules.rs) accepts bare names and
+[`GameRules`](../../crates/crabgen-app/src/save/fresh/rules.rs) accepts bare names and
 `minecraft:` names. Use `iter()` for all 58 effective values and
 `overrides()` for non-default settings. A flag accepts `true` or `false`
 and saves as a byte. The 11 numeric rules save as signed 32-bit integers.
@@ -71,7 +71,7 @@ is one, the minimum for `fire_spread_radius_around_player` is −1, and
 upper limits are 2,147,483,647. Unknown, legacy and experimental names
 such as `max_minecart_speed` fail before publication.
 
-[`WorldBorder`](../../src/save/fresh/border.rs) accepts a finite center
+[`WorldBorder`](../../crates/crabgen-app/src/save/fresh/border.rs) accepts a finite center
 in ±29,999,984 and full side length from 1 to 59,999,968 blocks. Edges
 are clipped to the global limits. The lower bounds are inclusive and the
 upper bounds exclusive. The spawn block must be inside. Damage per block
@@ -127,13 +127,13 @@ any chunks it claims as finished.
 
 ## Evidence and remaining checks
 
-Run `cargo test -p crabgen --lib save::fresh --locked` for
-[synthetic tests](../../src/save/fresh/tests.rs). These cover exact tag types,
+Run `cargo test -p crabgen-app --lib save::fresh --locked` for
+[synthetic tests](../../crates/crabgen-app/src/save/fresh/tests.rs). These cover exact tag types,
 seed extremes including zero, both structure choices, dimension IDs, Unicode
 name limits, spawn bounds and repeatable gzip round trips through
 `save::inspect`. With the stopped [stock pilot](testing.md) available locally,
-run `cargo test --locked -p crabgen --lib matches_frozen_pilot -- --ignored`
-and `cargo test --locked -p crabgen --lib default_side_documents -- --ignored`
+run `cargo test --locked -p crabgen-app --lib matches_frozen_pilot -- --ignored`
+and `cargo test --locked -p crabgen-app --lib default_side_documents -- --ignored`
 to compare against `02-frozen`. For the same
 inputs as the pilot, the entire decoded generation document matched. Only
 `Time`, `LastPlayed` and `ServerBrands` differed in the level document.
@@ -156,7 +156,7 @@ try {
 } finally {
     Pop-Location
 }
-cargo test --locked -p crabgen --lib stock_settings_and_rule_contracts -- --ignored
+cargo test --locked -p crabgen-app --lib stock_settings_and_rule_contracts -- --ignored
 if ($LASTEXITCODE) { throw 'Game settings contract differs' }
 python test/vanilla/fresh_options.py --out (Join-Path $run.FullName "trials") --accept-eula
 if ($LASTEXITCODE) { throw 'Stock server settings check failed' }

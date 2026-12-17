@@ -115,7 +115,7 @@ try {
 $env:CRABGEN_DIFFICULTY = Join-Path $run.FullName verified.nbt
 $env:CRABGEN_AGED_DIFFICULTY = Join-Path $run.FullName aged.nbt
 $env:CRABGEN_DATA = (Resolve-Path test/runs/data-dev/26.4).Path
-cargo test --locked -p crabgen-java-26-4 -p crabgen --lib -j 2 -- spawn_traits:: difficulty:: --include-ignored --test-threads=2
+cargo test --locked -p crabgen-java-26-4 -p crabgen-app --lib -j 2 -- spawn_traits:: difficulty:: --include-ignored --test-threads=2
 ```
 
 The fresh fixture contains the stock Peaceful eligibility table, 736 ordered

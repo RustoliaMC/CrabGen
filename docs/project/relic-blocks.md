@@ -50,7 +50,7 @@ $env:CRABGEN_DATA = (Resolve-Path test/runs/data-dev/26.4).Path
 $env:CRABGEN_RELIC_BLOCKS = Join-Path $run.FullName blocks.nbt
 $env:CRABGEN_SETTLEMENT_ENTITIES = Join-Path $run.FullName entities.nbt
 cargo test --locked -j 3 -p crabgen-java-26-4 --release --lib relic_blocks:: -- --include-ignored
-cargo test --locked -j 3 -p crabgen --lib save::entities::tests::village:: -- --include-ignored
+cargo test --locked -j 3 -p crabgen-app --lib save::entities::tests::village:: -- --include-ignored
 ```
 
 The 15 natural starts use seeds 0 and 12345. All three trail ruins use the game test level seed 0 for archaeology. Controlled terrain includes soil, air, ice and water, plus protected bedrock in the cities. Writes persist across targets of each start. The two cities include both the camp and ice box lists.

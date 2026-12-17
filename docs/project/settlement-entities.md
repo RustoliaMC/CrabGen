@@ -108,7 +108,7 @@ try {
 $env:CRABGEN_DATA = (Resolve-Path test/runs/data-dev/26.4).Path
 $env:CRABGEN_SETTLEMENT_ENTITIES = Join-Path $run.FullName entities.nbt
 cargo test --locked -j 3 -p crabgen-java-26-4 --lib -- defaults_and_assignments_across_the_complete_stock_catalog --ignored
-cargo test --locked -j 3 -p crabgen --lib -- save::entities::tests::settlement save::entities::tests::village --include-ignored
+cargo test --locked -j 3 -p crabgen-app --lib -- save::entities::tests::settlement save::entities::tests::village --include-ignored
 ```
 
 For the independent nine-start placement replay, set

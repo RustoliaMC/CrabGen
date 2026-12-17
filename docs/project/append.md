@@ -8,7 +8,7 @@ editors stopped throughout.
 
 ## Caller contract
 
-1. Acquire a [writer session](../../src/save/session.rs). Resolve a previous
+1. Acquire a [writer session](../../crates/crabgen-app/src/save/session.rs). Resolve a previous
    [world journal](journal.md) using the operation that owns its checkpoint.
    A [maintenance checkpoint](maintenance.md) must be retired before expansion.
 2. Supply one to 1,024 borrowed `decorated::Record` values, one per absolute
@@ -77,7 +77,7 @@ caller’s generated blocks, lighting, entities or cross-chunk effects.
 ## Tests
 
 ```text
-cargo test --locked -p crabgen --lib save::journal::append -- --include-ignored --test-threads=2 --nocapture
+cargo test --locked -p crabgen-app --lib save::journal::append -- --include-ignored --test-threads=2 --nocapture
 ```
 
 Tests use disposable worlds and include fresh stores, foreign full chunks,

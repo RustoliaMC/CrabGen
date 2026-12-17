@@ -169,7 +169,7 @@ them.
 
 ### Compare Rust early records
 
-The [early record encoders](../../src/save/proto/early.rs) take a
+The [early record encoders](../../crates/crabgen-app/src/save/proto/early.rs) take a
 dimension, position and prepared `structures` compound. Pass
 `StructurePass::saved_starts` for Overworld start-only dependencies. It
 finds the owner group by binary search and applies the same saved piece
@@ -180,7 +180,7 @@ starts. The noise-biome encoder also takes one array of 64 quart IDs per
 section and a name lookup.
 
 Keep the direct run's `$trial` variable and use the prepared data cache.
-The [comparison](../../src/save/proto/early/tests/stock.rs) independently
+The [comparison](../../crates/crabgen-app/src/save/proto/early/tests/stock.rs) independently
 generates the structures and biome cells, reads the stopped game's Anvil
 files and checks each complete decoded NBT document. All 1,512 records
 matched, including starts and ordered references.
@@ -188,7 +188,7 @@ matched, including starts and ordered references.
 ```powershell
 $env:CRABGEN_DIRECT_FULL = Join-Path $trial.FullName 'full/probe'
 $env:CRABGEN_DATA = (Resolve-Path test/runs/data-dev/26.4).Path
-cargo test --release --locked -p crabgen --lib -j2 -- save::proto::early:: --include-ignored --test-threads=2
+cargo test --release --locked -p crabgen-app --lib -j2 -- save::proto::early:: --include-ignored --test-threads=2
 ```
 
 ## Record forced loads
@@ -226,7 +226,7 @@ $origin = Join-Path $recordings.FullName 'origin/nether/01-frozen/events.jfr'
 
 ## Direct save comparison
 
-The native [planner](../../src/decorated/footprint.rs) expands the target
+The native [planner](../../crates/crabgen-app/src/decorated/footprint.rs) expands the target
 row masks by one chunk per step. It emits the strongest required stage for
 each neighbor once. Only the targets and the first ring place features.
 Run the following with a new output directory and the direct probe above.

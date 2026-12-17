@@ -32,7 +32,7 @@ the passenger alone. This timing matters for two cases.
 ## Saving
 
 `Entity::drowned_with` and `Entity::village` take the rider UUID and
-return one root, including the vehicle if present. The [encoder](../../src/save/entities/riders.rs)
+return one root, including the vehicle if present. The [encoder](../../crates/crabgen-app/src/save/entities/riders.rs)
 checks duplicate UUIDs across roots and passengers. It derives the
 vehicle's UUIDv8 from the first 16 bytes of SHA-256 over
 `CrabGen/vehicle/v1`, one zero byte, the four rider UUID words in
@@ -69,7 +69,7 @@ warm ocean, river, frozen river, snowy plains and plains. There were
 drowned on chickens, 128 adults on zombie nautiluses and 64 unmounted
 drowned. These counts describe selected seeds, not population rates.
 
-The [test](../../src/save/entities/tests/placed/riders.rs) matched
+The [test](../../crates/crabgen-app/src/save/entities/tests/placed/riders.rs) matched
 the next region word and complete reloaded NBT with three controls.
 It supplies stock rider UUIDs and village poses, and seeds each drowned's
 private random source with the bitwise complement of the region seed.

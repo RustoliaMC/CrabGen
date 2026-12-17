@@ -76,7 +76,7 @@ behind them, which allows stair backs that fail a full-face support test.
 
 The 108 retained block entities matched in full, comprising 78 banners,
 17 loot chests, five ender chests, four dragon heads and four brewing
-stands. The [entity test](../../src/save/entities/city.rs) reproduced
+stands. The [entity test](../../crates/crabgen-app/src/save/entities/city.rs) reproduced
 104 sentries and four elytra frames before and after stock reload, using
 the recorded UUIDs and sentry yaws. These two inputs are private to the
 stock process. The test separately checks deterministic sentry creation
@@ -93,7 +93,7 @@ supply the UUID. The living entity constructor then takes a private
 float times 360 for yaw. Pitch stays zero. Matching the marker, world
 seed and region stream leaves these two private fields unconstrained.
 
-CrabGen uses its [stable UUID](../../src/save/entities.rs) and seeds a
+CrabGen uses its [stable UUID](../../crates/crabgen-app/src/save/entities.rs) and seeds a
 fresh private legacy source at the yaw draw. The seed is the first eight
 bytes of SHA-256 over `CrabGen/shulker/v1`, a zero byte and the 16 UUID
 bytes in big-endian order. This keeps the rotation reproducible without

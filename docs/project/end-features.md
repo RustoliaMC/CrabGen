@@ -79,7 +79,7 @@ try {
 $env:CRABGEN_DATA = (Resolve-Path test/runs/data-dev/26.4).Path
 $env:CRABGEN_END_FEATURES = Join-Path $run.FullName features.nbt
 cargo test --locked -p crabgen-java-26-4 --lib -j 3 -- end_features:: --include-ignored
-cargo test --locked -p crabgen --lib -j 3 -- save::entities::end_crystal:: --include-ignored
+cargo test --locked -p crabgen-app --lib -j 3 -- save::entities::end_crystal:: --include-ignored
 ```
 
 The comparison for seeds 0 and 12345 includes the central spikes,

@@ -97,7 +97,7 @@ Windows directory-sync limitation are shared with the world journal.
 
 ## Verification
 
-Run `cargo test --locked -p crabgen --lib save::expansion`. The tests
+Run `cargo test --locked -p crabgen-app --lib save::expansion`. The tests
 use disposable stopped saves. They exercise missing native stores,
 caller order, repeated and stale requests, early partial promotions,
 target masks, skipped groups, cancellation and interruption before and

@@ -1,7 +1,7 @@
 # Selection, traversal and generation
 
 **Standalone scheduling.** Rustolia uses [its own tickets and workers](architecture.md#rustolia)
-for the same generation stages. The current [square planner](../../src/lib.rs) supplies
+for the same generation stages. The current [square planner](../../crates/crabgen-app/src/lib.rs) supplies
 bounds, counts and lazy [region traversal](traversal.md). The [CPU pool](scheduler.md)
 accepts independent terrain tasks. A selection
 determines **which** chunks are requested. Traversal chooses **where to work

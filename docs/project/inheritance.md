@@ -1,6 +1,6 @@
 # Inheriting Java 26.4 settings for expansion
 
-Use [`save::inherit::Settings`](../../src/save/inherit.rs) for a stopped,
+Use [`save::inherit::Settings`](../../crates/crabgen-app/src/save/inherit.rs) for a stopped,
 initialized save. Back up the world and keep the game and server stopped
 throughout expansion. The reader performs no writes. It does not search for
 a spawn, place a chest, modify rules or refresh timestamps.

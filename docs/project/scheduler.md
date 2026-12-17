@@ -80,7 +80,7 @@ and a complete resource budget across generation and storage.
 
 ## Terrain benchmark
 
-The [benchmark request](../../src/benchmark.rs) drives a bounded stream of
+The [benchmark request](../../crates/crabgen-app/src/benchmark.rs) drives a bounded stream of
 normal Overworld chunks for each resolved seed. It keeps at most four worlds
 resident and starts a fresh worker pool for the next group once the previous
 one has joined. A worker holds a sampler per resident world and a reusable
@@ -117,7 +117,7 @@ c583cf4eed1853ba8b9a6a4cebb898f8e4abef55e9a31cf2e4be9400faeb7cc5
 
 ## Concurrent world creation
 
-The [batch request](../../src/create/batch.rs) shares a different scheduling
+The [batch request](../../crates/crabgen-app/src/create/batch.rs) shares a different scheduling
 unit from the in-memory benchmark above. Each job owns a world from
 reservation through publication, including its ordered dimension passes.
 The [team](../../crates/crabgen-scheduler/src/team.rs) uses the safe scoped
@@ -175,5 +175,5 @@ worlds with fresh single-worker runs.
 ```powershell
 cargo test --locked -p crabgen-scheduler --test team
 $env:CRABGEN_DATA = (Resolve-Path test/runs/data-dev/26.4).Path
-cargo test --release --locked -p crabgen --lib create::tests::batch_isolates -- --include-ignored
+cargo test --release --locked -p crabgen-app --lib create::tests::batch_isolates -- --include-ignored
 ```

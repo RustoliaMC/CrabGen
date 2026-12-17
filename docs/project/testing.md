@@ -52,7 +52,7 @@ Set `CRABGEN_DATA` to a verified cache with reports and run
 
 ```sh
 cargo test --release --locked -p crabgen-java-26-4 --lib overworld_dispatch_inventory -- --ignored --nocapture
-cargo test --release --locked -p crabgen --lib snowy_village_includes_all_template_residents -- --ignored
+cargo test --release --locked -p crabgen-app --lib snowy_village_includes_all_template_residents -- --ignored
 ```
 
 The inventory checks dispatch on 197 top-level placements resolving to
@@ -91,16 +91,32 @@ assignment and [entity persistence](entities.md).
 Use the [shared scheduler comparison](scheduler.md#evidence) to check
 one region and concurrent worlds against a serial in-memory reference.
 
+## Testing the app and clients
+
+Cargo runs unit tests from each package directory. Use absolute paths
+for fixture variables such as `CRABGEN_DATA` and `CRABGEN_PILOTS`.
+The default launcher and integration tests remain in the root package.
+Use the [application packages](architecture.md#application-packages) to
+run the shared code and parser directly.
+
+```sh
+cargo test --locked -p crabgen-app -p crabgen-cli --no-default-features
+cargo check --locked -p crabgen --no-default-features --bin crabgen
+cargo tree --locked -p crabgen-app -e normal
+```
+
+The app dependency tree should contain neither Clap nor the desktop stack.
+
 ## Desktop checks
 
 Run the [desktop workflow](../user-guide/README.md#desktop-app) on a machine
 with a display. The Windows x86-64 smoke test covered native rendering of
 the planner, results and a multi-seed benchmark form. The following tests
 need no display. They simulate clicks, inspect the clipboard event and
-check the [CLI parser](../../src/cli.rs) against the resolved requests.
+check the [CLI parser](../../crates/crabgen-cli/src/cli.rs) against the resolved requests.
 
 ```sh
-cargo test --locked --features gui --bin crabgen-gui
+cargo test --locked -p crabgen-gui --features gui --lib
 cargo tree --locked -p crabgen --no-default-features -e normal
 ```
 

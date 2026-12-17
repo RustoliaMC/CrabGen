@@ -1,7 +1,7 @@
 # CrabGen test tooling
 
 Run commands from the repository root. Rust unit tests and doctests stay
-beside the code in `src/`. This directory holds the independent vanilla tools
+beside the code in each workspace package. This directory holds the independent vanilla tools
 and their evidence.
 
 | Location | Contents | In Git |

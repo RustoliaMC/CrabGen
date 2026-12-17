@@ -1,6 +1,6 @@
 # Selection geometry and planning
 
-[`Selection`](../../src/selection.rs) resolves a single dimension's block
+[`Selection`](../../crates/crabgen-app/src/selection.rs) resolves a single dimension's block
 coordinates into requested Anvil slots. The selection stays independent of
 generation settings, support chunks, filesystem access and worker order.
 
@@ -33,7 +33,7 @@ A chunk belongs if it overlaps the interior with positive area. Contact
 only along a line or at one point contributes no chunks. Divide absolute
 block coordinates by 16 with floor semantics, including west and north
 of zero. A square uses the same full and partial chunks as the original
-[`ChunkPlan`](../../src/lib.rs).
+[`ChunkPlan`](../../crates/crabgen-app/src/lib.rs).
 
 The square and rectangle fill their axis-aligned box. The circle and
 ellipse touch its four sides. The triangle, diamond, pentagon and hexagon
@@ -44,7 +44,7 @@ Its occupied chunk bounds can be tighter than its framing box. Rotation
 is fixed. These are CrabGen boundary rules. Equivalence with Chunky's
 edge behavior has not been established.
 
-The [projection code](../../src/selection/geometry.rs) doubles coordinates
+The [projection code](../../crates/crabgen-app/src/selection/geometry.rs) doubles coordinates
 so all cell edges and centers are integers. For an ellipse it tests
 `dx² D² + dz² W² < W² D²` using the nearest distance to a row, then
 takes an integer square root. Polygon vertices use unit coordinates rounded
@@ -73,12 +73,12 @@ original square traversal.
 
 ```powershell
 cargo test --locked -p crabgen --test selection
-cargo test --locked -p crabgen --lib -- traversal::
+cargo test --locked -p crabgen-app --lib -- traversal::
 ```
 
 ## Read-only plan actions
 
-Use [`action::selection::Request`](../../src/action/selection.rs) for
+Use [`action::selection::Request`](../../crates/crabgen-app/src/action/selection.rs) for
 a resolved area or a stopped world. The explicit geometry, saved spawn
 and saved border are mutually exclusive anchors. The CLI resolves
 unseeded geometry or a fresh seed once, then submits the same typed
@@ -103,7 +103,7 @@ stock stationary border. Moving borders and invalid metadata produce
 errors. Neither option changes the world. The caller must keep the save
 stopped throughout the operation.
 
-The [coverage reader](../../src/action/selection/stopped.rs) streams
+The [coverage reader](../../crates/crabgen-app/src/action/selection/stopped.rs) streams
 the existing terrain directory and parses canonical Anvil file names
 before opening regions. It validates the headers of relevant regions
 and decodes only requested records, one at a time. A full record passes
@@ -123,18 +123,18 @@ prepares this rectangle plus three rings. Only selected targets become
 full records. The nearest target sets each neighbor's [required stage](chunk-dependencies.md).
 Omit excluded corners more than eleven chunks from the selection. Spawn
 search cannot silently move into an excluded chunk. The [generator
-test](../../src/decorated/tests.rs) compares every selected record of
+test](../../crates/crabgen-app/src/decorated/tests.rs) compares every selected record of
 a 128-block Superflat star at the origin with the same square, structures
 disabled. It also checks that excluded corners cannot host an exact spawn.
 
 ```powershell
 $env:CRABGEN_DATA = (Resolve-Path test/runs/data-dev/26.4).Path
-cargo test --locked -p crabgen --lib decorated::tests::shaped_records -- --include-ignored
+cargo test --locked -p crabgen-app --lib decorated::tests::shaped_records -- --include-ignored
 ```
 
 ### Desktop planning
 
-The [desktop Plan controls](../../src/bin/crabgen-gui/planning.rs)
+The [desktop Plan controls](../../crates/crabgen-gui/src/planning.rs)
 keep the simple square form available by default. Enable **More selection
 options** for named shapes, radii, corners, units or adjustments.
 **Read a stopped world** enables the saved spawn and border anchors.

@@ -1,6 +1,6 @@
 # Fresh generation record spool
 
-The Rust library in [`create::spool`](../../src/create/spool.rs) stages final
+The Rust library in [`create::spool`](../../crates/crabgen-app/src/create/spool.rs) stages final
 26.4 record bytes under a private fresh-save directory. A job can release its
 generated NBT after each successful append and resume from a verified
 checkpoint. The spool handles storage only. Selection, the generation frontier,
@@ -128,7 +128,7 @@ post-link verification would correctly reject the additional links.
   and a separate final Anvil tree with sector padding, headers and external
   files. Interrupted or repeated packing attempts consume extra disk space.
 
-Run `cargo test --locked -p crabgen --lib create::spool` for synthetic
+Run `cargo test --locked -p crabgen-app --lib create::spool` for synthetic
 coverage of prefix replay, order invariance of packed files, negative
 coordinates, masks, bounds, aliases, changed identities, interrupted writes,
 external payloads, cancellation and all five stages across three dimensions.

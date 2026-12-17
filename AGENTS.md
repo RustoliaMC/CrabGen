@@ -4,8 +4,8 @@
 CrabGen supplies the same safe Rust generation library to Rustolia and
 the standalone CLI and egui application. The [engine](docs/project/engine.md)
 implements the first 26.3 stages. Preserve the standalone 26.4 provider,
-working features and regression suite. Treat live integration and the
-application package split as planned until tested.
+working features and regression suite. Limit live integration claims to the
+[measured scenarios](docs/project/rustolia-26.3.md).
 
 Read the [specification](docs/project/specification-1.0.md),
 [architecture](docs/project/architecture.md) and [migration order](docs/project/roadmap.md#migration-order)
@@ -15,9 +15,9 @@ chunk through [client delivery and reload](docs/project/testing.md#live-generati
 Track which stages CrabGen supplies. An offline benchmark or an intermediate
 terrain result alone cannot establish live support.
 
-Keep the existing Cargo workspace. Extract the application packages alongside
-this work without making the split or offline save support prerequisites for
-live generation. Preserve entry points and Windows and Linux x86-64 support.
+Keep the [application packages](docs/project/architecture.md#application-packages)
+in the existing workspace. Preserve the root launchers and library API,
+headless builds and Windows and Linux x86-64 support.
 Check the relevant implementation, fixtures and [evidence](docs/project/feature-matrix.md)
 before changing a stage.
 

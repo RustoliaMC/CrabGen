@@ -1,0 +1,29 @@
+[package]
+name = "crabgen-app"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+description = "Shared offline requests, planning and world storage for CrabGen"
+publish = false
+
+[dependencies]
+crabgen-anvil = { path = "../crabgen-anvil" }
+crabgen-data = { path = "../crabgen-data" }
+crabgen-java-26-4 = { path = "../../versions/java-26-4" }
+crabgen-nbt = { path = "../crabgen-nbt" }
+crabgen-scheduler = { path = "../crabgen-scheduler" }
+crabgen-worldgen = { path = "../crabgen-worldgen" }
+flate2 = "1.1"
+getrandom = { version = "0.4", features = ["std"] }
+sha2 = "0.11"
+thiserror = "2"
+tempfile = { version = "3", default-features = false }
+
+[lints]
+workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+nix = { version = "0.31", default-features = false, features = ["fs"] }
+
+[target."cfg(windows)".dependencies]
+winapi-util = "0.1"

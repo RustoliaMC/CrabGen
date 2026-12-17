@@ -20,7 +20,8 @@ remain deferred.
 3. Use the [architecture](architecture.md) to identify the component responsible
    and the [roadmap](roadmap.md) to check dependencies and exit criteria.
 4. Follow the [vanilla parity priorities](roadmap.md#vanilla-parity-first).
-   Preserve existing workflows during the crate split. Use fresh 26.3
+   Keep [client and application responsibilities](architecture.md#application-packages)
+   separate. Use fresh 26.3
    controls for the [first comparison](roadmap.md#first-263-comparison).
 
 ## Design guides
@@ -58,9 +59,9 @@ remain deferred.
 
 | Component | Responsibility |
 |---|---|
-| [Rust library](../../src/lib.rs) | Validate square bounds, convert blocks to inclusive chunk ranges and count intersecting chunks. |
-| [Game profiles](../../src/profile.rs) | Bind coverage to a dimension, version and resolved vanilla seed and settings. |
-| [CLI](../user-guide/commands.md) and [egui](../../src/bin/crabgen-gui/main.rs) | Plan nine shapes, create individual saves or [concurrent batches](scheduler.md#concurrent-world-creation), list versions, benchmark terrain, inspect metadata and verify records. |
+| [Rust library](../../crates/crabgen-app/src/lib.rs) | Validate square bounds, convert blocks to inclusive chunk ranges and count intersecting chunks. |
+| [Game profiles](../../crates/crabgen-app/src/profile.rs) | Bind coverage to a dimension, version and resolved vanilla seed and settings. |
+| [CLI](../user-guide/commands.md) and [egui](../../crates/crabgen-gui/src/lib.rs) | Plan nine shapes, create individual saves or [concurrent batches](scheduler.md#concurrent-world-creation), list versions, benchmark terrain, inspect metadata and verify records. |
 | [Fresh generation record spool](spool.md) | Stage and resume a deterministic record stream and verify the packed stores. |
 | [Bounded fresh generation](streaming.md) | Inspect placement order, working memory and when a chunk is ready to save. |
 | [Rustolia terrain adapter](rustolia-26.3.md) | Trace a baseline player request, compare the isolated 26.3 inputs and preserve duplicate postprocessing events. |
@@ -80,7 +81,7 @@ remain deferred.
 | [Difficulty and structure residents](difficulty.md) | Apply fresh local difficulty during monument and template placement, including Nether bastions and [mounted zombies](riders.md). |
 | [Stopped-save sessions](session.md) | Validate the 26.4 writer profile and exclude overlapping Java and Rust writers. |
 | [Read-only inspection](inspection.md) | Inventory saved stores, classify selected terrain and report corrupt, unsupported and orphaned records. |
-| [Save reader](../../src/save.rs) | Read stock save metadata, check sections and [decode palettes](../../src/palette.rs). |
+| [Save reader](../../crates/crabgen-app/src/save.rs) | Read stock save metadata, check sections and [decode palettes](../../crates/crabgen-app/src/palette.rs). |
 | [NBT](../../crates/crabgen-nbt/README.md) | Read and write bounded binary data and compressed world metadata. |
 | [Anvil](../../crates/crabgen-anvil/README.md) | Validate and create regions, read payloads, edit or compact individual regions and recover interrupted edits. |
 | [World generation primitives](../../crates/crabgen-worldgen/README.md) | Reproduce Java random streams, positional seed derivation and [noise samplers](../../crates/crabgen-worldgen/NOISE.md) with numeric reference tests. |
@@ -95,10 +96,10 @@ remain deferred.
 ## User interfaces
 
 The headless CLI and [optional desktop](../user-guide/README.md#desktop-app)
-call the same [application actions](../../src/action.rs). Plans, creation, batches, benchmarks,
+call the same [application actions](../../crates/crabgen-app/src/action.rs). Plans, creation, batches, benchmarks,
 inspection, verification and version listing use shared typed requests and
 reports. The desktop resolves a random seed once per field. Its
-[command formatter](../../src/bin/crabgen-gui/command.rs) emits the numeric
+[command formatter](../../crates/crabgen-app/src/command.rs) emits the numeric
 value and quotes paths for the local shell. It never executes shell commands.
 
 The desktop runs one action at a time on a coordinator thread. A batch
