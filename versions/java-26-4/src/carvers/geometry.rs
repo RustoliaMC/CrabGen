@@ -36,7 +36,7 @@ pub(crate) fn sin(angle: f32) -> f32 {
     if angle < 0.0 { -value } else { value }
 }
 
-pub(super) fn cos(angle: f32) -> f32 {
+pub(crate) fn cos(angle: f32) -> f32 {
     lookup(angle, 16384.0)
 }
 

@@ -67,7 +67,11 @@ class NeighborhoodVectors {
     private final NoiseBasedChunkGenerator generator;
     private final long seed;
     private final WorldGenLevel level;
-    private enum Pass { ORES, DEPOSITS, FREEZE, LAKES, PLANTS, OCEAN, ROOMS }
+    enum Pass { ORES, DEPOSITS, FREEZE, LAKES, PLANTS, OCEAN, ROOMS, VEGETATION }
+    private static final java.util.Set<String> VEGETATION = java.util.Set.of(
+            "trees_snowy", "trees_taiga", "trees_water", "trees_birch", "trees_birch_and_oak_leaf_litter",
+            "trees_plains", "trees_savanna", "forest_flowers", "seagrass_short", "seagrass_slightly_less_short",
+            "glow_lichen", "sculk_vein");
     private final RegistryAccess.Frozen registry;
     private final RandomState state;
     private RandomSource regionRandom;
@@ -110,6 +114,7 @@ class NeighborhoodVectors {
                     case "addFreshEntity" -> structures.capture(args[0]);
                     case "getRandom" -> regionRandom;
                     case "isStateAtPosition" -> testState((BlockPos)args[0], args[1]);
+                    case "isFluidAtPosition" -> testFluid((BlockPos)args[0], args[1]);
                     case "getSeaLevel" -> 63;
                     case "getBrightness" -> {
                         if (args[0] != LightLayer.BLOCK) throw new AssertionError(args[0]);
@@ -123,7 +128,9 @@ class NeighborhoodVectors {
                             var entity = factory.newBlockEntity(pos, block);
                             if (entity != null) chunk.setBlockEntity(entity);
                         }
-                        yield chunk.getBlockEntity(pos);
+                        var entity = chunk.getBlockEntity(pos);
+                        yield args.length == 1 ? entity : java.util.Optional.ofNullable(entity)
+                                .filter(e -> e.getType() == args[1]);
                     }
                     case "getHeight" -> args == null ? 384 : getHeight((Heightmap.Types)args[0],
                             (int)args[1], (int)args[2]);
@@ -135,10 +142,10 @@ class NeighborhoodVectors {
                         yield at(pos).getBiome(pos.getX(), pos.getY(), pos.getZ());
                     }
                     case "ensureCanWrite" -> true;
-                    case "setBlock" -> {
+                    case "setBlock", "setBlockAndUpdate" -> {
                         var pos = (BlockPos)args[0];
                         var block = (BlockState)args[1];
-                        int flags = (int)args[2];
+                        int flags = args.length == 2 ? 3 : (int)args[2];
                         var target = at(pos);
                         var before = target.getBlockState(pos);
                         target.setBlockState(pos, block, flags);
@@ -169,6 +176,12 @@ class NeighborhoodVectors {
     @SuppressWarnings("unchecked")
     private boolean testState(BlockPos pos, Object predicate) {
         return ((java.util.function.Predicate<BlockState>)predicate).test(at(pos).getBlockState(pos));
+    }
+
+    @SuppressWarnings("unchecked")
+    private boolean testFluid(BlockPos pos, Object predicate) {
+        return ((java.util.function.Predicate<net.minecraft.world.level.material.FluidState>)predicate)
+                .test(at(pos).getFluidState(pos));
     }
 
     private ProtoChunk chunk(int x, int z) {
@@ -219,7 +232,9 @@ class NeighborhoodVectors {
                         || underground && pass.compareTo(Pass.LAKES) >= 0
                         || plants && pass.compareTo(Pass.PLANTS) >= 0
                         || ocean && pass.compareTo(Pass.OCEAN) >= 0
-                        || feature instanceof MonsterRoomFeature && pass.compareTo(Pass.ROOMS) >= 0;
+                        || feature instanceof MonsterRoomFeature && pass.compareTo(Pass.ROOMS) >= 0
+                        || pass.compareTo(Pass.VEGETATION) >= 0 && slot.feature().unwrapKey()
+                                .map(key -> VEGETATION.contains(key.identifier().getPath())).orElse(false);
                 if (!enabled) continue;
                 if (biomes.stream().noneMatch(b -> b.value().getGenerationSettings().hasFeature(slot))) continue;
                 int index = group.indexMapping().applyAsInt(slot);
@@ -297,9 +312,10 @@ class NeighborhoodVectors {
         }
     }
 
-    static void square(Path output, net.minecraft.gametest.framework.GameTestServer server) throws Exception {
-        int first = 1007, side = 34;
-        var region = new NeighborhoodVectors(server.registryAccess(), 12345L, first, first, Pass.ROOMS, side);
+    static void square(Path output, net.minecraft.gametest.framework.GameTestServer server,
+            Pass pass, boolean zero) throws Exception {
+        int first = zero ? -17 : 1007, side = 34;
+        var region = new NeighborhoodVectors(server.registryAccess(), zero ? 0L : 12345L, first, first, pass, side);
         region.structures = new NeighborhoodStructures(server, region.generator, region.state,
                 LevelHeightAccessor.create(-64,384), region.seed, first, side);
         try (var out = new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(
@@ -319,7 +335,7 @@ class NeighborhoodVectors {
 
     public static void main(String[] args) throws Exception {
         if (args.length < 1 || args.length > 2) {
-            throw new IllegalArgumentException("Expected new file [--deposits|--freeze|--lakes|--plants|--square|--rooms|--mines]");
+            throw new IllegalArgumentException("Expected new file [--deposits|--freeze|--lakes|--plants|--square|--rooms|--mines|--vegetation|--vegetation-zero]");
         }
         var pass = args.length == 1 ? Pass.ORES : switch (args[1]) {
             case "--deposits" -> Pass.DEPOSITS;
@@ -328,13 +344,14 @@ class NeighborhoodVectors {
             case "--plants" -> Pass.PLANTS;
             case "--square" -> Pass.OCEAN;
             case "--rooms", "--mines" -> Pass.ROOMS;
+            case "--vegetation", "--vegetation-zero" -> Pass.VEGETATION;
             default -> throw new IllegalArgumentException(args[1]);
         };
         SharedConstants.tryDetectVersion();
         if (!"26.4".equals(SharedConstants.getCurrentVersion().id())) throw new AssertionError("Wrong version");
         Bootstrap.bootStrap();
-        if (args.length == 2 && args[1].equals("--mines")) {
-            NeighborhoodStructures.run(Path.of(args[0]));
+        if (args.length == 2 && (args[1].equals("--mines") || pass.compareTo(Pass.VEGETATION) >= 0)) {
+            NeighborhoodStructures.run(Path.of(args[0]), pass, args[1].endsWith("-zero"));
             return;
         }
         var registry = DecorationVectors.loadRegistries();

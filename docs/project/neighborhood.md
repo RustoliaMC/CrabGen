@@ -44,7 +44,10 @@ chunks cannot be marked complete or compared directly to a finished save.
    vertical section for persistence. Queue the first fluid tick per position
    and type. Block ticks use a separate queue with the same first-request
    rule, keyed by the default state of the requested block type. This
-   queue accepts positions above the build ceiling. No simulation runs here.
+   queue accepts positions above the build ceiling. A newly scheduled
+   protochunk tick has a stored delay of zero. Keep the original delay
+   in the feature-level callbacks and apply the conversion in the queue.
+   No simulation runs here.
 6. The caller orders conflicting windows deterministically. Never share
    writable buffers across workers. Reject a failed working set before
    exposing it to another stage. Publication and recovery are separate work.
@@ -209,6 +212,36 @@ with each other for all three affected corridors. Preserve each discrepancy.
 Cart comparison here covers positions and loot seeds, excluding UUIDs and
 other fields outside the generation request.
 
+## Vegetation in both squares
+
+The `--vegetation` and `--vegetation-zero` modes add all seven pilot
+[tree placements](trees.md), [multiface growth](multiface.md), forest
+flowers and both seagrass selectors. These runs still include only
+mineshaft structure placement. The second mode covers chunks −16 through
+15 on both axes, with centers from −17 through 16 and input from −18
+through 17. Both use the same north-to-south, west-to-east traversal.
+
+Rust matched every field in the combined transcripts, including
+127,401,984 states and 1,990,656 heights per square with its borders.
+
+| Quantity | Seed 12345 | Seed 0 |
+| --- | ---: | ---: |
+| Slots including structure slots | 76,629 | 60,136 |
+| True results | 28,422 | 26,808 |
+| Counted draws | 12,845,138 | 10,532,540 |
+| Ordered marks | 134,125 | 74,686 |
+| Block ticks | 72,738 | 227,525 |
+| Water and lava ticks | 539 and 108 | 296 and 142 |
+| Block entity records | 65 | 103 |
+| Chest minecarts | 22 | 20 |
+
+The second area includes six nests containing 16 bees. The first replay
+failed because it retained the leaf tick delay of one. Java
+`ProtoChunkTicks.schedule` stores zero even when a feature supplied a
+different trigger time. Two further differences involved trees replacing
+the upper halves of a large fern and a lilac. The exposed surviving half
+must receive the corresponding shape update.
+
 ## Reproduction
 
 Use the [verified cache with reports](version-data.md) and the local
@@ -240,6 +273,10 @@ try {
     if ($LASTEXITCODE) { throw "Stock room square failed" }
     & "$env:JAVA_HOME/bin/java" -XX:ActiveProcessorCount=3 -Xmx2G -cp ".;$cp" NeighborhoodVectors mines.bin --mines
     if ($LASTEXITCODE) { throw "Stock mineshaft square failed" }
+    foreach ($name in 'vegetation','vegetation-zero') {
+        & "$env:JAVA_HOME/bin/java" -XX:ActiveProcessorCount=3 -Xmx2G -cp ".;$cp" NeighborhoodVectors "$name.bin" "--$name"
+        if ($LASTEXITCODE) { throw "Stock $name square failed" }
+    }
 } finally {
     Pop-Location
 }
@@ -252,7 +289,9 @@ $env:CRABGEN_PLANT_NEIGHBORHOODS = Join-Path $run.FullName plants.bin
 $env:CRABGEN_FEATURE_SQUARE = Join-Path $run.FullName pilot.bin
 $env:CRABGEN_ROOM_SQUARE = Join-Path $run.FullName rooms.bin
 $env:CRABGEN_MINE_SQUARE = Join-Path $run.FullName mines.bin
-cargo test -p crabgen-java-26-4 --locked --release --lib neighborhood:: -- --include-ignored --nocapture
+$env:CRABGEN_VEGETATION_SQUARE = Join-Path $run.FullName vegetation.bin
+$env:CRABGEN_VEGETATION_ZERO = Join-Path $run.FullName vegetation-zero.bin
+cargo test -p crabgen-java-26-4 --locked --release --lib neighborhood:: -- --include-ignored --nocapture --test-threads=2
 ```
 
 For a separate comparison with both stopped full saves, run

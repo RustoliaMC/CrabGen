@@ -1,8 +1,23 @@
-//! Small 26.4 feature codec primitives shared by block and column providers.
+//! Shared 26.4 feature codecs and deterministic position ordering.
 
 use crabgen_data::blocks::{BlockRegistry, Error, StateId};
 use crabgen_worldgen::random::{InvalidBound, RandomSource, WorldgenRandom, Xoroshiro};
 use serde_json::Value;
+
+// Java iterates HashSet<BlockPos> by bucket, keeping insertion order in
+// each list. This models non-treeified buckets of unique positions.
+pub(crate) fn order_positions(points: &mut [[i32; 3]]) {
+    let capacity = (points.len() * 4).div_ceil(3).next_power_of_two().max(16);
+    points.sort_by_key(|&[x, y, z]| {
+        let hash = z
+            .wrapping_mul(31)
+            .wrapping_add(y)
+            .wrapping_mul(31)
+            .wrapping_add(x)
+            .cast_unsigned();
+        ((hash ^ (hash >> 16)) as usize) & (capacity - 1)
+    });
+}
 
 /// Resolve a state encoded as a bare block ID or a record with properties.
 pub(crate) fn state(blocks: &BlockRegistry, raw: &Value) -> Result<StateId, Error> {
