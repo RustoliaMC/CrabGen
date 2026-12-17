@@ -40,7 +40,25 @@ pub struct Masks {
 }
 
 impl Masks {
-    pub(super) fn rows(&self) -> [&[u32; 32]; 4] {
+    /// Count only positions contained in the caller's local Z rows. This
+    /// separates requested terrain from additional support chunks.
+    #[must_use]
+    pub fn within(&self, rows: &[u32; 32]) -> Summary {
+        let [inserted, promoted, skipped_full, unchanged_partial] = self.rows().map(|mask| {
+            mask.iter()
+                .zip(rows)
+                .map(|(a, b)| (a & b).count_ones())
+                .sum()
+        });
+        Summary {
+            inserted,
+            promoted,
+            skipped_full,
+            unchanged_partial,
+        }
+    }
+
+    pub(in crate::save) fn rows(&self) -> [&[u32; 32]; 4] {
         [
             &self.inserted,
             &self.promoted,
@@ -54,7 +72,7 @@ impl Masks {
         (self.inserted[row] | self.promoted[row]) & (1 << (slot % 32)) != 0
     }
 
-    pub(super) fn valid(&self) -> bool {
+    pub(in crate::save) fn valid(&self) -> bool {
         let mut written = false;
         for index in 0..32 {
             let mut seen = 0;
@@ -135,6 +153,18 @@ impl<'a> Plan<'a> {
         classify::plan(session, dimension, records, baselines, timestamp, stop)
     }
 
+    /// Native dimension of all proposed records.
+    #[must_use]
+    pub const fn dimension(&self) -> Dimension {
+        self.base.scope.dimension
+    }
+
+    /// Region coordinate covered by this group.
+    #[must_use]
+    pub const fn region(&self) -> RegionPos {
+        self.base.scope.region
+    }
+
     /// SHA-256 identity of the input files and proposed changes.
     #[must_use]
     pub const fn token(&self) -> [u8; 32] {
@@ -150,16 +180,7 @@ impl<'a> Plan<'a> {
     /// Counts of selected and unchanged chunks.
     #[must_use]
     pub fn summary(&self) -> Summary {
-        let [inserted, promoted, skipped_full, unchanged_partial] = self
-            .masks()
-            .rows()
-            .map(|rows| rows.iter().map(|r| r.count_ones()).sum());
-        Summary {
-            inserted,
-            promoted,
-            skipped_full,
-            unchanged_partial,
-        }
+        self.masks().within(&[u32::MAX; 32])
     }
 
     /// Publish under the same locked world. Returns `None` when every

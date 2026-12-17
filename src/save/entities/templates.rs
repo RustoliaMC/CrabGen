@@ -29,13 +29,36 @@ impl DrownedAttributes {
         Self::draw_at(source, Difficulty::default())
     }
 
-    /// Draw private bonuses for a zombie on a fresh first day.
+    /// Draw the base private bonuses for a zombie. The public explicit
+    /// bonus format covers the initial day. Use [`Entity::drowned`] or
+    /// [`Entity::village`] for all clock-dependent modifiers.
     #[must_use]
     pub fn draw_at(source: &mut impl RandomSource, difficulty: Difficulty) -> Self {
+        ZombieBonuses::draw_at(source, difficulty).attributes
+    }
+}
+
+/// Extra modifier for older worlds, alongside the public first-day inputs.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct ZombieBonuses {
+    pub(super) attributes: DrownedAttributes,
+    pub(super) follow_range: Option<f64>,
+}
+
+impl From<DrownedAttributes> for ZombieBonuses {
+    fn from(attributes: DrownedAttributes) -> Self {
+        Self {
+            attributes,
+            follow_range: None,
+        }
+    }
+}
+
+impl ZombieBonuses {
+    pub(super) fn draw_at(source: &mut impl RandomSource, difficulty: Difficulty) -> Self {
         let reinforcements = source.next_double() * f64::from(0.1_f32);
         let knockback = source.next_double() * f64::from(0.05_f32);
-        // The first-day multiplier is too low for the extra follow-range bonus.
-        source.next_double();
+        let extra = source.next_double() * 1.5 * f64::from(difficulty.multiplier());
         let leader = (source.next_float() < difficulty.multiplier() * 0.05).then(|| {
             [
                 source.next_double() * 0.25 + 0.5,
@@ -43,9 +66,12 @@ impl DrownedAttributes {
             ]
         });
         Self {
-            reinforcements,
-            knockback,
-            leader,
+            attributes: DrownedAttributes {
+                reinforcements,
+                knockback,
+                leader,
+            },
+            follow_range: (extra > 1.0).then_some(extra),
         }
     }
 
@@ -156,8 +182,8 @@ impl Entity<'static> {
     /// Rejects nonfinite spawn traits.
     pub fn drowned(at: [i32; 3], uuid: [i32; 4], profile: Drowned) -> Result<Self, Error> {
         let private =
-            DrownedAttributes::stable_for(b"CrabGen/drowned/v1\0", uuid, profile.zombie.difficulty);
-        Self::drowned_with(at, uuid, profile, private)
+            ZombieBonuses::stable_for(b"CrabGen/drowned/v1\0", uuid, profile.zombie.difficulty);
+        Self::drowned_profile(at, uuid, profile, private)
     }
 
     /// As [`Self::drowned`] with explicit entity-private bonuses.
@@ -170,6 +196,15 @@ impl Entity<'static> {
         uuid: [i32; 4],
         profile: Drowned,
         private: DrownedAttributes,
+    ) -> Result<Self, Error> {
+        Self::drowned_profile(at, uuid, profile, private.into())
+    }
+
+    pub(super) fn drowned_profile(
+        at: [i32; 3],
+        uuid: [i32; 4],
+        profile: Drowned,
+        private: ZombieBonuses,
     ) -> Result<Self, Error> {
         let [x, y, z] = at.map(f64::from);
         let mut fields = Mob {
@@ -246,13 +281,44 @@ pub(super) fn stack(id: &str) -> Tag {
     ]))
 }
 
+fn extend_range(entries: &mut [Tag], amount: f64) -> Result<(), Error> {
+    for entry in entries {
+        let Tag::Compound(attribute) = entry else {
+            continue;
+        };
+        if attribute.get("id").and_then(Tag::as_str) == Some("minecraft:follow_range") {
+            let Some(Tag::List(TagType::Compound, modifiers)) = attribute.get_mut("modifiers")
+            else {
+                return Err(Error::Mob("follow_range.modifiers"));
+            };
+            modifiers.push(Tag::Compound(Compound::from([
+                (
+                    "id".into(),
+                    Tag::String("minecraft:zombie_random_spawn_bonus".into()),
+                ),
+                ("amount".into(), Tag::Double(amount)),
+                (
+                    "operation".into(),
+                    Tag::String("add_multiplied_total".into()),
+                ),
+            ])));
+            return Ok(());
+        }
+    }
+    Err(Error::Mob("follow_range"))
+}
+
 pub(super) fn zombie_attributes(
     fields: &mut Compound,
-    private: DrownedAttributes,
+    bonuses: ZombieBonuses,
 ) -> Result<(), Error> {
     let Some(Tag::List(_, entries)) = fields.get_mut("attributes") else {
         return Err(Error::Mob("attributes"));
     };
+    if let Some(amount) = bonuses.follow_range {
+        extend_range(entries, amount)?;
+    }
+    let private = bonuses.attributes;
     if !(0.0..f64::from(0.1_f32)).contains(&private.reinforcements)
         || !(0.0..f64::from(0.05_f32)).contains(&private.knockback)
     {

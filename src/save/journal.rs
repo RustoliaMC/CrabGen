@@ -19,6 +19,7 @@ use super::{
 };
 use crate::{action::Cancellation, profile::Dimension};
 use crabgen_anvil::{ChunkPos, RegionPos};
+pub(super) use files::source_identity;
 use files::{Files, Key};
 use ledger::Ledger;
 use std::{
@@ -308,6 +309,7 @@ impl Receipt {
     /// Rejects a missing, different or damaged receipt, changed destination,
     /// ownership loss and cleanup errors. Recovery can retry interrupted cleanup.
     pub fn acknowledge(&self, session: &mut Session) -> Result<(), Error> {
+        reject_expansion(session.root())?;
         transaction::acknowledge(session, self)
     }
 }
@@ -348,5 +350,37 @@ pub fn pending(root: &Path) -> Result<bool, Error> {
 /// Stops on ownership loss, conflicting file identities, missing rollback
 /// material, unknown transaction data and I/O failures.
 pub fn recover(session: &mut Session) -> Result<Recovery, Error> {
+    reject_expansion(session.root())?;
     transaction::recover(session)
+}
+
+fn reject_expansion(root: &Path) -> Result<(), Error> {
+    if super::expansion::pending(root).map_err(|_| Error::Invalid(root.to_owned()))? {
+        return Err(Error::Pending(root.to_owned()));
+    }
+    Ok(())
+}
+
+pub(super) fn recover_expansion(
+    session: &mut Session,
+    id: [u8; 16],
+    token: [u8; 32],
+    region: RegionPos,
+) -> Result<Recovery, Error> {
+    let dir = session.root().join(DIRECTORY);
+    if let Some((_, ledger)) = disk::Workspace::read(&dir)?.marker {
+        let receipt = ledger.receipt();
+        if receipt.id != id
+            || receipt.token != token
+            || receipt.region != region
+            || receipt.operation != Operation::Append
+        {
+            return Err(Error::Pending(dir));
+        }
+    }
+    transaction::recover(session)
+}
+
+pub(super) fn acknowledge_expansion(session: &mut Session, receipt: &Receipt) -> Result<(), Error> {
+    transaction::acknowledge(session, receipt)
 }

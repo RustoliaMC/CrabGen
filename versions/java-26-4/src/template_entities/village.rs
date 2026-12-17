@@ -307,7 +307,7 @@ fn zombie(
 ) -> Result<VillageProfile, Error> {
     let (baby, mut zombie) = super::zombie_rolls(region, difficulty, farm)?;
     zombie.armor = Armor::draw(difficulty, region)?;
-    let probability = if difficulty == Difficulty::Hard {
+    let probability = if difficulty.base() == Difficulty::Hard {
         0.05
     } else {
         0.01

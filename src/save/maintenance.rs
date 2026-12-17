@@ -254,7 +254,13 @@ impl Plan {
 /// # Errors
 /// Rejects unknown, unsafe or unreadable transaction directories.
 pub fn pending(root: &Path) -> Result<bool, Error> {
-    Ok(checkpoint::pending(root)? || journal::pending(root)?)
+    Ok(checkpoint_pending(root)?
+        || journal::pending(root)?
+        || super::expansion::pending(root).map_err(|_| Error::Invalid(root.to_owned()))?)
+}
+
+pub(super) fn checkpoint_pending(root: &Path) -> Result<bool, Error> {
+    checkpoint::pending(root)
 }
 
 /// Resolve the active group and retire the interrupted request.
@@ -264,5 +270,10 @@ pub fn pending(root: &Path) -> Result<bool, Error> {
 /// Rejects conflicting worlds, damaged checkpoints, unrelated transactions
 /// and any failure to recover, record or retire committed work.
 pub fn recover(session: &mut Session) -> Result<Option<Progress>, Error> {
+    if super::expansion::pending(session.root())
+        .map_err(|_| Error::Invalid(session.root().to_owned()))?
+    {
+        return Err(Error::Unowned(session.root().to_owned()));
+    }
     checkpoint::recover(session)
 }

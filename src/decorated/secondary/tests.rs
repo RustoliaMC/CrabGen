@@ -1,10 +1,8 @@
 //! Match the direct stock requests from `ChunkStatusVectors.java`.
 use super::*;
-use crate::{
-    palette::{Kind, Palette},
-    save::fresh::Difficulty,
-};
+use crate::palette::{Kind, Palette};
 use crabgen_anvil::{ChunkPos, Region};
+use crabgen_java_26_4::spawn_traits::Difficulty;
 use crabgen_scheduler::Pool;
 use std::{collections::BTreeMap, env, path::PathBuf};
 

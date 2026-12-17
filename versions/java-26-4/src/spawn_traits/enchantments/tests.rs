@@ -3,8 +3,8 @@ use crabgen_nbt::{Limits, decode};
 use crabgen_worldgen::random::Xoroshiro;
 use std::{env, fs};
 
-fn inputs() -> Compound {
-    let bytes = fs::read(env::var_os("CRABGEN_DIFFICULTY").unwrap()).unwrap();
+fn inputs(variable: &str) -> Compound {
+    let bytes = fs::read(env::var_os(variable).unwrap()).unwrap();
     decode(
         &bytes,
         Limits {
@@ -46,7 +46,17 @@ fn identify(id: &str) -> (Kind, i32) {
 #[test]
 #[ignore = "requires CRABGEN_DIFFICULTY from DifficultyVectors.java"]
 fn stock_equipment() {
-    let root = inputs();
+    check_equipment("CRABGEN_DIFFICULTY", [32, 736, 6144]);
+}
+
+#[test]
+#[ignore = "requires CRABGEN_AGED_DIFFICULTY from DifficultyVectors.java --aged"]
+fn stock_aged_equipment() {
+    check_equipment("CRABGEN_AGED_DIFFICULTY", [96, 3552, 18_432]);
+}
+
+fn check_equipment(variable: &str, expected_counts: [usize; 3]) {
+    let root = inputs(variable);
     let rows = root["rows"].as_list().unwrap();
     let mut counts = [0; 3];
     for row in rows {
@@ -55,6 +65,14 @@ fn stock_equipment() {
             continue;
         };
         let (kind, value) = identify(id);
+        let difficulty = match row.get("multiplier") {
+            Some(Tag::Float(m)) if *m <= 0.25 && m.to_bits() != 0.125_f32.to_bits() => {
+                Difficulty::Normal.with_multiplier(*m).unwrap()
+            }
+            Some(Tag::Float(m)) => Difficulty::Hard.with_multiplier(*m).unwrap(),
+            None => Difficulty::Hard,
+            _ => panic!("unexpected multiplier"),
+        };
         counts[0] += 1;
         assert_eq!(row["value"], Tag::Int(value), "{id}");
         for (index, choices) in row["choices"].as_list().unwrap().iter().enumerate() {
@@ -73,20 +91,20 @@ fn stock_equipment() {
         }
         for (seed, roll) in row["rolls"].as_list().unwrap().iter().enumerate() {
             let mut random = Xoroshiro::new(i64::try_from(seed).unwrap());
-            let got = Upgrade::roll(kind, value, &mut random).unwrap();
+            let got = Upgrade::roll(kind, value, difficulty, &mut random).unwrap();
             let want = roll.as_compound().unwrap();
             assert_eq!(want["levels"], Tag::Compound(got.levels()), "{id} {seed}");
             assert_eq!(want["after"], Tag::Long(random.next_long()), "{id} {seed}");
             counts[2] += 1;
         }
     }
-    assert_eq!(counts, [32, 736, 6144]);
+    assert_eq!(counts, expected_counts);
 }
 
 #[test]
 #[ignore = "requires CRABGEN_DIFFICULTY from DifficultyVectors.java"]
 fn stock_peaceful_creation() {
-    let root = inputs();
+    let root = inputs("CRABGEN_DIFFICULTY");
     let rows = root["rows"].as_list().unwrap();
     let expected = rows[0].as_compound().unwrap()["peaceful"]
         .as_compound()
@@ -128,7 +146,7 @@ fn stock_peaceful_creation() {
 #[test]
 fn hard_gold_boots_match_the_four_enchantment_stock_roll() {
     let mut random = Xoroshiro::new(143);
-    let got = Upgrade::roll(Kind::Boots, 25, &mut random).unwrap();
+    let got = Upgrade::roll(Kind::Boots, 25, Difficulty::Hard, &mut random).unwrap();
     let expected = [
         ("minecraft:unbreaking", 1),
         ("minecraft:feather_falling", 2),
@@ -138,6 +156,26 @@ fn hard_gold_boots_match_the_four_enchantment_stock_roll() {
     .map(|(id, level)| (id.to_owned(), Tag::Int(level)));
     assert_eq!(got.levels(), Compound::from(expected));
     assert_eq!(random.next_long(), 5_013_179_073_569_388_584);
+}
+
+#[test]
+fn three_clock_profiles_match_stock_rolls_at_seed_five() {
+    for (base, multiplier, levels) in [
+        (Difficulty::Normal, f32::from_bits(0x3b88_8800), [2, 2, 2]),
+        (Difficulty::Normal, 0.25, [2, 3, 2]),
+        (Difficulty::Hard, 0.875, [3, 4, 3]),
+    ] {
+        let difficulty = base.with_multiplier(multiplier).unwrap();
+        let mut random = Xoroshiro::new(5);
+        let got = Upgrade::roll(Kind::Boots, 25, difficulty, &mut random).unwrap();
+        let expected = ["unbreaking", "feather_falling", "protection"]
+            .into_iter()
+            .zip(levels)
+            .map(|(name, level)| (format!("minecraft:{name}"), Tag::Int(level)))
+            .collect();
+        assert_eq!(got.levels(), expected);
+        assert_eq!(random.next_long(), 4_199_551_663_419_207_785);
+    }
 }
 
 #[test]

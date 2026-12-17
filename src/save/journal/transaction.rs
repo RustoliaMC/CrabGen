@@ -13,13 +13,16 @@ use crabgen_anvil::{Limits, RegionEdit};
 use std::{fs, path::Path};
 
 pub(super) fn apply(session: &Session, plan: &Plan, stop: &Cancellation) -> Result<Receipt, Error> {
-    execute(session, plan, None, stop, || prepare(session, plan, stop))
+    execute(session, plan, None, None, stop, || {
+        prepare(session, plan, stop)
+    })
 }
 
 pub(super) fn execute(
     session: &Session,
     plan: &Plan,
     addition: Option<Addition>,
+    ticket: Option<[u8; 16]>,
     stop: &Cancellation,
     prepare: impl FnOnce() -> Result<(Stores, Files), Error>,
 ) -> Result<Receipt, Error> {
@@ -27,8 +30,13 @@ pub(super) fn execute(
     verify_world(session, plan)?;
     let root = session.root();
     let dir = root.join(DIRECTORY);
-    let mut id = [0; 16];
-    getrandom::fill(&mut id)?;
+    let id = if let Some(id) = ticket {
+        id
+    } else {
+        let mut id = [0; 16];
+        getrandom::fill(&mut id)?;
+        id
+    };
     let mut ledger = Ledger {
         id,
         plan: plan.clone(),

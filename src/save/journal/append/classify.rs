@@ -164,10 +164,12 @@ impl Sources {
 fn rank(status: &Status) -> Option<u8> {
     match status {
         Status::Absent => Some(0),
-        Status::Partial(stage) if stage == "minecraft:terrain" => Some(1),
-        Status::Partial(stage) if stage == "minecraft:initialize_light" => Some(2),
+        Status::Partial(stage) if stage == "minecraft:structure_starts" => Some(1),
+        Status::Partial(stage) if stage == "minecraft:noise_biomes" => Some(2),
+        Status::Partial(stage) if stage == "minecraft:terrain" => Some(3),
+        Status::Partial(stage) if stage == "minecraft:initialize_light" => Some(4),
         Status::Partial(_) => None,
-        Status::Full => Some(3),
+        Status::Full => Some(5),
     }
 }
 
