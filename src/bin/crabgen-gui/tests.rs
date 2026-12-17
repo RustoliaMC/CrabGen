@@ -80,6 +80,7 @@ fn all_screens_fit_supported_widths() {
         let mut app = Desktop::default();
         app.form.seeded = true;
         app.form.world = "A test world".into();
+        app.form.creation.parent = "My worlds".into();
         app.form.expected_seed = i64::MIN.to_string();
         app.form.cache = "My data".into();
         for mode in Mode::ALL {
@@ -95,4 +96,40 @@ fn all_screens_fit_supported_widths() {
             }
         }
     }
+}
+
+#[test]
+fn create_controls_hold_the_resolved_seed_and_copy_the_destination() {
+    let ctx = Context::default();
+    theme::configure(&ctx);
+    let mut app = Desktop::default();
+    app.form.cache = "Local data".into();
+    app.form.creation.parent = "Worlds".into();
+    frame(&ctx, &mut app, vec![], 1030.0);
+    click(&ctx, &mut app, "Create");
+    click(&ctx, &mut app, "Start spawn search in the center chunk");
+    click(&ctx, &mut app, "Generate structures");
+    click(&ctx, &mut app, "Random");
+    let Some(Request::Create(job)) = app.last.as_ref() else {
+        panic!("Missing create request")
+    };
+    assert!(job.spawn_at_center);
+    assert!(!job.structures);
+    assert_eq!(
+        job.world,
+        std::path::Path::new("Worlds").join("CrabGen world")
+    );
+    let expected = Shell::local()
+        .render(&Request::Create(job.clone()))
+        .unwrap();
+    let output = click(&ctx, &mut app, "Copy command");
+    assert!(
+        output
+            .platform_output
+            .commands
+            .iter()
+            .any(|cmd| matches!(cmd,egui::OutputCommand::CopyText(text) if *text == expected))
+    );
+    app.form.creation.name = "../other".to_owned();
+    assert!(app.form.request().is_err());
 }

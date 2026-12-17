@@ -76,3 +76,57 @@ fn camp_dispatch_saves_both_cushions() {
     assert_eq!(cushions.len(), 2);
     assert_ne!(cushions[0]["UUID"], cushions[1]["UUID"]);
 }
+
+#[test]
+fn spawn_only_reads_requested_full_targets() {
+    let plan = ChunkPlan::square(16, -8, 8).unwrap();
+    let grid = Grid::new(&plan).unwrap();
+    assert!(grid.is_target([-1, 0]));
+    for at in [
+        [0, 0],
+        [-2, 0],
+        [-1, -1],
+        [-1, 1],
+        [0, 1000],
+        [i32::MIN, i32::MAX],
+    ] {
+        assert!(!grid.is_target(at));
+    }
+    let origin = spawn::Origin::near([-1, 15]).unwrap();
+    assert_eq!(origin.chunk(), [-1, 0]);
+    assert!(spawn::Origin::near([i32::MAX, 0]).is_err());
+}
+
+#[test]
+#[ignore = "requires the verified 26.4 cache with reports"]
+fn climate_search_uses_live_negative_chunk_across_worker_counts() {
+    let data = DataPack::open(std::env::var_os("CRABGEN_DATA").unwrap()).unwrap();
+    let stop = Cancellation::default();
+    let trial = Trial {
+        seed: 0,
+        structures: true,
+        plan: ChunkPlan::square(64, 0, 0).unwrap(),
+    };
+    for threads in [1, 3] {
+        let mut pool = Pool::new(threads, 1, 24 << 20).unwrap();
+        let (result, spawn) = trial
+            .with_spawn(&data, &mut pool, &stop, SpawnSearch::Climate, |_| ())
+            .unwrap();
+        // The two-processor stock run has this oak canopy. The first
+        // six-processor run instead reached Y 70 on birch at this X/Z.
+        assert_eq!(spawn.block, [-32, 69, 0]);
+        assert_eq!(spawn.inspected, 1);
+        assert!(!spawn.fallback);
+        assert_eq!(result.records.len(), 16);
+        assert!(matches!(
+            trial.with_spawn(
+                &data,
+                &mut pool,
+                &stop,
+                SpawnSearch::Near([2048, 32]),
+                |_| ()
+            ),
+            Err(Error::SpawnOutside([128, 2]))
+        ));
+    }
+}

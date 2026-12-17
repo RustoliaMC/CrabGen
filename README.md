@@ -1,13 +1,16 @@
 # CrabGen
 
-CrabGen plans squares, benchmarks terrain generation and checks existing
-vanilla Java 26.4 saves offline. Both the Rust CLI and [egui desktop](docs/user-guide/README.md#desktop-app)
-run without starting Minecraft or Java.
+CrabGen creates small Minecraft Java 26.4 Overworld saves, plans
+squares, benchmarks terrain and checks existing saves offline. Both
+the Rust CLI and [egui desktop](docs/user-guide/README.md#desktop-app)
+run without starting Minecraft or Java once the cache is ready.
 
 **Early development.** Use [inspect and verify](docs/user-guide/commands.md#inspect-and-verify)
 to check a stopped normal Overworld. The [terrain benchmark](docs/user-guide/commands.md#benchmark)
-generates carved terrain in memory using a prepared local cache. Creating
-playable saves and editing existing saves are still planned.
+generates carved terrain in memory using a prepared local cache.
+[Create](docs/user-guide/commands.md#create) is experimental. Some
+placements are missing and generated blocks can differ from vanilla.
+Existing saves remain read-only.
 
 ## Try the planner
 
@@ -42,6 +45,21 @@ The default build stays headless.
 
 See the [user guide](docs/user-guide/README.md) for build instructions and
 the [command reference](docs/user-guide/commands.md) for limits and examples.
+
+## Create a test world
+
+Prepare the [local 26.4 cache with reports](docs/project/version-data.md#prepare-a-cache)
+once with your server JAR, Python and Java 25. Choose a new destination.
+The example generates a normal Overworld square at the origin and
+verifies the saved records before exposing `level.dat`.
+
+```sh
+cargo run --release --locked -- create my-world 512 --data test/runs/data-dev/26.4 --seed 0 --threads 4
+```
+
+The experiment is limited to 32 chunks on each axis. See the
+[desktop steps](docs/user-guide/README.md#create-a-test-world) and
+[remaining parity gaps](docs/project/decorated.md#integrating-villages-and-abandoned-camps).
 
 ## Road to offline generation
 

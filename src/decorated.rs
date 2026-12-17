@@ -13,7 +13,7 @@ use crabgen_data::DataPack;
 use crabgen_java_26_4::{
     light,
     neighborhood::{self, DecorationChunk, Features, Pass, StructurePass},
-    pieces, placement, poi, structures,
+    pieces, placement, poi, spawn, structures,
     terrain::{self, Terrain},
 };
 use crabgen_scheduler::{Cancellation, Job, Outcome, Pool};
@@ -22,6 +22,36 @@ use std::collections::BTreeSet;
 /// One layer for lighting, one for cross-chunk writes and one for reads.
 const HALO: i32 = 3;
 const LIMIT: i32 = 32;
+
+/// First candidate for the global spawn search.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SpawnSearch {
+    /// Derive the default location from the generator's climate.
+    #[default]
+    Climate,
+    /// Begin in the chunk containing this block X and Z.
+    Near([i32; 2]),
+}
+
+/// Active computation phase. No output is durable at this point.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Phase {
+    /// Prepare registry, placement and start geometry.
+    Prepare,
+    /// Compute carved blocks and prime heightmaps in parallel.
+    Terrain,
+    /// Apply feature and structure slots in deterministic order.
+    Decoration {
+        /// Finished center rows.
+        done: usize,
+        /// Total number of center rows.
+        total: usize,
+    },
+    /// Resolve spawn, light, populate and encode the target chunks.
+    Lighting,
+    /// Encode adjacent partial chunks.
+    Neighbors,
+}
 
 /// A bounded, non-publishing generation experiment.
 #[derive(Debug)]
@@ -54,6 +84,17 @@ pub struct Report {
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
+    /// Failed to resolve spawn from the live terrain.
+    #[error(transparent)]
+    Spawn(#[from] spawn::Error),
+    /// Missing candidate in a bounded spawn search.
+    #[error(
+        "spawn search needs chunk {0:?} outside the selected square. Recenter the square or use --spawn-at-center"
+    )]
+    SpawnOutside([i32; 2]),
+    /// A linked structure would be missing from the save.
+    #[error("missing structure placement for {0}")]
+    Unplaced(String),
     /// Input too large or too close to the edge for all dependencies.
     #[error("trial needs at most 32 chunks per axis and room for all dependencies")]
     Bounds,
@@ -129,6 +170,68 @@ impl Grid {
             last,
             width: side(first[0], last[0])?,
             depth: side(first[1], last[1])?,
+        })
+    }
+
+    fn is_target(&self, at: [i32; 2]) -> bool {
+        (0..2).all(|i| (self.first[i] + HALO..=self.last[i] - HALO).contains(&at[i]))
+    }
+
+    fn origin(
+        &self,
+        data: &DataPack,
+        source: &Terrain,
+        search: Option<SpawnSearch>,
+    ) -> Result<Option<spawn::Origin>, Error> {
+        let origin = match search {
+            Some(SpawnSearch::Climate) => {
+                Some(spawn::Origin::find(data, source.biomes().router())?)
+            }
+            Some(SpawnSearch::Near(block)) => Some(spawn::Origin::near(block)?),
+            None => None,
+        };
+        if let Some(origin) = origin
+            && !self.is_target(origin.chunk())
+        {
+            return Err(Error::SpawnOutside(origin.chunk()));
+        }
+
+        Ok(origin)
+    }
+
+    fn decorate(
+        &self,
+        chunks: &mut [DecorationChunk],
+        features: &Features<'_>,
+        mut pass: Option<&mut StructurePass<'_>>,
+        stop: &Cancellation,
+        notify: &mut impl FnMut(Phase),
+    ) -> Result<usize, Error> {
+        let mut slots = 0;
+        let total = self.depth - 2;
+        for row in 0..total {
+            notify(Phase::Decoration { done: row, total });
+            check(stop)?;
+            let strip = &mut chunks[row * self.width..(row + 3) * self.width];
+            let events =
+                features.row_with_structures(strip, Pass::AllFeatures, pass.as_deref_mut())?;
+            slots += events.iter().map(Vec::len).sum::<usize>();
+        }
+
+        Ok(slots)
+    }
+    fn spawn(
+        &self,
+        origin: spawn::Origin,
+        rules: &spawn::Rules,
+        chunks: &[DecorationChunk],
+    ) -> Result<spawn::Spawn, Error> {
+        rules.search(origin, |at| {
+            // A partial neighbor lacks completed cross-boundary writes.
+            if !self.is_target(at) {
+                return Err(Error::SpawnOutside(at));
+            }
+            Ok(self.neighbors(chunks, at)?[4].terrain().blocks.as_slice())
         })
     }
 
@@ -224,6 +327,15 @@ where
 }
 
 impl Trial {
+    /// Check the bounded grid before allocating any terrain.
+    ///
+    /// # Errors
+    ///
+    /// Rejects more than 32 chunks per axis or insufficient border space.
+    pub fn validate_bounds(&self) -> Result<(), Error> {
+        Grid::new(&self.plan).map(|_| ())
+    }
+
     /// Generate the trial in memory without reading or writing a save.
     /// Budget the resident area separately from transient pool reservations.
     /// Each worker requires up to 8 MiB in per-task reservations in addition
@@ -239,9 +351,42 @@ impl Trial {
         pool: &mut Pool,
         stop: &Cancellation,
     ) -> Result<Report, Error> {
+        self.generate(data, pool, stop, None, |_| ())
+            .map(|(report, _)| report)
+    }
+
+    /// Select global spawn on the final blocks. Reject any missing linked
+    /// structure placement before encoding. This method writes no files.
+    ///
+    /// # Errors
+    ///
+    /// Fails as [`Self::run`] or if a required spawn candidate is outside
+    /// the target, a placement is missing or spawn inputs are invalid.
+    pub fn with_spawn(
+        &self,
+        data: &DataPack,
+        pool: &mut Pool,
+        stop: &Cancellation,
+        search: SpawnSearch,
+        notify: impl FnMut(Phase),
+    ) -> Result<(Report, spawn::Spawn), Error> {
+        let (report, spawn) = self.generate(data, pool, stop, Some(search), notify)?;
+        Ok((report, spawn.ok_or(Error::Incomplete("spawn"))?))
+    }
+
+    fn generate(
+        &self,
+        data: &DataPack,
+        pool: &mut Pool,
+        stop: &Cancellation,
+        search: Option<SpawnSearch>,
+        mut notify: impl FnMut(Phase),
+    ) -> Result<(Report, Option<spawn::Spawn>), Error> {
         let grid = Grid::new(&self.plan)?;
+        notify(Phase::Prepare);
         check(stop)?;
         let source = Terrain::overworld(data, self.seed)?;
+        let origin = grid.origin(data, &source, search)?;
         let features = Features::new(data, &source)?;
         let tile = if self.structures {
             let placements = placement::Placements::overworld(data)?;
@@ -250,6 +395,7 @@ impl Trial {
         } else {
             None
         };
+        notify(Phase::Terrain);
         let mut chunks = parallel(
             pool,
             stop,
@@ -274,14 +420,18 @@ impl Trial {
                     .with_templates(data, &source)
             })
             .transpose()?;
-        let mut slots = 0;
-        for row in 0..grid.depth - 2 {
-            check(stop)?;
-            let strip = &mut chunks[row * grid.width..(row + 3) * grid.width];
-            let events = features.row_with_structures(strip, Pass::AllFeatures, pass.as_mut())?;
-            slots += events.iter().map(Vec::len).sum::<usize>();
-        }
+        let slots = grid.decorate(&mut chunks, &features, pass.as_mut(), stop, &mut notify)?;
         let missing = pass.as_ref().map_or_default(|p| p.missing().clone());
+        if origin.is_some()
+            && let Some(id) = missing.first()
+        {
+            return Err(Error::Unplaced(id.clone()));
+        }
+        notify(Phase::Lighting);
+        check(stop)?;
+        let spawn = origin
+            .map(|origin| grid.spawn(origin, &spawn::Rules::load(data, source.blocks())?, &chunks))
+            .transpose()?;
         let context = Encoding {
             source: &source,
             grid: &grid,
@@ -292,14 +442,18 @@ impl Trial {
             points: poi::Rules::load(data, source.blocks())?,
         };
         let records = context.selected(&self.plan, pool, stop)?;
+        notify(Phase::Neighbors);
         let support = context.neighbors(pool, stop)?;
-        Ok(Report {
-            prepared: chunks.len(),
-            slots,
-            missing,
-            records,
-            support,
-        })
+        Ok((
+            Report {
+                prepared: chunks.len(),
+                slots,
+                missing,
+                records,
+                support,
+            },
+            spawn,
+        ))
     }
 }
 

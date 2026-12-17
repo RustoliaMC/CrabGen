@@ -1,8 +1,8 @@
 # CrabGen CLI command reference
 
 Use `plan` to calculate chunk coverage offline, `benchmark` to generate terrain
-in memory and `inspect` or `verify` to read a stopped save. All four run
-without starting Minecraft or changing a save.
+in memory, `create` to write a new experimental world and `inspect` or
+`verify` to read a stopped save. None starts Minecraft.
 
 These examples assume `crabgen` is on your PATH. If you are running from the
 repository root, replace `crabgen` with `cargo run --locked --`. See the
@@ -10,7 +10,7 @@ repository root, replace `crabgen` with `cargo run --locked --`. See the
 
 The [desktop app](README.md#desktop-app) has a tab for each command.
 **Copy command** includes explicit center coordinates and resolved seeds.
-For `inspect` and `verify`, it inserts `--` before the world directory so
+For `create`, `inspect` and `verify`, it inserts `--` before the world directory so
 that a folder name starting with a dash is treated as a path.
 
 ## Commands and options
@@ -18,6 +18,7 @@ that a folder name starting with a dash is treated as a path.
 | Invocation | Result |
 |---|---|
 | `crabgen plan <side> [<center-x> <center-z>] [options]` | Calculate inclusive chunk ranges and total count, optionally with world settings. |
+| `crabgen create <world> <side> [<center-x> <center-z>] --data <path> --seed <value> [options]` | Write a new experimental normal 26.4 Overworld. |
 | `crabgen benchmark <side> [<center-x> <center-z>] --data <path> --seed <value> [--threads <n>]` | Measure normal 26.4 Overworld terrain in memory. Repeat `--seed` or replace it with `--random-seed`. |
 | `crabgen inspect <world>` | Read vanilla 26.4 metadata and print the version, seed, preset and structure setting. |
 | `crabgen verify <world> <side> [<center-x> <center-z>] --seed <number> [--no-structures]` | Check a selected square of full Overworld chunks and report record counts. |
@@ -105,6 +106,44 @@ Chunk X -1..=0    Chunk Z 0..=0
 The square covers X from −9 through 6 and Z from 0 through 15. It crosses
 the X boundary at zero, so the selection touches two chunks.
 
+## create
+
+**Experimental.** Creates a fresh Java 26.4 normal Overworld from the
+[prepared data cache with reports](../project/version-data.md#prepare-a-cache).
+CrabGen uses native CPU workers. Vanilla parity is partial. Expect
+differences in vegetation, structures, lighting and entities. Unsupported
+feature, structure or creature paths can stop a request.
+
+```sh
+crabgen create my-world 512 --data test/runs/data-dev/26.4 --seed 0 --threads 4
+crabgen create distant 512 16384 16384 --data test/runs/data-dev/26.4 --seed 12345 --spawn-at-center --name "Distant Pilot" --threads 4
+```
+
+| Input | Behavior |
+|---|---|
+| `<world>` | New world directory below an existing parent on a local filesystem supporting hard links. An existing destination is refused even if empty. |
+| `<side> [<center-x> <center-z>]` | Same block coordinates and rounding as `plan`. Defaults to center (0, 0). At most 32 intersected chunks on each axis with space for eleven dependency chunks per edge. A 512-block side requires chunk-aligned centers. |
+| `--data <path>` | Required cache prepared with `--reports`. |
+| `--seed <value>` or `--random-seed` | Choose exactly one. Same signed number, text and blank rules as `plan`. Prints the resolved seed before generation. |
+| `--name <text>` | Display name, default `CrabGen world`. Rejects blank names or more than 65,535 Java modified UTF-8 bytes. |
+| `--threads <n>` | Positive number of CPU workers. Defaults to and is capped at available logical CPUs. |
+| `--no-structures` | Disable structures. Enabled by default. |
+| `--spawn-at-center` | Start the global spawn search in the center chunk. The default uses vanilla's climate origin. The search can move across chunks and must finish within the full selection. |
+
+The command reserves the destination, records the seed and writes staging
+files there. It reads back the terrain, entities and points of interest
+before publishing `level.dat` last. Allow memory for the whole selected
+area plus three supporting rings. Do not open the folder until the command
+succeeds. After an interruption or disk error, keep any incomplete
+directory separate and choose a fresh path for another attempt. There
+is no automatic resume.
+
+Progress goes to standard error. Success prints the directory, seed,
+global spawn, structure setting, full and supporting counts, worker
+limit and elapsed time. The first example produced 1,024 full targets
+and 420 partial neighbors. [Verification](#inspect-and-verify) checks the
+full targets. It cannot prove parity.
+
 ## benchmark
 
 First [prepare the local 26.4 cache with reports](../project/version-data.md#prepare-a-cache).
@@ -168,8 +207,8 @@ It never regenerates or repairs missing chunks.
 | Exit code | Meaning | Stream |
 |---|---|---|
 | `0` | Requested report, help or version information printed successfully. | Standard output |
-| `1` | Save read or validation failure, seed mismatch, cache error or benchmark failure. | Standard error |
-| `2` | Unknown command, missing or invalid arguments, or out-of-bounds selection. | Standard error |
+| `1` | Save read or validation failure, seed mismatch, cache error, creation failure (including coverage limits) or benchmark failure. | Standard error |
+| `2` | Unknown command, missing or invalid arguments, or out-of-bounds planning selection. | Standard error |
 
 For example, `crabgen plan 0` exits with code 2 and prints
 

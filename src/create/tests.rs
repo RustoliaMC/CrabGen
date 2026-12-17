@@ -1,0 +1,173 @@
+use super::*;
+use std::fs;
+
+fn request(root: &Path) -> Request {
+    Request {
+        world: root.join("New 🦀 world"),
+        name: "New 🦀 world".into(),
+        data: root.join("missing-cache"),
+        area: Square {
+            side: 64,
+            center: [0, 0],
+        },
+        seed: 0,
+        structures: true,
+        spawn_at_center: false,
+        threads: NonZeroUsize::MIN,
+    }
+}
+
+fn trial() -> Trial {
+    Trial {
+        seed: i64::MIN,
+        structures: true,
+        plan: crate::ChunkPlan::square(16, 8, 8).unwrap(),
+    }
+}
+
+#[test]
+fn rejects_empty_or_occupied_destinations_even_before_loading_data() {
+    let root = tempfile::tempdir().unwrap();
+    let req = request(root.path());
+    fs::create_dir(&req.world).unwrap();
+    for occupied in [false, true] {
+        if occupied {
+            fs::write(req.world.join("level.dat"), b"user").unwrap();
+        }
+        assert!(matches!(
+            req.run(&Cancellation::default(), |_| ()),
+            Err(Error::Exists(_))
+        ));
+        assert_eq!(
+            fs::read_dir(&req.world).unwrap().count(),
+            usize::from(occupied)
+        );
+    }
+    assert_eq!(fs::read(req.world.join("level.dat")).unwrap(), b"user");
+}
+
+#[test]
+fn input_error_and_cancellation_release_only_empty_reservations() {
+    let root = tempfile::tempdir().unwrap();
+    let mut req = request(root.path());
+    let stop = Cancellation::default();
+    assert!(matches!(req.run(&stop, |_| ()), Err(Error::Data(_))));
+    assert!(!req.world.exists());
+    req.area.side = 513;
+    assert!(matches!(
+        req.run(&stop, |_| panic!()),
+        Err(Error::Generation(decorated::Error::Bounds))
+    ));
+    req.area.side = 64;
+    assert!(matches!(
+        req.run(&stop, |_| stop.cancel()),
+        Err(Error::Cancelled)
+    ));
+    assert!(!req.world.exists());
+}
+
+#[test]
+fn reservation_blocks_a_second_creator_and_keeps_unrelated_files() {
+    let root = tempfile::tempdir().unwrap();
+    let world = root.path().join("fresh");
+    let result = storage::reserve(&world, &trial(), |stage| {
+        let text = fs::read_to_string(stage.join("request.txt")).unwrap();
+        assert!(text.contains(&i64::MIN.to_string()));
+        assert!(!world.join(save::LEVEL).exists());
+        assert!(matches!(
+            storage::reserve(&world, &trial(), |_| Ok(())),
+            Err(Error::Exists(_))
+        ));
+        fs::write(world.join("keep"), "other owner").unwrap();
+        Err::<(), _>(Error::Cancelled)
+    });
+    assert!(matches!(result, Err(Error::Cancelled)));
+    assert_eq!(
+        fs::read_to_string(world.join("keep")).unwrap(),
+        "other owner"
+    );
+    assert_eq!(fs::read_dir(world).unwrap().count(), 1);
+}
+
+#[test]
+#[ignore = "requires the verified 26.4 cache with reports"]
+fn cancel_at_publication_then_create_and_reopen() {
+    let root = tempfile::tempdir().unwrap();
+    let mut req = request(root.path());
+    req.data = PathBuf::from(std::env::var_os("CRABGEN_DATA").unwrap());
+    req.threads = NonZeroUsize::new(3).unwrap();
+    let stop = Cancellation::default();
+    let result = req.run(&stop, |phase| {
+        assert!(!req.world.join(save::LEVEL).exists());
+        if phase == Progress::Publishing {
+            stop.cancel();
+        }
+    });
+    assert!(matches!(result, Err(Error::Cancelled)), "{result:?}");
+    assert!(!req.world.exists());
+    let report = req.run(&Cancellation::default(), |_| ()).unwrap();
+    assert_eq!(report.coverage.terrain, 16);
+    assert_eq!(report.neighbors, 84);
+    assert_eq!(report.spawn, [-32, 69, 0]);
+    assert_eq!(
+        save::verify(&req.world, report.settings, &req.area.plan().unwrap()).unwrap(),
+        report.coverage
+    );
+    assert_eq!(fs::read_dir(req.world).unwrap().count(), 3);
+}
+
+#[test]
+fn publication_never_replaces_an_existing_level_file() {
+    let root = tempfile::tempdir().unwrap();
+    let world = root.path().join("blocked");
+    let stop = Cancellation::default();
+    let metadata = fresh::metadata(WorldSettings::normal(0), "Test", [0, 64, 0]).unwrap();
+    let report = decorated::Report {
+        prepared: 1,
+        slots: 0,
+        missing: std::collections::BTreeSet::new(),
+        records: vec![],
+        support: vec![],
+    };
+    let failed = storage::reserve(&world, &trial(), |stage| {
+        let mut files = storage::write(stage, &report, &metadata, &stop)?;
+        files.compare(stage, &stop)?;
+        fs::write(world.join(save::LEVEL), b"created after reservation").unwrap();
+        files.publish(stage, &world)
+    });
+    assert!(matches!(failed, Err(Error::Io { .. })));
+    assert_eq!(
+        fs::read(world.join(save::LEVEL)).unwrap(),
+        b"created after reservation"
+    );
+}
+
+#[test]
+fn supporting_record_is_checked_before_publication() {
+    let root = tempfile::tempdir().unwrap();
+    let stop = Cancellation::default();
+    let metadata = fresh::metadata(WorldSettings::normal(0), "Test", [0, 64, 0]).unwrap();
+    let report = decorated::Report {
+        prepared: 1,
+        slots: 0,
+        missing: std::collections::BTreeSet::new(),
+        records: vec![],
+        support: vec![decorated::Record {
+            position: [-1, 0],
+            terrain: vec![1, 2, 3],
+            points: None,
+            entities: None,
+            creatures: 0,
+            carts: 0,
+            guardians: 0,
+            residents: 0,
+        }],
+    };
+    let mut files = storage::write(root.path(), &report, &metadata, &stop).unwrap();
+    let path = root.path().join(save::OVERWORLD).join("region/r.-1.0.mca");
+    fs::write(path, b"truncated").unwrap();
+    assert!(matches!(
+        files.compare(root.path(), &stop),
+        Err(Error::Region(_))
+    ));
+}

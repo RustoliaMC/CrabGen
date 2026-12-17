@@ -131,3 +131,26 @@ python test/vanilla/vanilla.py --out test/runs/spawn-dev/spiral-172 --seed 172 -
 python test/vanilla/vanilla.py --out test/runs/spawn-dev/spiral-225 --seed 225 --processors 3 --modes frozen --side 16 --center 40 -56 --accept-eula
 cargo run --release --locked -p crabgen -j 3 --example check_spawn -- test/runs/data-dev/26.4 test/runs/spawn-dev/spiral-172/01-frozen/world test/runs/spawn-dev/spiral-225/01-frozen/world
 ```
+
+## Live spawn on a bounded square
+
+[`Trial::with_spawn`](../../src/decorated.rs) resolves the origin first,
+runs the whole placement sweep, then scans the completed target blocks.
+Use `SpawnSearch::Climate` for vanilla's default or `SpawnSearch::Near`
+to begin the same spiral in an explicitly chosen chunk. Neither option
+reads an incomplete supporting chunk. A missing candidate is an error.
+The live path rejects linked structures with no placement handler.
+
+The integration test uses the 64-block square centered at (0, 0), seed
+zero, structures enabled. On Windows x86-64, one and three workers found
+(−32, 69, 0) on the first candidate. A separate 512-block trial has oak
+leaves at Y 66 through 68 in that column, matching the second stock run
+with two processors. The first six-processor reference has birch leaves
+at Y 68 and 69 and spawn at Y 70. The scan follows the actual canopy.
+Do not treat the spawn at either height as a universal seed fixture.
+
+Set `CRABGEN_DATA` to the verified 26.4 cache with reports and run
+
+```sh
+cargo test --release --locked -p crabgen --lib climate_search_uses_live_negative_chunk_across_worker_counts -- --ignored
+```

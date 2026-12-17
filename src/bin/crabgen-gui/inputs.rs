@@ -22,7 +22,12 @@ pub(super) fn fields(ui: &mut Ui, form: &mut Form) {
         });
         ui.horizontal_wrapped(|ui| {
             theme::note(ui, "Side");
-            for length in ["256", "512", "1024", "2048"] {
+            let choices = if form.mode == Mode::Create {
+                ["64", "128", "256", "512"]
+            } else {
+                ["256", "512", "1024", "2048"]
+            };
+            for length in choices {
                 if ui.selectable_label(form.side == length, length).clicked() {
                     length.clone_into(&mut form.side);
                 }
@@ -33,6 +38,7 @@ pub(super) fn fields(ui: &mut Ui, form: &mut Form) {
     match form.mode {
         Mode::Plan => plan(ui, form),
         Mode::Benchmark => benchmark(ui, form),
+        Mode::Create => create(ui, form),
         Mode::Inspect | Mode::Verify => world(ui, form),
         Mode::Versions => {
             theme::title(ui, "Available profiles");
@@ -128,13 +134,41 @@ fn folder(ui: &mut Ui, label: &str, value: &mut String) {
     });
 }
 
-fn benchmark(ui: &mut Ui, form: &mut Form) {
+fn create(ui: &mut Ui, form: &mut Form) {
+    theme::title(ui, "New normal Overworld");
+    ui.colored_label(CORAL, "Experimental · Partial vanilla parity");
+    theme::note(
+        ui,
+        "Up to 32 chunks per axis. Unsupported placements stop creation.",
+    );
+    folder(ui, "Parent folder", &mut form.creation.parent);
+    ui.label("World and new folder name");
+    ui.add(TextEdit::singleline(&mut form.creation.name).desired_width(f32::INFINITY));
+    resources(ui, form);
+    seed_field(ui, &mut form.creation.seed);
+    ui.checkbox(&mut form.structures, "Generate structures");
+    ui.checkbox(
+        &mut form.creation.spawn_at_center,
+        "Start spawn search in the center chunk",
+    );
+    if !form.creation.spawn_at_center {
+        theme::note(ui, "Default spawn must fit in the selected area.");
+    }
+}
+
+fn resources(ui: &mut Ui, form: &mut Form) {
     folder(ui, "26.4 data cache", &mut form.cache);
     ui.horizontal(|ui| {
         ui.label("CPU workers");
         ui.add(TextEdit::singleline(&mut form.threads).desired_width(56.0));
-        theme::note(ui, "Shared across seeds");
+        if form.mode == Mode::Benchmark {
+            theme::note(ui, "Shared across seeds");
+        }
     });
+}
+
+fn benchmark(ui: &mut Ui, form: &mut Form) {
+    resources(ui, form);
     seed_field(ui, &mut form.seed);
     let mut remove = None;
     for (i, seed) in form.extra.iter_mut().enumerate() {
