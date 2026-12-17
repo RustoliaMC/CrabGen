@@ -45,7 +45,8 @@ Check the [disk and spring](deposits.md) effects independently of generic
 [postprocessing marks](postprocess.md). Exercise [ice and snow](freeze.md)
 in isolation and after the combined pass. Compare [initial lighting](light.md) against
 a fresh stock relight of identical block states and retain the separate
-comparison with the stored light arrays.
+comparison with the stored light arrays. Verify [fresh POI records](poi.md)
+against stock section encoding and the occupied and absent slots of stopped saves.
 
 Use the [shared scheduler comparison](scheduler.md#evidence) to check
 one region and concurrent worlds against a serial in-memory reference.

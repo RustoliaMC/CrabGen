@@ -31,6 +31,7 @@ pub mod neighborhood;
 pub mod ores;
 pub mod pieces;
 pub mod placement;
+pub mod poi;
 pub mod portals;
 pub mod postprocess;
 pub mod rooms;

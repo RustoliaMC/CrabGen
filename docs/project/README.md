@@ -34,6 +34,7 @@ offline on **Windows and Linux x86-64**. Server-specific exports are
 | Encoding partial section fields and postprocessing requests | [Terrain records](terrain-records.md) and [stock checkpoint continuation](proto.md) |
 | Diagnosing pieces and planning decoration steps | [Fresh and saved structure inputs](structure-inputs.md), [template transforms](templates.md), [pieces and references](pieces.md), [mineshaft networks](mineshafts.md), [mineshaft placement](mineshaft-blocks.md), [monument placement](monument-blocks.md), [ruined portals](portals.md), [mansions](mansions.md), [jigsaw starts](jigsaw.md) and [decoration order and filters](decoration.md) |
 | Computing initial sky and block light | [Overworld lighting](light.md) |
+| Deriving fresh points of interest from final blocks | [Point records and tickets](poi.md) |
 | Applying configured features | [Nested placements](branches.md), [ores](ores.md), [lava lakes and sulfur pools](lake.md), [geodes](geode.md), [monster rooms](rooms.md), [underwater magma](magma.md), [simple blocks](simple-blocks.md), [block columns](columns.md), [trees](trees.md), [multiface growth](multiface.md), [icebergs](icebergs.md), [ice caves and dripstone](ice-caves.md), [lush caves](lush.md), [disks and springs](deposits.md), [ice and snow](freeze.md), [live neighborhoods](neighborhood.md) and [postprocessing](postprocess.md) |
 | Creating a new world's settings | [Fresh metadata](fresh-save.md) and [initial spawn](spawn.md) |
 | Multiple worlds, command workflows, recovery and local IPC | [Job management](job-management.md) |
