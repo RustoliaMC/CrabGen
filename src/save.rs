@@ -7,6 +7,7 @@ pub mod fresh;
 mod metadata;
 pub mod proto;
 mod record;
+pub mod session;
 pub mod terrain;
 
 pub use metadata::{GENERATION, LEVEL, Metadata, inspect};
