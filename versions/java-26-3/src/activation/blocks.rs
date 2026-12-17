@@ -32,6 +32,8 @@ impl Cell {
             // Only known full cubes with no relevant neighbor callback.
             "minecraft:stone"
             | "minecraft:deepslate"
+            | "minecraft:tuff"
+            | "minecraft:deepslate_iron_ore"
             | "minecraft:diorite"
             | "minecraft:granite"
             | "minecraft:andesite"

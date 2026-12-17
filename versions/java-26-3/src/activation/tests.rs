@@ -323,6 +323,23 @@ fn stock_window() {
     assert_eq!(changes, 32);
 }
 
+#[test]
+#[ignore = "requires stock CRABGEN_DATA_263 and CRABGEN_BUBBLE_STONE_263 captures"]
+fn stock_stone() {
+    let pack = DataPack::open_for(env::var_os("CRABGEN_DATA_263").unwrap(), "26.3").unwrap();
+    let rules = Rules::load(&BlockRegistry::load(&pack).unwrap()).unwrap();
+    let folder = PathBuf::from(env::var_os("CRABGEN_BUBBLE_STONE_263").unwrap());
+    for (z, visits) in [(1022, 262), (1023, 60)] {
+        let bytes = fs::read(folder.join(format!("1027.{z}.json"))).unwrap();
+        let case: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(case["version"], 2);
+        let marks: [Vec<u16>; 24] = serde_json::from_value(case["marks"].clone()).unwrap();
+        assert_eq!(marks.iter().map(Vec::len).sum::<usize>(), visits);
+        assert_eq!(case["changes"], json!([]));
+        assert_eq!(check_case(&rules, [1027, z], &case), Some(Plan::default()));
+    }
+}
+
 fn check_folder(variable: &str, mutable: bool) {
     let pack = DataPack::open_for(env::var_os("CRABGEN_DATA_263").unwrap(), "26.3").unwrap();
     let rules = Rules::load(&BlockRegistry::load(&pack).unwrap()).unwrap();

@@ -127,7 +127,7 @@ class BubbleTests(unittest.TestCase):
             bubble.window_cases(pilot, east, offset, trial(1023, seed=9))
 
     def test_sand_control_uses_only_the_pilot_and_requested_square(self):
-        args = SimpleNamespace(pilot=Path("pilot"), sand=True, window=False, square=[Path("square")])
+        args = SimpleNamespace(pilot=Path("pilot"), sand=True, window=False, stone=False, square=[Path("square")])
         pending = bubble.Trial(Path("p"), (1024, 1024), 12345, 1, "easy")
         final = bubble.Trial(Path("s"), (1024, 1024), 12345, 1, "easy")
         with patch.object(bubble, "trial", return_value=pending) as source, \
@@ -135,6 +135,22 @@ class BubbleTests(unittest.TestCase):
             self.assertEqual(bubble.select_cases(args), {(1023, 1026): (pending, [final])})
             source.assert_called_once_with(args.pilot.resolve())
             square.assert_called_once_with(args.square[0].resolve(), (1023, 1026))
+
+    def test_stone_controls_use_distance_two_from_the_eastern_pilot(self):
+        args = SimpleNamespace(east=Path("east"), stone=True, window=False, square=[Path("square")])
+        east = bubble.Trial(Path("e"), (1025, 1024), 12345, 1, "easy")
+        final = bubble.Trial(Path("s"), (1024, 1024), 12345, 1, "easy")
+        with patch.object(bubble, "trial", return_value=east) as source, \
+                patch.object(bubble, "square", return_value=final):
+            cases = bubble.select_cases(args)
+            self.assertEqual(set(cases), {(1027, 1022), (1027, 1023)})
+            for chunk, (pending, finals) in cases.items():
+                self.assertEqual(pending.distance(chunk), 2)
+                self.assertEqual(finals, [final])
+            source.assert_called_once_with(args.east.resolve())
+            source.return_value = final
+            with self.assertRaises(ValueError):
+                bubble.select_cases(args)
 
 
 if __name__ == "__main__":

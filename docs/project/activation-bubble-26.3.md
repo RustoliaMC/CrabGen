@@ -244,3 +244,28 @@ attempts. The separate sand run matched 21 sand ticks. Water and bubble
 column requests at the same position have separate queue keys. Unknown
 neighbor callbacks, unverified existing bubble columns and writes at
 horizontal chunk edges still defer activation.
+
+## Tuff and deepslate iron ore controls
+
+The eastern single-chunk trial also left two full chunks at distance two
+with pending source water. Use the same `--east` input as the window
+test and the frozen 512-block squares as final observations.
+
+```powershell
+.\.venv\Scripts\python.exe test/vanilla/live263_bubble.py --stone --square test/runs/live263/full-one/01-frozen --square test/runs/live263/full-one/02-frozen --square test/runs/live263/full-pilot/01-frozen --square test/runs/live263/full-pilot/02-frozen
+$env:CRABGEN_DATA_263 = (Resolve-Path test/runs/data-dev/26.3).Path
+$env:CRABGEN_BUBBLE_STONE_263 = (Resolve-Path test/runs/live263/bubble-stone).Path
+cargo test --locked --release -p crabgen-java-26-3 --lib activation::tests::stock_stone -- --ignored
+```
+
+| Chunk | Visits | Sampled cells | New support covered | Existing fluid ticks |
+| --- | ---: | ---: | --- | ---: |
+| 1027, 1022 | 262 | 726 | 6 tuff | 0 |
+| 1027, 1023 | 60 | 182 | 2 deepslate iron ore | 1 |
+
+The JVM replay made no changes and requested no ticks. All four squares
+matched the sparse final states, cleared marks and ordered queues. The
+second chunk kept its water tick at (16434, −25, 16371) with delay 0.
+The Rust transition reproduced the read and write traces and both
+outcomes. These two supports now qualify as solid in the verified rules.
+An unknown support can still defer the entire chunk.
