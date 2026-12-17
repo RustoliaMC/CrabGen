@@ -1,4 +1,7 @@
-//! Square world selections shared by the `CrabGen` CLI and future GUI.
+//! Offline world planning shared by the `CrabGen` CLI and desktop interface.
+
+pub mod profile;
+pub mod seed;
 
 use std::{fmt, ops::RangeInclusive};
 
@@ -25,8 +28,8 @@ impl fmt::Display for PlanError {
 
 impl std::error::Error for PlanError {}
 
-/// Inclusive chunk ranges covering a requested square in the Overworld.
-#[derive(Debug, PartialEq, Eq)]
+/// Inclusive chunk ranges covering a square in the selected dimension.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChunkPlan {
     x: RangeInclusive<i32>,
     z: RangeInclusive<i32>,

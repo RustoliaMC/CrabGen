@@ -56,6 +56,10 @@ If a shared type causes a cycle, move that type into the smallest neutral module
 The Anvil package must compile for a third-party consumer without CrabGen's
 application crates. Test this with a separate consumer of the packaged crate.
 
+The [Anvil](../../crates/crabgen-anvil/README.md), [NBT](../../crates/crabgen-nbt/README.md)
+and [generation primitives](../../crates/crabgen-worldgen/README.md) packages
+now exist. The remaining boundaries are proposed.
+
 The current `src/lib.rs` and `src/main.rs` remain the entry points until moving
 them serves a milestone. Preserve `ChunkPlan::square` behavior and the existing
 CLI while extracting the selection domain. Use workspace lint inheritance,

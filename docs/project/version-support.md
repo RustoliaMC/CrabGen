@@ -66,6 +66,20 @@ alone does not establish safe in-place editing of a server's existing saves.
 5. Pin the effective definition and identities to the job. If a saved world
    changes while paused, revalidate before resuming and reject stale work.
 
+## Planning inputs
+
+The [compiled registry](../../src/profile.rs) currently provides version
+identity, completed status and Overworld section bounds for 26.4. A
+test-only profile changes those rules to exercise version isolation.
+The [seed parser](../../src/seed.rs) uses the semantics of
+`WorldOptions.parseSeed` in the pinned server. Numeric vectors were checked
+by calling that method with JDK 25, including zero, both signed limits,
+overflow, whitespace, supplementary characters and mixed-script digits.
+Java parses decimal digits one UTF-16 unit at a time. The test for decimal
+digit ranges uses the zero code points returned by `Character.digit(c, 10)`
+for `char` values from 0 to 65535. A fresh seed uses the OS random source.
+The CLI can replay its printed value. Job persistence remains future work.
+
 ## Game implementation contract
 
 Compile each version as a Rust provider registered at startup. Keep hot sampling

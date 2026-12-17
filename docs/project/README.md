@@ -37,7 +37,11 @@ offline on **Windows and Linux x86-64**. Server-specific exports are
 | Component | Responsibility |
 |---|---|
 | [Rust library](../../src/lib.rs) | Validate square bounds, convert blocks to inclusive chunk ranges and count intersecting chunks. |
-| [CLI](../user-guide/commands.md) | Parse `plan` arguments, call `ChunkPlan::square` and print the result. |
+| [Game profiles](../../src/profile.rs) | Bind coverage to a dimension, version and resolved vanilla seed and settings. |
+| [CLI](../user-guide/commands.md) | Plan squares with optional world settings and list game versions. |
+| [NBT](../../crates/crabgen-nbt/README.md) | Read and write bounded binary data and compressed world metadata. |
+| [Anvil](../../crates/crabgen-anvil/README.md) | Validate region files, read chunk payloads and create fresh regions. |
+| [World generation primitives](../../crates/crabgen-worldgen/README.md) | Reproduce Java random streams and positional seed derivation with numeric reference tests. |
 | [Vanilla controller](../../test/vanilla/vanilla.py) | Drive fresh stock servers from the console in normal or frozen mode. |
 | [Save comparator](../../test/vanilla/compare.py) | Decode and compare the saved data for the requested coordinates across vanilla trials. |
 | [Historical HTML prototype](planner.html) | Explore early controls in a browser. Its sample command and diagram are historical design ideas only. |

@@ -3,15 +3,21 @@ name = "crabgen"
 version = "0.1.0"
 edition = "2024"
 license.workspace = true
-description = "Offline chunk planner for Minecraft Java Edition"
+description = "Offline world planning and generation tools for Minecraft Java Edition"
 repository = "https://github.com/RustoliaMC/CrabGen"
 publish = false
 
 [workspace]
 resolver = "3"
+members = ["crates/*"]
 
 [workspace.package]
 license = "GPL-3.0-only"
+
+[dependencies]
+clap = { version = "4.6", features = ["derive"] }
+crabgen-worldgen = { path = "crates/crabgen-worldgen" }
+getrandom = { version = "0.4", features = ["std"] }
 
 [lints]
 workspace = true
