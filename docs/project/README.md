@@ -32,7 +32,7 @@ offline on **Windows and Linux x86-64**. Server-specific exports are
 | Generating in-memory terrain and computing heights | [Terrain pass](terrain-26.4.md) and [heightmaps](heightmaps.md) |
 | Choosing structure candidates and applying selected terrain adjustments | [Structure sets](placement.md), [start eligibility](starts.md), [stronghold rings](rings.md) and [density adjustments](beardifier.md) |
 | Encoding partial section fields and postprocessing requests | [Terrain records](terrain-records.md) and [stock checkpoint continuation](proto.md) |
-| Diagnosing pieces and planning decoration steps | [Structure inputs](structure-inputs.md), [template transforms](templates.md), [pieces and references](pieces.md) and [decoration order and filters](decoration.md) |
+| Diagnosing pieces and planning decoration steps | [Structure inputs](structure-inputs.md), [template transforms](templates.md), [pieces and references](pieces.md), [mineshaft networks](mineshafts.md) and [decoration order and filters](decoration.md) |
 | Computing initial sky and block light | [Overworld lighting](light.md) |
 | Applying configured underground features | [Ore placement](ores.md) and [live neighborhoods](neighborhood.md) |
 | Creating a new world's settings | [Fresh metadata](fresh-save.md) |

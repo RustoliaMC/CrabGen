@@ -138,14 +138,15 @@ impl Pieces {
             "minecraft:ocean_ruin_warm" => layout.ruins(&self.warm)?,
             _ => return Err(Error::Unsupported(start.structure.clone())),
         }
-        Ok(Generated {
+        let bounds = layout
+            .bounds
+            .ok_or_else(|| Error::Config(start.structure.clone()))?;
+        Ok(Generated::new(
             chunk,
-            structure: start.structure.clone(),
-            bounds: layout
-                .bounds
-                .ok_or_else(|| Error::Config(start.structure.clone()))?,
-            children: layout.children,
-        })
+            start.structure.clone(),
+            bounds,
+            layout.children,
+        ))
     }
 }
 
@@ -159,6 +160,20 @@ pub struct Generated {
 }
 
 impl Generated {
+    pub(crate) fn new(
+        chunk: [i32; 2],
+        structure: String,
+        bounds: Bounds,
+        children: Vec<Compound>,
+    ) -> Self {
+        Self {
+            chunk,
+            structure,
+            bounds,
+            children,
+        }
+    }
+
     /// Chunk owning this start, in X, Z order.
     #[must_use]
     pub fn chunk(&self) -> [i32; 2] {

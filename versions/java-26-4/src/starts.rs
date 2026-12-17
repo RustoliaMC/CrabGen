@@ -1,7 +1,7 @@
 //! Normal Overworld structure choice and generation points for the seven
 //! center-height sets in [`SUPPORTED_SETS`]. This stage emits no pieces or NBT.
 
-mod choice;
+pub(crate) mod choice;
 #[cfg(test)]
 mod tests;
 
@@ -203,16 +203,20 @@ impl<'a> Starts<'a> {
         Ok(matches(y.div_euclid(4) * 4).then_some([x, y, z]))
     }
 
-    fn heights(&self, [x, z]: [i32; 2]) -> Result<Heights, Error> {
-        // NoiseBasedChunkGenerator.getBaseColumn uses a 1×384×1 density
-        // volume with no structure influence, carvers or surface materials.
-        let sampler = self.biomes.router().volume_sampler();
-        let mut fluids = Aquifer::new(self.seed, [x >> 4, z >> 4], &sampler)?;
-        classify_column(|y| {
-            let at = [x, y, z];
-            Ok(fluids.sample(at, sampler.density(at))?.0)
-        })
+    fn heights(&self, at: [i32; 2]) -> Result<Heights, Error> {
+        base_heights(self.seed, self.biomes, at)
     }
+}
+
+pub(crate) fn base_heights(seed: i64, biomes: &Biomes, [x, z]: [i32; 2]) -> Result<Heights, Error> {
+    // NoiseBasedChunkGenerator.getBaseColumn uses a 1×384×1 density
+    // volume with no structure influence, carvers or surface materials.
+    let sampler = biomes.router().volume_sampler();
+    let mut fluids = Aquifer::new(seed, [x >> 4, z >> 4], &sampler)?;
+    classify_column(|y| {
+        let at = [x, y, z];
+        Ok(fluids.sample(at, sampler.density(at))?.0)
+    })
 }
 
 impl Rule {
@@ -261,8 +265,8 @@ fn high_enough(
 }
 
 #[derive(Debug, PartialEq, Eq)]
-struct Heights {
-    surface: i32,
+pub(crate) struct Heights {
+    pub(crate) surface: i32,
     floor: i32,
 }
 

@@ -18,6 +18,8 @@ separately. For the in-memory encoder, compare [terrain record fields](terrain-r
 and ordered postprocessing lists. A candidate position does not guarantee a
 structure will start there. Check [weighted retries and generation points](starts.md)
 against stock structure decisions over both pilot squares and their neighbors.
+Compare [mineshaft child tags and packed references](mineshafts.md) before
+interpreting spawner changes in stopped saves.
 Check the [saved structure input replay](structure-inputs.md) for the
 frozen pilot neighbors. Check [template geometry](templates.md) against the
 stock block state and structure transforms. [Decoration scheduling](decoration.md)

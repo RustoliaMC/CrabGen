@@ -4,13 +4,13 @@ use super::Error;
 use crabgen_worldgen::random::{LegacyRandom, RandomSource, WorldgenRandom};
 
 #[derive(Debug)]
-pub(super) struct Choices<T> {
+pub(crate) struct Choices<T> {
     entries: Vec<(i32, T)>,
     total: i32,
 }
 
 impl<T> Choices<T> {
-    pub(super) fn new(entries: Vec<(i32, T)>) -> Result<Self, Error> {
+    pub(crate) fn new(entries: Vec<(i32, T)>) -> Result<Self, Error> {
         if entries.is_empty() {
             return Err(Error::Field("structures"));
         }
@@ -24,7 +24,7 @@ impl<T> Choices<T> {
         Ok(Self { entries, total })
     }
 
-    pub(super) fn select<U>(
+    pub(crate) fn select<U>(
         &self,
         seed: i64,
         [cx, cz]: [i32; 2],
