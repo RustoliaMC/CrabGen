@@ -198,6 +198,12 @@ pub enum Error {
     /// Maintenance failed or confirmation is stale.
     #[error(transparent)]
     Maintenance(#[from] save::maintenance::Error),
+    /// Expansion preflight or generation failed.
+    #[error(transparent)]
+    Expansion(#[from] crate::expand::Error),
+    /// The expansion checkpoint could not be inspected or recovered.
+    #[error(transparent)]
+    ExpansionRecovery(#[from] save::expansion::Error),
     /// A preview page is beyond the available region groups.
     #[error("Choose a maintenance page from 1 through {pages}")]
     Page {

@@ -1,14 +1,15 @@
 # CrabGen CLI command reference
 
 Use `plan` to calculate chunk coverage offline, `benchmark` to generate terrain
-in memory, `create` for a new experimental world, `batch` for several and `inspect` or
-`verify` to read a stopped save. None starts Minecraft.
+in memory, `create` for a new experimental world and `batch` for several.
+Use `inspect` or `verify` to read a stopped save and `expand` to fill an area
+in one. None starts Minecraft.
 
 These examples assume `crabgen` is on your PATH. If you are running from the
 repository root, replace `crabgen` with `cargo run --locked --`. See the
 [user guide](README.md) for build instructions.
 
-The [desktop app](README.md#desktop-app) groups `compact`, `trim` and
+The [desktop app](README.md#desktop-app) groups `expand`, `compact`, `trim` and
 `recover` under **Maintain**. **Copy command** includes explicit center
 coordinates and resolved seeds. For positional world directories it inserts
 `--` before the directory so a folder name starting with a dash is treated
@@ -28,9 +29,10 @@ as a path.
 | `crabgen inspect <world> --scan --region <x> <z> [options]` | Check the 1,024 chunk slots in one region. |
 | `crabgen inspect <world> --scan <selection-options> [options]` | Inspect a shaped selection and report missing terrain. |
 | `crabgen verify <world> <side> [<center-x> <center-z>] --seed <number> [--shape <name>] [--depth <z-length>] [--dimension <name>] [--preset <name>] [--no-structures]` | Check selected full chunks and report record counts. |
+| `crabgen expand <world> <selection-options> --data <path> [options]` | Preview generation of unfinished chunks in one dimension of a stopped world. |
 | `crabgen trim <world> <selection-options> [options]` | Preview removal of eligible chunks in one dimension. Defaults to outside the selection. |
 | `crabgen compact <world> [options]` | Preview reclaiming space across one dimension while retaining all records. |
-| `crabgen recover <world> [--confirm-recovery]` | Check for an interrupted maintenance operation or explicitly resolve it. |
+| `crabgen recover <world> [--confirm-recovery]` | Check for interrupted maintenance or expansion, or explicitly resolve it. |
 | `crabgen versions` | List recognized Minecraft versions, save data versions and supported operations. |
 | `crabgen`, `crabgen -h`, `crabgen --help` | Print usage and available commands. |
 | `crabgen <command> --help` | Print that command's arguments and options. |
@@ -380,6 +382,47 @@ Record counts can differ between trials. Verification does not check every
 registry ID, lighting, gameplay behavior or whether terrain matches the seed.
 It never regenerates or repairs missing chunks.
 
+## expand
+
+**Stop Minecraft, the server and other editors. Back up the entire save before
+confirming any changes.** Use an initialized, [supported 26.4 world](../project/session.md#writer-contract)
+on a local filesystem with working locks and hard links. Keep it stopped
+through publication. This experimental feature preserves existing full
+chunks and can leave seams in terrain, lighting or structures.
+
+The following examples are read-only.
+
+```sh
+crabgen expand my-world --side 128 --center -512 0 --data cache --threads 2
+crabgen expand my-world --shape circle --radius 4c --spawn --data cache --dry-run
+crabgen expand my-world --dimension nether --corners -128 0 -1 127 --data cache
+```
+
+| Option | Meaning |
+|---|---|
+| `<world>` | Existing folder containing `level.dat`. Generation inherits the saved seed, preset, structures, difficulty, game rules and dimension border. Spawn and bonus chest initialization never run again. |
+| `<selection-options>` | One [named shape and size or saved anchor](#shapes-and-saved-worlds), as for trim. Use at most 32 intersected chunks per axis and leave room for support chunks inside world limits. |
+| `--dimension <name>` | `overworld` (default), `nether` or `end`. Coordinates are in this dimension. A saved spawn must belong to it. |
+| `--data <path>` | Required [26.4 cache with reports](../project/version-data.md#prepare-a-cache). Preview records the path. Generation checks the cache. |
+| `--threads <n>` | Positive worker limit. Defaults to the available CPU count. |
+| `--dry-run` | Read-only preview, the default. No session marker or world files are created. |
+| `--confirm <token>` | Approve the entire current plan using all 64 hexadecimal digits. Incompatible with `--dry-run`. |
+
+The preview classifies both **Targets** and **Support** as full, partial or
+missing. Targets are requested at full status. Approval includes neighboring
+support records, which may be written outside the requested shape. Partial
+status does not guarantee that the chunk can advance. CrabGen checks proposed
+changes before publication and rejects unsupported or conflicting records.
+If every target is full, there is no work and no approval token.
+
+After checking all settings and coverage, repeat the exact command with
+`--confirm <token>` in place of `--dry-run`. Copy the digits following
+**Approval token** from the current preview. Changes to the request,
+including the cache path or worker count, or to relevant saved inputs
+require a new preview. There is no overwrite, regeneration or seed override
+switch. A stopped or failed run can leave committed region groups in place.
+Check [recovery](#recover-interrupted-work) before retrying.
+
 ## trim, compact and recover
 
 **Stop Minecraft and every editor. Make an independent backup first.**
@@ -453,7 +496,7 @@ Invalid, orphaned or incompatible records stop maintenance.
 ### Recover interrupted work
 
 A failure or cancellation can leave committed groups in place. To check
-for outstanding work, run `crabgen recover my-world`. If maintenance is
+for outstanding work, run `crabgen recover my-world`. If maintenance or expansion is
 pending, preserve a backup including the transaction files. With the
 world still stopped, `crabgen recover my-world --confirm-recovery`
 resolves the active transaction and retires the interrupted request.
@@ -470,7 +513,7 @@ lock, journal or checkpoint files to bypass an error. See
 | Exit code | Meaning | Stream |
 |---|---|---|
 | `0` | Requested report, help or version information printed successfully. Missing and partial terrain are normal `inspect` findings. | Standard output |
-| `1` | Save read or validation failure, corrupt, unsupported or orphaned scan records, stale approval, incomplete maintenance, recovery failure, seed mismatch, cache error, creation failure, incomplete batch or benchmark failure. | Standard error for preflight failures. Inspection reports, committed progress summaries and dispatched batch outcomes appear on standard output. |
+| `1` | Save read or validation failure, corrupt, unsupported or orphaned scan records, stale approval, incomplete maintenance or expansion, recovery failure, seed mismatch, cache error, creation failure, incomplete batch or benchmark failure. | Standard error for preflight failures. Inspection reports, committed progress summaries and dispatched batch outcomes appear on standard output. |
 | `2` | Unknown command, missing or invalid arguments, or out-of-bounds planning selection. | Standard error |
 
 For example, `crabgen plan 0` exits with code 2 and prints

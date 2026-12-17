@@ -23,8 +23,7 @@ fn run(cli: Cli) -> Result<ExitCode, Box<dyn Error>> {
             eprintln!("[{}] {state}", index + 1);
         }
         if let Progress::Maintenance(stage) = event
-            && (!matches!(stage, action::maintenance::Stage::Committed(_))
-                || start.elapsed() >= next)
+            && (stage.counts().is_none_or(|(done, total)| done == total) || start.elapsed() >= next)
         {
             eprintln!("{stage}");
             next = start.elapsed() + Duration::from_secs(1);
@@ -91,7 +90,14 @@ fn announce(request: &Request) -> Result<(), Box<dyn Error>> {
     }
     if let Request::Maintenance(job) = request {
         use action::maintenance::{Mode, Request as Maintenance};
-        if matches!(
+        if let Maintenance::Expand {
+            confirm: Some(_), ..
+        } = job
+        {
+            eprintln!(
+                "Experimental expansion. Keep the world stopped and an independent backup available. Seams are possible."
+            );
+        } else if matches!(
             job,
             Maintenance::Edit {
                 mode: Mode::Apply(_),

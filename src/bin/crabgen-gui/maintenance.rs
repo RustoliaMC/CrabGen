@@ -4,6 +4,7 @@ mod review;
 mod tests;
 
 use crate::{
+    form::Form,
     inputs,
     planning::{self, Planning},
     theme,
@@ -17,10 +18,11 @@ use crabgen::{
     save::maintenance::Side,
 };
 use eframe::egui::{TextEdit, Ui};
-use std::{num::NonZeroUsize, path::PathBuf};
+use std::num::NonZeroUsize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
+    Expand,
     Compact,
     Trim,
     Recover,
@@ -52,10 +54,15 @@ impl Default for Maintenance {
 }
 
 impl Maintenance {
+    pub(super) fn expanding(&self) -> bool {
+        self.kind == Kind::Expand
+    }
+
     pub(super) fn fields(&mut self, ui: &mut Ui, world: &mut String) {
         theme::title(ui, "Stopped world");
         inputs::folder(ui, "Folder containing level.dat", world);
         ui.horizontal_wrapped(|ui| {
+            ui.selectable_value(&mut self.kind, Kind::Expand, "Expand");
             ui.selectable_value(&mut self.kind, Kind::Compact, "Compact");
             ui.selectable_value(&mut self.kind, Kind::Trim, "Trim");
             ui.selectable_value(&mut self.kind, Kind::Recover, "Recover");
@@ -77,6 +84,15 @@ impl Maintenance {
                 ui,
                 "Repack all existing files in the chosen dimension. Keep all saved chunks.",
             );
+            return;
+        }
+        if self.expanding() {
+            theme::title(ui, "Expand the selected area");
+            theme::note(
+                ui,
+                "Uses the world's saved settings and keeps existing full chunks. The preview includes support chunks. Terrain and structures may have seams.",
+            );
+            planning::shape_fields(ui, &mut self.shape);
             return;
         }
         theme::title(ui, "Remove full chunks");
@@ -106,8 +122,25 @@ impl Maintenance {
         );
     }
 
-    pub(super) fn request(&self, world: PathBuf) -> Result<Request, String> {
+    pub(super) fn request(&self, form: &Form) -> Result<Request, String> {
+        let world = form.world_path()?;
         let change = match self.kind {
+            Kind::Expand => {
+                let (anchor, adjustment) = self.shape.resolve()?;
+                let (data, threads) = form.resources()?;
+                let request = maintenance::Expansion {
+                    world,
+                    data,
+                    dimension: self.dimension,
+                    threads,
+                    anchor,
+                    adjustment,
+                };
+                return Ok(Request::Maintenance(maintenance::Request::Expand {
+                    request,
+                    confirm: None,
+                }));
+            }
             Kind::Compact => Change::Compact,
             Kind::Recover => return Ok(Request::Maintenance(maintenance::Request::Pending(world))),
             Kind::Trim => {
@@ -139,6 +172,24 @@ impl Maintenance {
     }
 }
 
+pub(super) fn progress(ui: &mut Ui, stage: maintenance::Stage) {
+    let status = stage.to_string();
+    let Some((done, total)) = stage.counts() else {
+        ui.horizontal_wrapped(|ui| {
+            ui.spinner();
+            ui.label(status);
+        });
+        return;
+    };
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "Only the progress bar rounds. Exact counts appear in the label."
+    )]
+    let fraction = done as f32 / total.max(1) as f32;
+    ui.add(eframe::egui::ProgressBar::new(fraction).fill(theme::MINT));
+    theme::note(ui, status);
+}
+
 pub(super) fn arguments(
     job: &maintenance::Request,
     args: &mut Vec<String>,
@@ -151,6 +202,27 @@ pub(super) fn arguments(
         maintenance::Request::Recover(world) => {
             args.extend(["recover".into(), "--confirm-recovery".into()]);
             world
+        }
+        maintenance::Request::Expand { request, confirm } => {
+            let data = request
+                .data
+                .to_str()
+                .ok_or("Copy requires a Unicode path.")?;
+            args.extend([
+                "expand".into(),
+                format!("--data={data}"),
+                "--dimension".into(),
+                request.dimension.to_string(),
+                "--threads".into(),
+                request.threads.to_string(),
+            ]);
+            planning::anchor_args(args, &request.anchor, request.adjustment);
+            if let Some(token) = confirm {
+                args.extend(["--confirm".into(), token.to_string()]);
+            } else {
+                args.push("--dry-run".into());
+            }
+            &request.world
         }
         maintenance::Request::Edit {
             world,

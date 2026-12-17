@@ -5,6 +5,8 @@
 //! An interrupted run never resumes on its own.
 
 mod display;
+mod expansion;
+pub use expansion::{Expansion, ExpansionPreview};
 
 use super::{
     Cancellation, Error, Progress,
@@ -99,6 +101,13 @@ pub enum Request {
         /// Inspection or explicit mutation.
         mode: Mode,
     },
+    /// Inspect an expansion or apply a separately reviewed token.
+    Expand {
+        /// Shape, stopped save and generation resources.
+        request: Expansion,
+        /// Absence always selects a read-only preview.
+        confirm: Option<Token>,
+    },
     /// Read-only query for interrupted work.
     Pending(PathBuf),
     /// Resolve only the interrupted transaction in this world.
@@ -135,6 +144,14 @@ impl Preview {
 pub enum Report {
     /// Dry run with no session or writes.
     Preview(Preview),
+    /// Resolved geometry, settings and current coverage for expansion.
+    ExpansionPreview(Box<ExpansionPreview>),
+    /// Expansion publication result, possibly interrupted.
+    Expanded(crate::expand::Report),
+    /// World with an interrupted expansion checkpoint.
+    ExpansionPending(PathBuf),
+    /// Expansion recovery resolved or discarded its active group.
+    ExpansionRecovered(Option<Box<crate::save::expansion::Progress>>),
     /// Committed progress after publication or a cancellation.
     Applied(engine::Progress),
     /// Whether the save has a transaction or maintenance marker.
@@ -152,7 +169,11 @@ impl Report {
     /// True only when a requested publication ended before every group was saved.
     #[must_use]
     pub const fn interrupted(&self) -> bool {
-        matches!(self,Self::Applied(progress) if progress.completed<progress.total)
+        match self {
+            Self::Applied(progress) => progress.completed < progress.total,
+            Self::Expanded(report) => !report.completed(),
+            _ => false,
+        }
     }
 }
 
@@ -165,8 +186,28 @@ pub enum Stage {
     Revalidate,
     /// Durable publication of one more group.
     Committed(engine::Progress),
+    /// Current status of the expansion worker.
+    Expanding(crate::expand::Progress),
     /// Resolve an interrupted operation.
     Recovery,
+}
+
+impl Stage {
+    /// Completed and total work within this phase, for a progress bar.
+    /// Only committed region groups represent durable progress.
+    #[must_use]
+    pub const fn counts(self) -> Option<(u64, u64)> {
+        use crate::{decorated::Phase::Decoration, expand::Progress as ExpansionProgress};
+        match self {
+            Self::Expanding(
+                ExpansionProgress::Generating(Decoration { done, total })
+                | ExpansionProgress::Replaying(Decoration { done, total }),
+            ) => Some((done as u64, total as u64)),
+            Self::Expanding(ExpansionProgress::Committed(done, total)) => Some((done, total)),
+            Self::Committed(p) => Some((p.completed, p.total)),
+            _ => None,
+        }
+    }
 }
 
 impl Change {
@@ -207,7 +248,10 @@ impl Request {
         publish: impl FnMut(Progress),
     ) -> Result<super::Report, Error> {
         match self.execute(stop, publish) {
-            Err(Error::Maintenance(engine::Error::Cancelled)) => Err(Error::Cancelled),
+            Err(
+                Error::Maintenance(engine::Error::Cancelled)
+                | Error::Expansion(crate::expand::Error::Cancelled),
+            ) => Err(Error::Cancelled),
             other => other.map(|r| super::Report::Maintenance(Box::new(r))),
         }
     }
@@ -219,25 +263,9 @@ impl Request {
     ) -> Result<Report, Error> {
         let mut progress = |stage| publish(Progress::Maintenance(stage));
         match self {
-            Self::Pending(root) => {
-                session::inspect(&root).map_err(engine::Error::from)?;
-                let pending = engine::pending(&root)?;
-                stopped(stop)?;
-                Ok(Report::Pending {
-                    world: root,
-                    pending,
-                })
-            }
-            Self::Recover(root) => {
-                session::inspect(&root).map_err(engine::Error::from)?;
-                if !engine::pending(&root)? {
-                    return Ok(Report::Recovered(None));
-                }
-                stopped(stop)?;
-                progress(Stage::Recovery);
-                let mut session = Session::acquire(root).map_err(engine::Error::from)?;
-                Ok(Report::Recovered(engine::recover(&mut session)?))
-            }
+            Self::Expand { request, confirm } => request.execute(confirm, stop, publish),
+            Self::Pending(root) => pending(root, stop),
+            Self::Recover(root) => recover(&root, stop, progress),
             Self::Edit {
                 world,
                 dimension,
@@ -293,5 +321,43 @@ impl Request {
                 }
             }
         }
+    }
+}
+
+fn pending(root: PathBuf, stop: &Cancellation) -> Result<Report, Error> {
+    session::inspect(&root).map_err(engine::Error::from)?;
+    if crate::save::expansion::pending(&root)? {
+        stopped(stop)?;
+        return Ok(Report::ExpansionPending(root));
+    }
+    let pending = engine::pending(&root)?;
+    stopped(stop)?;
+    Ok(Report::Pending {
+        world: root,
+        pending,
+    })
+}
+
+fn recover(
+    root: &Path,
+    stop: &Cancellation,
+    mut publish: impl FnMut(Stage),
+) -> Result<Report, Error> {
+    use crate::save::expansion as checkpoint;
+    session::inspect(root).map_err(engine::Error::from)?;
+    let expanding = checkpoint::pending(root)?;
+    if !expanding && !engine::pending(root)? {
+        return Ok(Report::Recovered(None));
+    }
+    publish(Stage::Recovery);
+    stopped(stop)?;
+    let mut session = Session::acquire(root).map_err(engine::Error::from)?;
+    stopped(stop)?;
+    if expanding {
+        Ok(Report::ExpansionRecovered(
+            checkpoint::recover(&mut session)?.map(Box::new),
+        ))
+    } else {
+        Ok(Report::Recovered(engine::recover(&mut session)?))
     }
 }

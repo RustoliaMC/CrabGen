@@ -12,9 +12,11 @@ generates carved terrain in memory using a prepared local cache.
 [Create](docs/user-guide/commands.md#create) and [Batch](docs/user-guide/commands.md#batch)
 are experimental. Batch generates multiple saves in one shared worker pool. Some
 placements are missing and generated blocks can differ from vanilla.
-[Trim and compact](docs/user-guide/commands.md#trim-compact-and-recover)
+[Expand](docs/user-guide/commands.md#expand) fills gaps in compatible saves.
+It can leave seams and will reject partial records it cannot safely advance.
+Expansion, [trim and compact](docs/user-guide/commands.md#trim-compact-and-recover)
 preview changes by default. Use an independent backup and test on a stopped
-copy before confirming either operation.
+copy before confirming an operation.
 
 ## Try the planner
 

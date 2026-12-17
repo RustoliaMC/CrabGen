@@ -104,11 +104,14 @@ fn maintenance_tabs_copy_only_read_only_commands_before_review() {
     theme::configure(&ctx);
     let mut app = Desktop::default();
     app.form.world = "Stopped test".into();
+    app.form.cache = "Cache for 26.4".into();
+    app.form.threads = "2".into();
     frame(&ctx, &mut app, vec![], 1030.0);
     click(&ctx, &mut app, "Maintain");
     for (label, verb) in [
         ("Compact", "compact"),
         ("Trim", "trim"),
+        ("Expand", "expand"),
         ("Recover", "recover"),
     ] {
         click(&ctx, &mut app, label);
@@ -125,6 +128,12 @@ fn maintenance_tabs_copy_only_read_only_commands_before_review() {
         assert!(copied.starts_with(&format!("crabgen {verb} ")));
         assert!(copied.contains("--dry-run"));
         assert!(!copied.contains("--confirm"));
+        if verb == "expand" {
+            locate(&output, "Preview expansion");
+            assert!(copied.contains("--data=Cache for 26.4"));
+            assert!(copied.contains("--threads 2"));
+            assert!(copied.contains("--shape square"));
+        }
         if verb == "trim" {
             assert!(copied.contains("--outside"));
             assert!(copied.contains("--max-inhabited-time 0"));
