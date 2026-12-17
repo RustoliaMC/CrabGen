@@ -12,11 +12,12 @@ a finished generator.
 
 The target is limited to 32 chunks per axis. For a 32 × 32 target,
 prepare a 38 × 38 grid. Each lighting task reads the final blocks in its
-3 × 3 window. A second ring provides the decoration centers that can
-write into that window and a third supplies those centers with terrain.
-With structures enabled, prepare another eight chunks of possible owners
-on each side. Apply fresh density adjustments to all 1,444 carved chunks.
-Run 1,296 decoration centers in north to south rows with X increasing,
+3 × 3 window. For the [direct generation footprint](chunk-dependencies.md)
+the first ring also completes decoration, the second receives its writes
+and the third supplies unzoomed biome data. With structures enabled, prepare
+another eight chunks of possible owners on each side. Apply fresh density
+adjustments to all 1,444 carved chunks. Run 1,156 decoration centers with
+X in the outer loop and Z increasing in the inner loop,
 using [all reached features](neighborhood.md#unfiltered-biome-feature-replay).
 Abort on any unhandled feature. Record the set of referenced structures
 without placement routines separately.
@@ -80,14 +81,16 @@ python test/vanilla/check_decorated.py FOUR ONE --exact --accept-eula --witness
 
 ## Preserving neighbor work
 
-The inner two rings include every center that completed decoration outside
-the requested square. These 272 records have `minecraft:initialize_light`
-status. The outer 148 have `minecraft:terrain` status. They retain
+The original neighbor trials below retained two rings of initialized
+light and one of terrain. The current 32 × 32 pipeline emits one ring of
+132 records at `minecraft:initialize_light` and 140 at `minecraft:terrain`.
+The terrain records retain
 neighbor writes, the pre-zoom biome palettes and existing generation
 heightmaps. Both stages save all six heightmaps, ordered marks, queued
 ticks, starts and references. Protochunks embed their resident entities,
 omit the full-chunk packing flag and have no completed light tag. POI data
-remains in its own store. The checker verifies all three rings before
+remains in its own store. An additional 148 noise-biome and 1,472 start-only
+records cover the outer rings. The checker verifies all eleven rings before
 starting vanilla and preserves the partial records when adding counters.
 
 To reproduce the control, use the four-worker command above with

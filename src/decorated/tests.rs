@@ -9,17 +9,55 @@ fn halos_cross_the_origin_without_adding_targets() {
     assert_eq!(grid.positions().count(), 38 * 38);
     assert_eq!(grid.positions().nth(38), Some([-19, -18]));
     assert_eq!(plan.chunk_count(), 1024);
-    let mut counts = [0; 3];
-    for at in grid.positions() {
-        let slot = match grid.stage(at, None) {
-            Some(record::Stage::Terrain(_)) => 0,
-            Some(record::Stage::InitializeLight) => 1,
-            Some(record::Stage::Full(..)) => panic!("lighting is unavailable on partial records"),
-            None => 2,
+    assert_eq!(support_counts(&grid), [132, 140, 148, 1472]);
+}
+
+fn support_counts(grid: &Grid) -> [usize; 4] {
+    let mut counts = [0; 4];
+    let mut unique = BTreeSet::new();
+    for &(at, stage) in grid.support() {
+        assert!(!grid.is_target(at));
+        assert!(unique.insert(at));
+        let slot = match stage {
+            Dependency::InitializeLight => 0,
+            Dependency::Terrain => 1,
+            Dependency::NoiseBiomes => 2,
+            Dependency::StructureStarts => 3,
         };
         counts[slot] += 1;
     }
-    assert_eq!(counts, [148, 272, 1024]);
+    counts
+}
+
+#[test]
+fn direct_and_forced_footprints_match_the_stock_pyramid() {
+    let direct = Grid::new(&ChunkPlan::square(1, -8, 8).unwrap()).unwrap();
+    assert_eq!(support_counts(&direct), [8, 16, 24, 480]);
+    let forced = Grid::new(&ChunkPlan::square(80, -8, 8).unwrap()).unwrap();
+    assert_eq!(support_counts(&forced), [24, 32, 40, 608]);
+    let mut terrain = direct.positions().collect::<Vec<_>>();
+    let mut order = Vec::new();
+    let slots = direct
+        .decorate_windows(
+            &mut terrain,
+            &Cancellation::default(),
+            &mut |_| {},
+            |window| {
+                let [x, z] = *window[4];
+                assert_eq!(*window[0], [x - 1, z - 1]);
+                assert_eq!(*window[8], [x + 1, z + 1]);
+                order.push([x, z]);
+                Ok(1)
+            },
+        )
+        .unwrap();
+    assert_eq!(slots, 9);
+    assert_eq!(
+        order,
+        (-2..=0)
+            .flat_map(|x| (-1..=1).map(move |z| [x, z]))
+            .collect::<Vec<_>>()
+    );
 }
 
 #[test]
@@ -196,23 +234,38 @@ fn skipped_corners_are_partial_and_cannot_host_spawn() {
     for shape in Shape::ALL {
         let area = Selection::centered(shape, [-8, 8], Size::Side(448)).unwrap();
         let grid = Grid::new(&ChunkPlan::from(area)).unwrap();
-        let mut targets = 0;
+        let mut targets = Vec::new();
         for at in grid.positions() {
             let pos = crabgen_anvil::ChunkPos::new(at[0], at[1]);
             assert_eq!(grid.is_target(at), area.contains(pos));
-            match grid.stage(at, None) {
-                None => {
-                    assert!(area.contains(pos));
-                    targets += 1;
-                }
-                Some(record::Stage::InitializeLight) => assert!(!area.contains(pos)),
-                Some(record::Stage::Terrain(_)) => {
-                    assert!((0..2).any(|i| at[i] == grid.first[i] || at[i] == grid.last[i]));
-                }
-                Some(record::Stage::Full(..)) => panic!("unselected chunk promoted to full"),
+            if area.contains(pos) {
+                targets.push(at);
             }
         }
-        assert_eq!(targets, area.chunk_count());
+        assert_eq!(targets.len() as u64, area.chunk_count());
+        let actual = grid
+            .support()
+            .iter()
+            .copied()
+            .collect::<std::collections::BTreeMap<_, _>>();
+        assert_eq!(actual.len(), grid.support().len());
+        for x in grid.first[0] - 8..=grid.last[0] + 8 {
+            for z in grid.first[1] - 8..=grid.last[1] + 8 {
+                let min = targets
+                    .iter()
+                    .map(|t| (t[0] - x).abs().max((t[1] - z).abs()))
+                    .min()
+                    .unwrap();
+                let expected = match min {
+                    1 => Some(Dependency::InitializeLight),
+                    2 => Some(Dependency::Terrain),
+                    3 => Some(Dependency::NoiseBiomes),
+                    4..=11 => Some(Dependency::StructureStarts),
+                    _ => None,
+                };
+                assert_eq!(actual.get(&[x, z]).copied(), expected, "{shape} {x} {z}");
+            }
+        }
     }
 }
 
@@ -235,7 +288,11 @@ fn shaped_records_equal_square_targets_with_partial_corners() {
         .unwrap();
     assert_eq!(spawn.block, [0, -60, 0]);
     assert_eq!(report.records.len() as u64, area.chunk_count());
-    assert_eq!(report.records.len() + report.support.len(), report.prepared);
+    assert_eq!(
+        report.support.len(),
+        Grid::new(&trial.plan).unwrap().support().len()
+    );
+    assert_eq!(report.prepared, 14 * 14);
     let square = Trial {
         plan: ChunkPlan::square(128, 0, 0).unwrap(),
         ..trial

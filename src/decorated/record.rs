@@ -111,6 +111,19 @@ fn inhabitants(
     Ok(entities::encode(chunk.terrain().position, residents)?)
 }
 
+pub(super) fn early(position: [i32; 2], doc: &Document) -> Result<Record, Error> {
+    Ok(Record {
+        position,
+        terrain: bytes(doc)?,
+        points: None,
+        entities: None,
+        carts: 0,
+        guardians: 0,
+        creatures: 0,
+        residents: 0,
+    })
+}
+
 #[derive(Debug, Clone, Copy)]
 pub(super) enum Stage<'a> {
     Full(&'a [light::Section; light::SECTIONS], &'a [Resident]),

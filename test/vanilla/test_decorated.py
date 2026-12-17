@@ -7,12 +7,25 @@ import unittest
 from nbtlib import Long
 
 import compare
-from check_decorated import DIM, check_log, circle_targets, compare_entities, compare_residents, counter, planned_area, witness
+from check_decorated import DIM, check_log, circle_targets, compare_entities, compare_residents, counter, planned_area, stage_at, witness
 from vanilla import DIMENSIONS, SHA256
+from check_dependencies import footprint, inventory
 from test_roundtrip import terrain, write_slot
 
 
 class DecoratedTests(unittest.TestCase):
+    def test_direct_footprint(self):
+        slots = dict(footprint((-97, 5)))
+        self.assertEqual(len(slots), 529)
+        self.assertEqual(Counter(slots.values()), Counter(full=1, initialize_light=8,
+                         terrain=16, noise_biomes=24, structure_starts=480))
+        for (x, z), stage in slots.items():
+            self.assertEqual(stage_at(max(abs(x + 97), abs(z - 5))), "minecraft:" + stage)
+        self.assertIsNone(stage_at(12))
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = write_slot(Path(tmp), "region", terrain()).parent
+            self.assertEqual(inventory(folder), {(-1, -1)})
+
     def test_circle_selects_only_positive_area_intersections(self):
         plan = dict(area=[[-4, 3], [-4, 3]], side=128, center=[0, 0])
         target = circle_targets(plan)

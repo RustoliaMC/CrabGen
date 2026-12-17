@@ -91,7 +91,7 @@ impl fmt::Display for Progress {
             Self::Generating(_, Phase::Prepare) => "Preparing world data and structures",
             Self::Generating(_, Phase::Terrain) => "Generating terrain",
             Self::Generating(_, Phase::Decoration { done, total }) => {
-                return write!(f, "Decorating row {} of {total}", done + 1);
+                return write!(f, "Decorating column {} of {total}", done + 1);
             }
             Self::Generating(Dimension::Overworld, Phase::Lighting) => {
                 "Selecting spawn, lighting and populating"

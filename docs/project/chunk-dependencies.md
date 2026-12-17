@@ -223,3 +223,47 @@ try {
 $bastion = Join-Path $recordings.FullName 'bastion/nether/01-frozen/events.jfr'
 $origin = Join-Path $recordings.FullName 'origin/nether/01-frozen/events.jfr'
 ```
+
+## Direct save comparison
+
+The native [planner](../../src/decorated/footprint.rs) expands the target
+row masks by one chunk per step. It emits the strongest required stage for
+each neighbor once. Only the targets and the first ring place features.
+Run the following with a new output directory and the direct probe above.
+
+```powershell
+crabgen create test/runs/decorated-dev/cli-15-single 16 16072 16728 --seed 12345 --spawn 16072 74 16728 --nether 16 -1544 88 --end 16 -1912 -1240 --threads 2 --data test/runs/data-dev/26.4
+python test/vanilla/check_dependencies.py test/runs/decorated-dev/cli-15-single "$($trial.FullName)/full/probe"
+```
+
+The [checker](../../test/vanilla/check_dependencies.py) requires exactly
+529 terrain slots in each generated dimension. It checks the expected
+status and compares all stages plus entity and POI stores. Use `--exact`
+to require complete agreement. The probe can contain unrelated spawn
+records elsewhere. Its generation settings must match.
+
+For seed 12345 on Windows, all three dimensions had the expected footprint.
+All 1,512 early records matched. The 75 later records had **zero block or
+biome differences**, including all 48 chunks at the terrain stage that
+could receive writes across their edges. Differences remained in light
+arrays, boundary sections, block entity ordering and resident data.
+The comparison includes list order and UUIDs. It does not compare raw
+compression, allocation offsets or timestamps. Direct center parity for
+three cases cannot predict the order of several overlapping tasks.
+
+On the separate frozen Nether controls, the same sweep reduced block
+differences from 580 to 15 across 64 origin targets and from 47 to five
+across 64 bastion targets. The forced ticket prepares additional full
+chunks and can interleave placement. See the [recorded ordering
+experiments](nether-features.md#neighbor-order-and-overlap).
+
+Two normal 512-block Overworld repetitions checked against the original
+frozen references also had zero biome differences. With three native workers
+the seed 12345 square centered at (16384, 16384) differed at 31,644 of
+100,663,296 block cells, previously 46,810. Seed zero at the origin differed
+at 226,762, previously 265,149. Both used `--spawn-at-center` and saved
+1,024 full and 1,892 partial records. Compare the first trial against
+`pilot/02-frozen/world` and the second against `zero-origin/01-frozen/world`
+with the corresponding `--offline-plan`. These figures include variation
+between vanilla runs as well as generator differences. Concurrent test
+builds make the elapsed times unsuitable for a speed comparison.

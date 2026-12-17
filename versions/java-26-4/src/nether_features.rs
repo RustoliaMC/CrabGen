@@ -170,6 +170,84 @@ impl<'a> Features<'a> {
         self.decorate_rows_with(chunks, row_width(chunks.len())?, structures)
     }
 
+    /// Decorate one center from an X-fast 3×3 window, without structures.
+    /// Submit a center only once. Retain neighboring writes across calls.
+    ///
+    /// # Errors
+    /// Rejects mismatched chunks or a failed placement.
+    pub fn decorate_center(
+        &self,
+        neighborhood: [&mut DecorationChunk; 9],
+    ) -> Result<Vec<Slot>, Error> {
+        self.center(neighborhood, &mut None)
+    }
+
+    /// Decorate one center with the structure hook from [`Self::decorate_rows_with`].
+    /// Supply a 3×3 X-fast window. The caller determines center order and
+    /// retains shared chunks until their last possible neighboring writer.
+    ///
+    /// # Errors
+    /// Rejects mismatched chunks or a failed placement.
+    pub fn decorate_center_with<E: From<Error>>(
+        &self,
+        neighborhood: [&mut DecorationChunk; 9],
+        mut structures: impl FnMut(
+            &mut Window<'_>,
+            [i32; 2],
+            Entry<'_>,
+            &mut Random,
+        ) -> Result<Option<bool>, E>,
+    ) -> Result<Vec<Slot>, E> {
+        self.center(neighborhood, &mut Some(&mut structures))
+    }
+
+    fn center<E: From<Error>>(
+        &self,
+        neighborhood: [&mut DecorationChunk; 9],
+        structures: &mut Option<&mut Callback<'_, E>>,
+    ) -> Result<Vec<Slot>, E> {
+        let mut window = Window::new(self, neighborhood)?;
+        let center = window.center();
+        let names = window.chunks.iter().flat_map(|c| c.names.iter().copied());
+        let plan = self
+            .modifiers
+            .schedule()
+            .plan(self.source.seed(), center, names, structures.is_some())
+            .map_err(Error::from)?;
+        let mut random = WorldgenRandom::new(Xoroshiro::new(0));
+        let mut slots = Vec::new();
+        for entry in plan.entries() {
+            let before = random.count();
+            let success = match entry.kind {
+                Kind::Structure => {
+                    let Some(visit) = structures.as_deref_mut() else {
+                        continue;
+                    };
+                    random.set_seed(entry.seed);
+                    let Some(success) = visit(&mut window, center, entry, &mut random)? else {
+                        continue;
+                    };
+                    success
+                }
+                Kind::Feature => self.modifiers.visit(
+                    entry,
+                    center,
+                    &mut random,
+                    &mut window,
+                    |world, id, at, random| self.place(world, id, at, random),
+                )?,
+            };
+            slots.push(Slot {
+                kind: entry.kind,
+                step: entry.step,
+                index: entry.index,
+                success,
+                draws: random.count().wrapping_sub(before),
+            });
+        }
+        Ok(slots)
+    }
+
     fn run<E: From<Error>>(
         &self,
         chunks: &mut [DecorationChunk],
@@ -187,47 +265,7 @@ impl<'a> Features<'a> {
                 let neighborhood = chunks
                     .get_disjoint_mut(offsets)
                     .map_err(|_| Error::Grid { count, width })?;
-                let mut window = Window::new(self, neighborhood)?;
-                let center = window.center();
-                let names = window.chunks.iter().flat_map(|c| c.names.iter().copied());
-                let plan = self
-                    .modifiers
-                    .schedule()
-                    .plan(self.source.seed(), center, names, structures.is_some())
-                    .map_err(Error::from)?;
-                let mut random = WorldgenRandom::new(Xoroshiro::new(0));
-                let mut slots = Vec::new();
-                for entry in plan.entries() {
-                    let before = random.count();
-                    let success = match entry.kind {
-                        Kind::Structure => {
-                            let Some(visit) = structures.as_deref_mut() else {
-                                continue;
-                            };
-                            random.set_seed(entry.seed);
-                            let Some(success) = visit(&mut window, center, entry, &mut random)?
-                            else {
-                                continue;
-                            };
-                            success
-                        }
-                        Kind::Feature => self.modifiers.visit(
-                            entry,
-                            center,
-                            &mut random,
-                            &mut window,
-                            |world, id, at, random| self.place(world, id, at, random),
-                        )?,
-                    };
-                    slots.push(Slot {
-                        kind: entry.kind,
-                        step: entry.step,
-                        index: entry.index,
-                        success,
-                        draws: random.count().wrapping_sub(before),
-                    });
-                }
-                output.push(slots);
+                output.push(self.center(neighborhood, &mut structures)?);
             }
         }
         Ok(output)

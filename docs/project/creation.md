@@ -28,7 +28,7 @@ a tiled implementation preserves neighbor semantics.
 Use the [bounded decorated pipeline](decorated.md) with a single CPU
 budget. The live path uses [spawn selection](spawn.md#live-spawn-on-a-bounded-square),
 refuses missing linked structure placements and reports preparation,
-terrain, ordered decoration rows, lighting and neighbor encoding.
+terrain, ordered decoration columns, lighting and neighbor encoding.
 The cache must include reports. World generation requires no server
 or Java process. Preparing the cache currently requires separate tooling.
 
@@ -42,8 +42,8 @@ placement flags, [bastions](bastion.md) with residents and
 [fossils and portals](nether-ruins.md). The [End](end-features.md)
 includes islands, cities, spikes, crystals and initial gateway blocks.
 UUIDs are derived deterministically. Existing regional entity lists are
-never imported. An enabled selection gets three partial neighbor rings just
-like the Overworld. Encoded records remain in memory until readback.
+never imported. Every dimension uses the [direct 26.4 dependencies](chunk-dependencies.md),
+with up to eleven rings of partial neighbors. Encoded records remain in memory until readback.
 
 ## Storage and cancellation
 

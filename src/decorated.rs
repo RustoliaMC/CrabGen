@@ -5,6 +5,8 @@
 //! Records use the full chunk wire format to probe stock loading. Order-sensitive
 //! decoration and incomplete population parity still require comparison.
 
+mod footprint;
+use footprint::{Dependency, Footprint};
 mod record;
 mod secondary;
 pub use record::Record;
@@ -18,14 +20,15 @@ use crate::{
 use crabgen_data::DataPack;
 use crabgen_java_26_4::{
     bonus, flat, light,
-    neighborhood::{self, DecorationChunk, Features, Pass, StructurePass},
+    neighborhood::{self, DecorationChunk, Features, StructurePass},
     pieces, placement, poi, population_rules, spawn, spawn_traits, structures,
     terrain::{self, Terrain},
 };
 use crabgen_scheduler::{Cancellation, Job, Outcome, Pool};
 use std::collections::BTreeSet;
 
-/// One layer for lighting, one for cross-chunk writes and one for reads.
+/// Prepare the three inner rings through unzoomed biomes. Structure planning
+/// extends eight chunks beyond this working grid.
 const HALO: i32 = 3;
 const LIMIT: i32 = 32;
 
@@ -50,9 +53,9 @@ pub enum Phase {
     Terrain,
     /// Apply feature and structure slots in deterministic order.
     Decoration {
-        /// Finished center rows.
+        /// Finished center columns.
         done: usize,
-        /// Total number of center rows.
+        /// Total number of center columns.
         total: usize,
     },
     /// Resolve spawn, light, populate and encode the target chunks.
@@ -196,6 +199,7 @@ pub(crate) enum Compute<'a> {
 }
 
 struct Grid {
+    footprint: Footprint,
     targets: ChunkPlan,
     first: [i32; 2],
     last: [i32; 2],
@@ -213,12 +217,15 @@ impl Grid {
             }
             usize::try_from(b - a + 1).map_err(|_| Error::Bounds)
         };
+        let width = side(first[0], last[0])?;
+        let depth = side(first[1], last[1])?;
         Ok(Self {
             first,
             last,
+            width,
+            depth,
             targets: plan.clone(),
-            width: side(first[0], last[0])?,
-            depth: side(first[1], last[1])?,
+            footprint: Footprint::new(plan)?,
         })
     }
 
@@ -292,19 +299,11 @@ impl Grid {
         stop: &Cancellation,
         notify: &mut impl FnMut(Phase),
     ) -> Result<usize, Error> {
-        let mut slots = 0;
-        let total = self.depth - 2;
-        for row in 0..total {
-            notify(Phase::Decoration { done: row, total });
-            check(stop)?;
-            let strip = &mut chunks[row * self.width..(row + 3) * self.width];
-            let events =
-                features.row_with_structures(strip, Pass::AllFeatures, pass.as_deref_mut())?;
-            slots += events.iter().map(Vec::len).sum::<usize>();
-        }
-
-        Ok(slots)
+        self.decorate_windows(chunks, stop, notify, |window| {
+            Ok(features.decorate_center(window, pass.as_deref_mut())?.len())
+        })
     }
+
     fn spawn(
         &self,
         origin: spawn::Origin,
@@ -339,15 +338,6 @@ impl Grid {
             .place_bonus(&chest, window, spawn, &mut random)?
             .ok_or(Error::Incomplete("no bonus chest site in spawn chunk"))?;
         Ok(())
-    }
-
-    fn stage(&self, at: [i32; 2], flat: Option<flat::Flat>) -> Option<record::Stage<'static>> {
-        let [x, z] = [0, 1].map(|k| (at[k] - self.first[k]).min(self.last[k] - at[k]));
-        match x.min(z) {
-            0 => Some(record::Stage::Terrain(flat)),
-            _ if self.is_target(at) => None,
-            _ => Some(record::Stage::InitializeLight),
-        }
     }
 
     fn positions(&self) -> impl Iterator<Item = [i32; 2]> {
@@ -489,7 +479,7 @@ impl Trial {
     /// Generate the trial in memory without reading or writing a save.
     /// Budget the resident area separately from transient pool reservations.
     /// Each worker requires up to 8 MiB in per-task reservations in addition
-    /// to its reusable scratch. Cancel at chunk or placement-row boundaries.
+    /// to its reusable scratch. Cancel at chunk or individual center boundaries.
     ///
     /// # Errors
     ///
@@ -730,27 +720,48 @@ impl Encoding<'_> {
     }
 
     fn neighbors(&self, pool: &mut Compute<'_>, stop: &Cancellation) -> Result<Vec<Record>, Error> {
-        let border = self
-            .chunks
-            .iter()
-            .filter_map(|chunk| {
-                let at = chunk.terrain().position;
-                let stage = self.grid.stage(at, self.flat)?;
-                Some((chunk, at, stage))
-            })
-            .collect::<Vec<_>>();
-        let count = border.len();
+        let support = self.grid.support();
         parallel(
             pool,
             stop,
-            border.into_iter(),
-            count,
+            support.iter().copied(),
+            support.len(),
             8 << 20,
             |_| (),
-            |(), (chunk, at, stage)| {
-                record::encode(self.source, chunk, stage, &self.points, self.tag(at)?)
-            },
+            |(), (at, dependency)| self.neighbor(at, dependency),
         )
+    }
+
+    fn neighbor(&self, at: [i32; 2], dependency: Dependency) -> Result<Record, Error> {
+        use crate::{profile::Dimension::Overworld, save::proto};
+        let stage = match dependency {
+            Dependency::InitializeLight => record::Stage::InitializeLight,
+            Dependency::Terrain => record::Stage::Terrain(self.flat),
+            Dependency::NoiseBiomes => {
+                let mut sampler = self.source.biomes().sampler();
+                let mut noise = Vec::with_capacity(24);
+                for y in -4..20 {
+                    noise.push(if let Some(flat) = self.flat {
+                        [flat.biome(); 64]
+                    } else {
+                        sampler.noise_section([at[0], y, at[1]])?
+                    });
+                }
+                let doc = proto::noise_biomes(Overworld, at, self.tag(at)?, &noise, |id| {
+                    self.source.biomes().name(id)
+                })?;
+                return record::early(at, &doc);
+            }
+            Dependency::StructureStarts => {
+                let starts = match self.pass {
+                    Some(pass) => pass.saved_starts(at)?,
+                    None => pieces::structures(at, &[])?,
+                };
+                return record::early(at, &proto::structure_starts(Overworld, at, starts)?);
+            }
+        };
+        let chunk = self.grid.chunk(self.chunks, at)?;
+        record::encode(self.source, chunk, stage, &self.points, self.tag(at)?)
     }
 }
 
