@@ -211,10 +211,11 @@ impl<'a> Starts<'a> {
                 return Ok(None);
             }
         }
-        if entry.rule == Rule::Monument
-            && !monument_surroundings(chunk, |at| self.surrounding.contains(&biome(at)))
-        {
-            return Ok(None);
+        if entry.rule == Rule::Monument {
+            let site = crabgen_worldgen::monument::Site::new(chunk).ok_or(Error::Bounds(chunk))?;
+            if !site.surroundings(|at| self.surrounding.contains(&biome(at))) {
+                return Ok(None);
+            }
         }
         let heights = self.heights([x, z])?;
         let y = match entry.rule {
@@ -259,22 +260,6 @@ impl Rule {
 
 fn text<'a>(value: &'a Value, key: &'static str) -> Result<&'a str, Error> {
     value[key].as_str().ok_or(Error::Field(key))
-}
-
-// NoiseBiomeResolver samples a closed box centered at local (9, 63, 9).
-// Floor both endpoints to quarts. The traversal order matters at ties.
-fn monument_surroundings([cx, cz]: [i32; 2], mut allowed: impl FnMut([i32; 3]) -> bool) -> bool {
-    let range = |center: i32| (center - 29).div_euclid(4)..=(center + 29).div_euclid(4);
-    for z in range(cz * 16 + 9) {
-        for x in range(cx * 16 + 9) {
-            for y in range(63) {
-                if !allowed([x * 4, y * 4, z * 4]) {
-                    return false;
-                }
-            }
-        }
-    }
-    true
 }
 
 // SinglePieceStructure tests offsets equal to the full dimensions, even when

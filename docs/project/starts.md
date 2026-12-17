@@ -5,6 +5,11 @@ wins at a [placement candidate](placement.md) and returns the generation
 point used for its final biome check. This module covers
 eight sets with ten structure variants in the normal Overworld.
 
+Ocean monument eligibility uses the [shared quart neighborhood and
+building geometry](../../crates/crabgen-worldgen/src/monument.rs).
+The [26.3 provider](selected-structures-26.3.md#ocean-monuments)
+supplies its own biome tags and placement grid.
+
 ## Provider API
 
 Build `Placements::overworld(&data)` and `Biomes::overworld(&data, seed)`

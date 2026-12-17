@@ -98,6 +98,20 @@ portal room retry at the next seed. All pieces share the final height
 offset. The reference box is inflated by twelve blocks. Density uses
 the shifted piece boxes with `bury`, no ground delta and no junctions.
 
+## Ocean monuments
+
+The [selector](../../versions/java-26-3/src/structures/monuments.rs)
+loads a triangular grid with spacing 32, separation 5 and salt 10387313.
+A vertical center-column check must find a deep-ocean biome. The
+[neighborhood check](../../crates/crabgen-worldgen/src/monument.rs)
+then requires all 3,600 quarts in a radius-29 box centered at local
+(9, 63, 9) to be ocean or river. The same unzoomed biome cursor tests
+the center at the pre-structure ocean floor.
+
+The unplaced start contains one `minecraft:omb` child. The building
+exposes an uninflated 58 by 23 by 58 block box at Y 39 through 61.
+It does not change terrain density. The room graph belongs to placement.
+
 ## Replay
 
 Capture the three [original controls](structures-26.3.md) first.
@@ -185,6 +199,16 @@ owner (−13, −106) had 226. All 341 children, both reference boxes and
 18 stronghold links matched. The two targets selected 28 and 35 rigid
 pieces respectively. Both matched all density samples, terrain fields
 and the 26 pending marks.
+
+Replay the two monument targets from the family capture.
+
+```powershell
+cargo test --locked --release -p crabgen-java-26-3 --test structures monument_halos -- --ignored --nocapture
+```
+
+At seed 12345, chunks (1037, 1014) and (1036, 1037) saved orientations
+3 and 1 respectively. Both starts, all 18 monument links, every terrain
+field and 124 pending marks matched.
 
 ### Mixed adjustments
 

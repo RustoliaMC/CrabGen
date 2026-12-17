@@ -18,6 +18,7 @@ pub mod heightmaps;
 pub mod jigsaw;
 pub mod material;
 pub mod mineshaft;
+pub mod monument;
 pub mod ocean_ruin;
 pub mod placement;
 pub mod starts;
