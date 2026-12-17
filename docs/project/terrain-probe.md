@@ -140,3 +140,47 @@ seven seed 12345 chunks showed a difference. The other 13 had none.
 | Frozen ocean | −7028 | −10897 | 92 | 1,647 |
 | Deep frozen ocean | 11348 | −7881 | 187 | 3,251 |
 | Deep frozen ocean | −11305 | 4147 | 119 | 1,808 |
+
+## Ordered postprocessing lists
+
+Append `--postprocessing` to the default command or after `--carvers` to
+capture the original section lists before converting them to membership
+bits. This mode is independent of the surface extension audit. Each row
+begins with `seed chunkX chunkZ`, followed by 24 slash-delimited lists in
+ascending section Y order, −4 through 19. Each slash starts a section,
+including empty ones. The numbers are decimal packed shorts with local X
+in bits 0–3, Y in 4–7 and Z in 8–11.
+
+The following check compares the isolated fill pass with the
+[terrain records](terrain-records.md) around the two stopped frozen pilot
+saves. It reads 444 neighboring chunks at distances two, three and four
+from the selected square. Use the same `$terrain`, `$run` and `$cp` as above.
+The output must be a new file.
+
+```powershell
+$env:CRABGEN_POSTPROCESSING = Join-Path $run.FullName 'updates.txt'
+Push-Location $run.FullName
+try {
+    $rows = foreach ($x in 1004..1043) {
+        foreach ($z in 1004..1043) {
+            if ($x -lt 1007 -or $z -lt 1007 -or $x -gt 1040 -or $z -gt 1040) {
+                "12345 $x $z"
+            }
+        }
+    }
+    $rows | Set-Content -LiteralPath neighbors.txt -Encoding utf8NoBOM
+    & "$env:JAVA_HOME/bin/java" -Xmx2g -XX:ActiveProcessorCount=2 -cp $cp $terrain neighbors.txt updates.txt --carvers --postprocessing
+    if ($LASTEXITCODE -ne 0) { throw 'Ordered probe failed' }
+    Get-FileHash -LiteralPath updates.txt -Algorithm SHA256
+} finally {
+    Pop-Location
+}
+cargo test --release --locked -p crabgen --lib neighbor_postprocessing -- --ignored --nocapture
+```
+
+The ordered probe produced 28,904 requests with no repeated positions,
+in ascending X, ascending Z, descending Y order within each section.
+OpenJDK 25.0.1 produced SHA-256
+`b36177144458d395b14c72499ab2002755ab9a36c61fc41e920e557e46f86fee`.
+The Rust test checks every pre-decoration list against the flag encoder,
+then checks order and repetitions in the saved lists independently.

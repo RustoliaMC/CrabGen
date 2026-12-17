@@ -20,6 +20,10 @@ a contiguous slice of 4,096 cells. IDs belong to the generating world's
    Overworld marks bedrock as uncarvable.
 4. Recompute [heightmaps](heightmaps.md) from the appropriate state buffer
    after all block changes. Preserve pending fluid updates for later use.
+5. To test the terrain influence of known pieces and junctions, pass a
+   [structure adjustment](beardifier.md) to `worker.with_structures`.
+   This changes the terrain shape without placing structure blocks. Keep
+   the [partial record](terrain-records.md) separate from a completed save.
 
 ## What happens to a column
 

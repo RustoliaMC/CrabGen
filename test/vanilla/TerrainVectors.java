@@ -1,5 +1,6 @@
 // Materialized Overworld terrain without structures, blending or decoration.
-// Usage: TerrainVectors INPUT OUTPUT [--carvers | --audit-extensions]. Each input line is seed chunkX chunkZ.
+// Usage: TerrainVectors INPUT OUTPUT [--carvers] [--postprocessing], or INPUT OUTPUT --audit-extensions.
+// Each input line is seed chunkX chunkZ.
 // Normal output appends 98,304 decimal (stateId * 2 + postprocessing flag) values in X/Z/Y order.
 import java.io.BufferedWriter;
 import java.io.IOException;
@@ -57,10 +58,12 @@ class TerrainVectors {
     private record World(long seed, RandomState state) {}
 
     public static void main(String[] args) throws Exception {
-        boolean carve = args.length == 3 && "--carvers".equals(args[2]);
         boolean audit = args.length == 3 && "--audit-extensions".equals(args[2]);
-        if (args.length != 2 && !carve && !audit) {
-            throw new IllegalArgumentException("Expected INPUT OUTPUT [--carvers | --audit-extensions]");
+        boolean carve = args.length >= 3 && "--carvers".equals(args[2]);
+        int option = carve ? 3 : 2;
+        boolean post = args.length > option && "--postprocessing".equals(args[option]);
+        if (!audit && args.length != option + (post ? 1 : 0)) {
+            throw new IllegalArgumentException("Expected INPUT OUTPUT [--carvers] [--postprocessing] or INPUT OUTPUT --audit-extensions");
         }
         SharedConstants.tryDetectVersion();
         if (!"26.4".equals(SharedConstants.getCurrentVersion().id())) {
@@ -110,6 +113,8 @@ class TerrainVectors {
                 if (audit) {
                     var plain = new ProtoChunk(position, UpgradeData.EMPTY, height, palettes, null);
                     auditExtensions(output, world, generator, create, chunk, plain);
+                } else if (post) {
+                    writePostProcessing(output, seed, chunk);
                 } else {
                     writeChunk(output, seed, chunk);
                 }
@@ -216,6 +221,19 @@ class TerrainVectors {
         out.write(world.seed() + " " + pos.x() + " " + pos.z());
         for (int i = 0; i < types.size(); i++) out.write(" " + columns[i] + " " + changed[i]);
         out.write('\n');
+    }
+
+    // Keep raw order, multiplicity and empty sections before the BitSet projection.
+    private static void writePostProcessing(BufferedWriter output, long seed, ProtoChunk chunk) throws IOException {
+        var pos = chunk.getPos();
+        output.write(seed + " " + pos.x() + " " + pos.z());
+        for (var values : chunk.getPostProcessing()) {
+            output.write(" /");
+            if (values != null) {
+                for (short packed : values) output.write(" " + packed);
+            }
+        }
+        output.write('\n');
     }
 
     private static void writeChunk(BufferedWriter output, long seed, ProtoChunk chunk) throws IOException {
