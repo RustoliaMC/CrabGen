@@ -179,6 +179,9 @@ pub struct Worker<'a> {
 }
 
 impl Worker<'_> {
+    pub(crate) fn seed(&self) -> i64 {
+        self.source.seed
+    }
     /// Generate a fresh End chunk before features, structures and lighting.
     ///
     /// # Errors
