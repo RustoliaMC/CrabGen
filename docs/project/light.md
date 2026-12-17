@@ -1,8 +1,8 @@
-# Java 26.4 Overworld lighting
+# Java 26.4 lighting
 
 [The light worker](../../versions/java-26-4/src/light.rs) computes initial
-skylight and block light from the final decorated block states of a fresh
-Overworld. It matches stock 26.4 when both engines start with the same
+skylight and block light from the final decorated block states for a fresh
+save. It matches the tested stock 26.4 relights when both engines start with the same
 states and no stored light. Some stopped pilot chunks retain different
 skylight from their generation history. The worker does not replay
 gameplay, queued shape updates or incremental light changes.
@@ -169,4 +169,85 @@ centers with nine saved neighbors. It reports array differences separately
 from the round-trip result. The 36 Nether centers matched all layers,
 as did 36 centers in the Overworld regression. All block light arrays
 matched in the End, with two differing sky arrays across 36 centers.
-Treat the End sky result as an open difference.
+The following independent checks distinguish fresh lighting from saved
+lighting for those two arrays.
+
+### End spike timing experiment
+
+The two [frozen End worlds](complete-records.md#nether-and-end-reference-saves)
+each contain 64 full chunks, seed 12345, centered at (0, 0). For each,
+`LightVectors WORLD OUTPUT --end` reads the 8×8 square and supplies the
+same final states to a new stock light engine. Its output covers the 6×6
+interior in the same stream format as the Overworld test, with section
+Y from −1 through 16. Both Java outputs were identical. The Rust worker
+agreed on all 1,296 presence flags, 156 sky arrays, 76 block arrays and
+950,272 light levels per save.
+
+The fresh results differ from both stored saves in 54 skylight values in
+chunk (1, −2), sections 4 and 5. All are inside the obsidian shaft of an
+[End spike](end-features.md) owned by the adjoining chunk (2, −2).
+At X = 31, Z = −26 through −24 and Y = 64 through 81 the stored values
+are 15. Both fresh engines return zero. Presence flags and block light
+match the recorded values throughout the interior.
+
+[LightHistory.java](../../test/vanilla/LightHistory.java) tests a possible
+order of events in the stock implementation. The light initialization task
+populates the sky source map before completing its asynchronous step.
+`ProtoChunk.setBlockState` updates that map for light changes once the
+chunk has reached `INITIALIZE_LIGHT`. At `FEATURES`, writes can still
+change the blocks without changing a previously initialized map.
+
+1. Regenerate the bare terrain in (1, −2) through vanilla's End generator
+   and initialize its light sources. The three affected columns initially
+   admit direct sky down to Y = 64.
+2. While the chunk status is still `FEATURES`, replay all 266 block
+   differences between that terrain and the saved blocks. They consist
+   of obsidian and iron bars from the adjacent spike. Advance the status to
+   `INITIALIZE_LIGHT` and run the same stock light propagation.
+3. Compare both channels with the stored arrays, including absent layers.
+   Both pilots match exactly with this ordering. The control computes
+   fresh source maps after every feature write and has the differences
+   described above.
+
+This demonstrates a sufficient event order. The actual task interleaving
+is absent from the saves. For deterministic pre-tick output, finish
+neighboring writes before initializing light, then emit the fresh levels.
+The measured stored differences remain visible in the checker. The
+timing experiment is a diagnostic for these two specific saves, outside
+the generator and the fresh reference.
+
+Run these commands from the checkout root after preparing `$cp` and
+`$run` in the [reproduction steps](#reproduction). Use the existing
+extracted libraries with absolute paths. The outputs must be new files.
+
+```powershell
+$classes = New-Item -ItemType Directory -Path (Join-Path $run.FullName "end-$(New-Guid)")
+$probe = (Resolve-Path test/vanilla).Path
+Push-Location $classes.FullName
+try {
+    & "$env:JAVA_HOME/bin/javac" -proc:none -cp $cp -d . "$probe/LightVectors.java" "$probe/LightHistory.java" "$probe/TerrainVectors.java"
+    if ($LASTEXITCODE) { throw 'Light probe compilation failed' }
+    $java = @('-Xmx1800m', '-XX:ActiveProcessorCount=3', '-cp', ('.' + [IO.Path]::PathSeparator + $cp))
+    foreach ($trial in '01','02') {
+        $world = (Resolve-Path "$probe/../runs/end-origin/$trial-frozen/world").Path
+        & "$env:JAVA_HOME/bin/java" @java LightVectors $world "end$trial.bin" --end
+        if ($LASTEXITCODE) { throw 'Fresh End relight failed' }
+        & "$env:JAVA_HOME/bin/java" @java LightHistory $world "delayed$trial.bin"
+        if ($LASTEXITCODE) { throw 'End spike timing comparison failed' }
+    }
+    Get-FileHash *.bin
+} finally {
+    Pop-Location
+}
+foreach ($trial in '01','02') {
+    $world = "test/runs/end-origin/$trial-frozen/world"
+    $fresh = Join-Path $classes.FullName "end$trial.bin"
+    cargo run --release --locked -p crabgen --example check_light -- test/runs/data-dev/26.4 $world --end --fresh $fresh
+    if ($LASTEXITCODE) { throw 'End light comparison failed' }
+}
+```
+
+| Local files | SHA-256 |
+| --- | --- |
+| `end01.bin`, `end02.bin` | `5d5a0d7f98cf452f19d47d51c851ca5052d25e0287307d879f936c4f79065ce7` |
+| `delayed01.bin`, `delayed02.bin` | `1f7243b10ab13ae228a251f52c5104bf3e92082a58c631e0bdda40d05de025e0` |

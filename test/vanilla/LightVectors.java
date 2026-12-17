@@ -85,14 +85,20 @@ class LightVectors {
     }
 
     public static void main(String[] args) throws Exception {
-        if (args.length < 1 || args.length > 2) throw new IllegalArgumentException("Expected [WORLD] OUTPUT");
+        boolean end = args.length == 3 && "--end".equals(args[2]);
+        if (args.length < 1 || (args.length > 2 && !end)) {
+            throw new IllegalArgumentException("Expected OUTPUT or WORLD OUTPUT [--end]");
+        }
         SharedConstants.tryDetectVersion();
         if (!"26.4".equals(SharedConstants.getCurrentVersion().id())) {
             throw new IllegalArgumentException("Expected vanilla 26.4");
         }
         Bootstrap.bootStrap();
-        if (args.length == 2) {
-            relight(Path.of(args[0]), Path.of(args[1]));
+        if (args.length >= 2) {
+            relight(Path.of(args[0]), Path.of(args[1]), end, (chunk, palettes, height) -> {
+                chunk.initializeLightSources();
+                return chunk;
+            });
             return;
         }
         var directions = List.of(Direction.DOWN, Direction.UP, Direction.NORTH,
@@ -128,7 +134,7 @@ class LightVectors {
         System.out.println("Checked " + count + " states and " + pairs + " opposing face pairs");
     }
 
-    private static CompoundTag read(Path folder, int x, int z) throws IOException {
+    static CompoundTag read(Path folder, int x, int z) throws IOException {
         Path path = folder.resolve("r." + (x >> 5) + "." + (z >> 5) + ".mca");
         try (var file = new RandomAccessFile(path.toFile(), "r")) {
             file.seek(4L * ((x & 31) + (z & 31) * 32));
@@ -154,10 +160,18 @@ class LightVectors {
     }
 
     private static final class Region implements LightChunkGetter {
-        final ProtoChunk[][] chunks = new ProtoChunk[34][34];
+        final int first;
+        final int last;
+        final ProtoChunk[][] chunks;
+
+        Region(int first, int last) {
+            this.first = first;
+            this.last = last;
+            chunks = new ProtoChunk[last - first + 1][last - first + 1];
+        }
 
         public LightChunk getChunkForLighting(int x, int z) {
-            return x < 1007 || x > 1040 || z < 1007 || z > 1040 ? null : chunks[z - 1007][x - 1007];
+            return x < first || x > last || z < first || z > last ? null : chunks[z - first][x - first];
         }
 
         public BlockGetter getLevel() {
@@ -166,9 +180,15 @@ class LightVectors {
         }
     }
 
+    @FunctionalInterface
+    interface Initializer {
+        ProtoChunk initialize(ProtoChunk target, PalettedContainerFactory palettes,
+                              LevelHeightAccessor height) throws Exception;
+    }
+
     // Decode the saved states using the game codec. Ignore both saved light layers.
-    private static void relight(Path world, Path output) throws Exception {
-        Path folder = world.resolve("dimensions/minecraft/overworld/region");
+    static void relight(Path world, Path output, boolean end, Initializer sources) throws Exception {
+        Path folder = world.resolve(end ? "dimensions/minecraft/the_end/region" : "dimensions/minecraft/overworld/region");
         var biomes = VanillaRegistries.createWorldLookup().lookupOrThrow(Registries.BIOME);
         var ids = new IdMapper<Holder<Biome>>();
         biomes.listElements().forEach(ids::add);
@@ -177,32 +197,33 @@ class LightVectors {
         var codec = PalettedContainer.codecRW(BlockState.CODEC, blocks, air);
         var palettes = new PalettedContainerFactory(blocks, air, codec, biomes.getOrThrow(Biomes.PLAINS),
                 Strategy.createForNoiseBiomes(ids), null, Strategy.createForBiomes(ids), null);
-        var height = LevelHeightAccessor.create(-64, 384);
-        var region = new Region();
-        for (int z = 1007; z <= 1040; ++z) {
-            for (int x = 1007; x <= 1040; ++x) {
+        int bottom = end ? 0 : -4;
+        int count = end ? 16 : 24;
+        var height = LevelHeightAccessor.create(bottom * 16, count * 16);
+        var region = end ? new Region(-4, 3) : new Region(1007, 1040);
+        for (int z = region.first; z <= region.last; ++z) {
+            for (int x = region.first; x <= region.last; ++x) {
                 var chunk = new ProtoChunk(new ChunkPos(x, z), UpgradeData.EMPTY, height, palettes, null);
                 var sections = read(folder, x, z).getList("sections").orElseThrow();
                 int seen = 0;
                 for (int i = 0; i < sections.size(); ++i) {
                     var section = sections.getCompound(i).orElseThrow();
-                    int index = section.getByte("Y").orElseThrow() + 4;
-                    if (index < 0 || index >= 24) continue;
+                    int index = section.getByte("Y").orElseThrow() - bottom;
+                    if (index < 0 || index >= count) continue;
                     var states = codec.parse(NbtOps.INSTANCE, section.getCompound("block_states").orElseThrow()).getOrThrow();
                     chunk.getSections()[index] = new LevelChunkSection(states, chunk.getSection(index).getBiomes());
                     seen |= 1 << index;
                 }
-                if (seen != 0xffffff) throw new IOException("Missing materialized sections");
-                chunk.initializeLightSources();
-                region.chunks[z - 1007][x - 1007] = chunk;
+                if (seen != (1 << count) - 1) throw new IOException("Missing materialized sections");
+                region.chunks[z - region.first][x - region.first] = sources.initialize(chunk, palettes, height);
             }
         }
         var engine = new LevelLightEngine(region, true, true);
         for (var row : region.chunks) {
             for (var chunk : row) {
-                for (int i = 0; i < 24; ++i) {
+                for (int i = 0; i < count; ++i) {
                     if (!chunk.getSection(i).hasOnlyAir()) {
-                        engine.updateSectionStatus(SectionPos.of(chunk.getPos(), i - 4), false);
+                        engine.updateSectionStatus(SectionPos.of(chunk.getPos(), i + bottom), false);
                     }
                 }
             }
@@ -214,9 +235,9 @@ class LightVectors {
         while (engine.hasLightWork()) engine.runLightUpdates();
         try (var out = new DataOutputStream(new BufferedOutputStream(
                 Files.newOutputStream(output, StandardOpenOption.CREATE_NEW)))) {
-            for (int z = 1008; z <= 1039; ++z) {
-                for (int x = 1008; x <= 1039; ++x) {
-                    for (int y = -5; y <= 20; ++y) {
+            for (int z = region.first + 1; z < region.last; ++z) {
+                for (int x = region.first + 1; x < region.last; ++x) {
+                    for (int y = bottom - 1; y <= bottom + count; ++y) {
                         for (var kind : List.of(LightLayer.SKY, LightLayer.BLOCK)) {
                             var layer = engine.getLayerListener(kind).getDataLayerData(SectionPos.of(x, y, z));
                             boolean present = layer != null && !layer.isEmpty();

@@ -4,7 +4,7 @@
 use clap::Parser;
 use crabgen::{
     palette::{CELLS, Kind, Palette},
-    profile::{JAVA_26_4, WorldSettings},
+    profile::{Dimension, JAVA_26_4, WorldSettings},
     save,
 };
 use crabgen_anvil::{ChunkPos, Region};
@@ -12,7 +12,7 @@ use crabgen_data::{
     DataPack,
     blocks::{BlockRegistry, StateId},
 };
-use crabgen_java_26_4::light::{Layer, MIN_SECTION, Rules, SECTIONS, Section};
+use crabgen_java_26_4::light::{Layer, Rules, Section};
 use crabgen_nbt::Tag;
 use std::{
     error::Error,
@@ -32,14 +32,25 @@ struct Args {
     /// Require agreement with a clean stock relight and report saved differences separately.
     #[arg(long)]
     fresh: Option<PathBuf>,
+    /// Check the 6×6 End origin interior instead of the 32×32 Overworld pilot.
+    #[arg(long)]
+    end: bool,
 }
 
 struct Saved {
     states: Vec<StateId>,
-    sections: [Section; SECTIONS],
+    sections: Vec<Section>,
 }
 
-fn read(folder: &Path, blocks: &BlockRegistry, x: i32, z: i32) -> Result<Saved> {
+fn read(
+    folder: &Path,
+    blocks: &BlockRegistry,
+    dimension: Dimension,
+    x: i32,
+    z: i32,
+) -> Result<Saved> {
+    let range = JAVA_26_4.sections(dimension);
+    let first = range.start - 1;
     let pos = ChunkPos::new(x, z);
     let mut region = Region::open(folder.join(pos.region().file_name()))?;
     let data = region
@@ -55,10 +66,10 @@ fn read(folder: &Path, blocks: &BlockRegistry, x: i32, z: i32) -> Result<Saved> 
         return Err(format!("expected a fully lit 26.4 slot at {x},{z}").into());
     }
     let mut saved = Saved {
-        states: vec![StateId::new(0); 24 * CELLS],
-        sections: std::array::from_fn(|_| Section::default()),
+        states: vec![StateId::new(0); range.len() * CELLS],
+        sections: vec![Section::default(); range.len() + 2],
     };
-    let mut seen = [false; SECTIONS];
+    let mut seen = vec![false; saved.sections.len()];
     for tag in root
         .get("sections")
         .and_then(Tag::as_list)
@@ -66,10 +77,10 @@ fn read(folder: &Path, blocks: &BlockRegistry, x: i32, z: i32) -> Result<Saved> 
     {
         let section = tag.as_compound().ok_or("invalid section")?;
         let y = section.get("Y").and_then(Tag::as_byte).ok_or("section Y")?;
-        if !(MIN_SECTION..=20).contains(&y) {
+        if !(first..=range.end).contains(&y) {
             return Err("invalid light section".into());
         }
-        let index = usize::try_from(y - MIN_SECTION)?;
+        let index = usize::try_from(y - first)?;
         if std::mem::replace(&mut seen[index], true) {
             return Err("repeated section".into());
         }
@@ -84,7 +95,7 @@ fn read(folder: &Path, blocks: &BlockRegistry, x: i32, z: i32) -> Result<Saved> 
             sky: layer("SkyLight")?,
             block: layer("BlockLight")?,
         };
-        if (-4..20).contains(&y) {
+        if range.contains(&y) {
             let states = Palette::decode(
                 section.get("block_states").ok_or("missing block palette")?,
                 Kind::BlockStates,
@@ -103,7 +114,7 @@ fn read(folder: &Path, blocks: &BlockRegistry, x: i32, z: i32) -> Result<Saved> 
             }
         }
     }
-    if seen[1..25].contains(&false) {
+    if seen[1..=range.len()].contains(&false) {
         return Err("incomplete chunk".into());
     }
     Ok(saved)
@@ -148,12 +159,83 @@ fn layer(input: &mut impl Read) -> Result<Option<Layer>> {
     }
 }
 
+fn check_stock(
+    input: &mut impl Read,
+    actual: &[Section],
+    sky: &mut Counts,
+    block: &mut Counts,
+) -> Result<bool> {
+    let mut differs = false;
+    for section in actual {
+        let target = Section {
+            sky: layer(input)?,
+            block: layer(input)?,
+        };
+        differs |= *section != target;
+        sky.check(section.sky.as_ref(), target.sky.as_ref());
+        block.check(section.block.as_ref(), target.block.as_ref());
+    }
+    Ok(differs)
+}
+
+fn report_saved(
+    [x, z]: [i32; 2],
+    first: i8,
+    saved: &Saved,
+    actual: &[Section],
+    blocks: &BlockRegistry,
+) -> Result<()> {
+    for (index, (computed, original)) in actual.iter().zip(&saved.sections).enumerate() {
+        let y = first + i8::try_from(index)?;
+        for (name, got, stored) in [
+            ("sky", &computed.sky, &original.sky),
+            ("block", &computed.block, &original.block),
+        ] {
+            if got == stored {
+                continue;
+            }
+            let (Some(got), Some(stored)) = (got, stored) else {
+                println!("Chunk {x},{z} section {y} differs in {name} light presence");
+                continue;
+            };
+            let value = |bytes: &Layer, i: usize| (bytes[i / 2] >> ((i % 2) * 4)) & 15;
+            let Some(i) = (0..CELLS).find(|&i| value(got, i) != value(stored, i)) else {
+                continue;
+            };
+            let offset = i32::try_from(i)?;
+            let at = [
+                16 * x + offset % 16,
+                16 * i32::from(y) + offset / 256,
+                16 * z + offset / 16 % 16,
+            ];
+            let state = index
+                .checked_sub(1)
+                .and_then(|j| saved.states.get(j * CELLS + i))
+                .and_then(|&id| blocks.state(id))
+                .map_or("outside build height", |state| state.name());
+            println!(
+                "Chunk {x},{z} section {y} first differing {name} value at {at:?} ({state}), saved {}, computed {}",
+                value(stored, i),
+                value(got, i)
+            );
+        }
+    }
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let args = Args::try_parse()?;
     if save::inspect(&args.world)?.settings != WorldSettings::normal(12_345) {
         return Err("expected normal seed 12345 pilot".into());
     }
-    let folder = args.world.join(save::OVERWORLD).join("region");
+    let (dimension, first, last) = if args.end {
+        (Dimension::End, -4, 3)
+    } else {
+        (Dimension::Overworld, 1007, 1040)
+    };
+    let range = JAVA_26_4.sections(dimension);
+    let width = usize::try_from(last - first - 1)?;
+    let folder = args.world.join(dimension.directory()).join("region");
     let pack = DataPack::open(args.data)?;
     let blocks = BlockRegistry::load(&pack)?;
     let rules = Rules::load(&pack, &blocks)?;
@@ -166,25 +248,26 @@ fn main() -> Result<()> {
     let mut block_fresh = Counts::default();
     let mut relit = 0;
     let row = |z| {
-        (1007..=1040)
-            .map(|x| read(&folder, &blocks, x, z))
+        (first..=last)
+            .map(|x| read(&folder, &blocks, dimension, x, z))
             .collect::<Result<Vec<_>>>()
     };
-    let mut rows = [row(1007)?, row(1008)?, Vec::new()];
-    for z in 1008..=1039 {
+    let mut rows = [row(first)?, row(first + 1)?, Vec::new()];
+    for z in first + 1..last {
         rows[2] = row(z + 1)?;
-        for col in 1..=32 {
+        for col in 1..=width {
             let neighbors = std::array::from_fn(|i| rows[i / 3][col - 1 + i % 3].states.as_slice());
-            let actual = worker.compute(neighbors)?;
+            let actual = if args.end {
+                Vec::from(worker.end(neighbors)?)
+            } else {
+                Vec::from(worker.compute(neighbors)?)
+            };
             let expected = &rows[1][col].sections;
             if &actual != expected {
                 affected += 1;
                 if affected <= 5 {
-                    let ys = (MIN_SECTION..=20)
-                        .zip(actual.iter().zip(expected))
-                        .filter_map(|(y, (a, b))| (a != b).then_some(y))
-                        .collect::<Vec<_>>();
-                    println!("Chunk {},{z} differs in sections {ys:?}", 1007 + col);
+                    let pos = [first + i32::try_from(col)?, z];
+                    report_saved(pos, range.start - 1, &rows[1][col], &actual, &blocks)?;
                 }
             }
             for (a, b) in actual.iter().zip(expected) {
@@ -192,22 +275,20 @@ fn main() -> Result<()> {
                 block.check(a.block.as_ref(), b.block.as_ref());
             }
             if let Some(input) = &mut fresh {
-                let mut differs = false;
-                for section in &actual {
-                    let target = Section {
-                        sky: layer(input)?,
-                        block: layer(input)?,
-                    };
-                    differs |= *section != target;
-                    sky_fresh.check(section.sky.as_ref(), target.sky.as_ref());
-                    block_fresh.check(section.block.as_ref(), target.block.as_ref());
-                }
-                relit += usize::from(differs);
+                relit += usize::from(check_stock(
+                    input,
+                    &actual,
+                    &mut sky_fresh,
+                    &mut block_fresh,
+                )?);
             }
         }
         rows.rotate_left(1);
     }
-    println!("1,024 chunks, {affected} differing, sky {sky:?}, block {block:?}");
+    println!(
+        "{} chunks, {affected} differing, sky {sky:?}, block {block:?}",
+        width * width
+    );
     if let Some(mut input) = fresh {
         if !input.fill_buf()?.is_empty() {
             return Err("trailing stock light data".into());
