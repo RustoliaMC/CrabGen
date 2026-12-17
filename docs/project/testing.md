@@ -301,7 +301,9 @@ See the [baseline and integrated requests](rustolia-26.3.md). Run the
 with each recorded stock result. For pending work, use the
 [activation controls](activation-26.3.md) to separate full chunk creation
 from promotion to a ticking chunk. Run the [paired bubble replay](bubble-edge-26.3.md)
-for ticks delivered across a boundary. Check [dry lichen shape changes](lichen-26.3.md)
+for ticks delivered across a boundary. Check [mounted block and fluid
+execution](scheduled-ticks-26.3.md) on a clocked synthetic owner.
+Check [dry lichen shape changes](lichen-26.3.md)
 on repeated marks and complete removal. Verify [enclosed water flow](water-26.3.md)
 against all four frozen saves. Check the [same pair through a
 player restart](bubble-edge-26.3.md#player-delivery-and-restart).
