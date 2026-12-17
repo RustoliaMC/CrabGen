@@ -20,13 +20,18 @@ use super::RandomSource;
 pub struct WorldgenRandom<R> {
     inner: R,
     count: i32,
+    spare_gaussian: Option<f64>,
 }
 
 impl<R: RandomSource> WorldgenRandom<R> {
     /// Wrap a seeded source with an initially zero draw count.
     #[must_use]
     pub fn new(inner: R) -> Self {
-        Self { inner, count: 0 }
+        Self {
+            inner,
+            count: 0,
+            spare_gaussian: None,
+        }
     }
 
     /// Number of bit draws through this wrapper, wrapping as a Java `int`.
@@ -34,6 +39,31 @@ impl<R: RandomSource> WorldgenRandom<R> {
     #[must_use]
     pub fn count(&self) -> i32 {
         self.count
+    }
+
+    /// Draw a standard normal variate using the Marsaglia polar method.
+    ///
+    /// The wrapper retains the second value of a pair even across reseeds.
+    /// Keep one wrapper for the entire decoration sequence. Creating one per
+    /// feature would drop this state and change subsequent draw counts.
+    ///
+    /// Rust's `ln` and Java's `Math.log` can differ in the last bits.
+    /// The 26.4 clamped normal provider narrows this result to `f32` before
+    /// applying its deviation and mean.
+    pub fn next_gaussian(&mut self) -> f64 {
+        if let Some(value) = self.spare_gaussian.take() {
+            return value;
+        }
+        loop {
+            let x = 2.0 * self.next_double() - 1.0;
+            let y = 2.0 * self.next_double() - 1.0;
+            let radius_sq = x * x + y * y;
+            if radius_sq > 0.0 && radius_sq < 1.0 {
+                let scale = (-2.0 * radius_sq.ln() / radius_sq).sqrt();
+                self.spare_gaussian = Some(y * scale);
+                return x * scale;
+            }
+        }
     }
 
     /// Reseed for decoration and return the derived seed for feature steps.
@@ -80,6 +110,8 @@ impl<R: RandomSource> RandomSource for WorldgenRandom<R> {
     type Factory = R::Factory;
 
     fn set_seed(&mut self, seed: i64) {
+        // WorldgenRandom resets its delegate only. Its own Gaussian cache
+        // and draw counter both survive, unlike LegacyRandomSource's cache.
         self.inner.set_seed(seed);
     }
 

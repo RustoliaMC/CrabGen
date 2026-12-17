@@ -7,6 +7,7 @@ publish = false
 description = "Vanilla Java Edition 26.4 generation provider for CrabGen"
 
 [dependencies]
+crabgen-nbt = { path = "../../crates/crabgen-nbt" }
 crabgen-worldgen = {path = "../../crates/crabgen-worldgen"}
 crabgen-data = {path = "../../crates/crabgen-data"}
 serde_json = { version = "1", features = ["float_roundtrip"] }

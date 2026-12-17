@@ -2,8 +2,9 @@
 
 The [decoration scheduler](../../versions/java-26-4/src/decoration.rs)
 prepares structure and feature calls with the same slot indices and random
-seeds as the stock game. It does not place blocks. Structure intersections,
-feature placement modifiers, biome filters and writes to neighboring chunks
+seeds as the stock game. The [modifier interpreter](../../versions/java-26-4/src/decoration/modifiers.rs)
+can produce candidate positions for 105 of its 197 placed features.
+Structure intersections, configured feature algorithms and block writes
 remain separate stages.
 
 ## Using the scheduler
@@ -22,8 +23,9 @@ workers. A chunk plan borrows the table and allocates no new containers.
    biomes are ignored. An unregistered biome is an error.
 3. Read `plan.decoration_seed` and iterate `plan.entries()` in order.
    Each entry gives the kind, step ordinal, index, namespaced ID and
-   signed seed. `entry.random()` creates the counted xoroshiro stream at
-   its first draw. Retain that stream throughout a single slot.
+   signed seed. Use `entry.random()` for isolated first-draw checks.
+   During actual traversal retain a single counted xoroshiro wrapper
+   across the chunk so its remaining Gaussian sample survives reseeding.
 
 The full table for the normal Overworld is
 
@@ -63,6 +65,52 @@ The decoration seed uses the minimum block X and Z of the target chunk.
 The individual seed adds the index and 10,000 times the step ordinal to
 the decoration seed, wrapping as a signed 64-bit Java long.
 
+## Traversing placement modifiers
+
+Build `Modifiers::overworld(&data)` once and select slots through
+`modifiers.schedule().plan(...)`. The catalog supports a complete modifier
+chain for 105 top-level placed feature IDs. Look up an ID with
+`modifiers.supports(id)`. Calling `visit` for an unsupported chain fails
+before any draws or callbacks. A partial pass over supported slots cannot
+produce a complete decorated chunk.
+
+| Modifier | Required data or behavior |
+| --- | --- |
+| `count` | A fixed count, inclusive uniform, clamped uniform or two weighted constants |
+| `in_square` | Draw X and then Z in 0 through 15 relative to the current position |
+| `height_range` | Uniform, trapezoid or very biased toward the bottom, using the normal Overworld anchors |
+| `offset` | The two supported offset chains use clamped normal X, Y and Z |
+| `rarity_filter` | A single float draw compared to the reciprocal chance |
+| `biome` | The block biome at the current position must contain this placed feature |
+| `heightmap` | First available Y, rejecting empty columns at −64 |
+| `surface_relative_threshold_filter` | Inclusive Y bounds relative to the requested height |
+| `surface_water_depth_filter` | Difference of live world surface and ocean floor |
+
+The other 92 chains require one or more of `noise_based_count`,
+`noise_threshold_count`, `block_predicate_filter` and `environment_scan`.
+This scope covers only the pinned Overworld's top-level chains. A nested
+placed feature inside a tree or patch may use additional providers.
+
+For each supported slot, call `modifiers.visit(entry, [cx, cz], &mut random,
+&mut context, callback)`. It reseeds the shared `WorldgenRandom<Xoroshiro>`
+at the start of the slot. Traversal starts at `[16 * cx, -64, 16 * cz]`
+and follows the data order depth first. The callback receives the mutable
+context, configured feature ID, absolute position and mutable stream. Its
+draws and mutations affect the next attempt. The result is true if any
+callback returned true. All attempts still run unless an error propagates.
+
+Implement `PlacementContext` with block-biome and first-available height
+queries. Preserve the distinction between generation and live heightmaps.
+Positions may exceed the build height or cross a chunk edge. Supply the
+surrounding columns and biome views needed by the chain. For example,
+`pointed_dripstone` can offset X and Z by ten blocks after `in_square`.
+A missing read is an error. Do not parallelize overlapping callbacks
+or precompute their positions in isolation.
+
+The Gaussian provider narrows the double to a float before scaling.
+The [precision measurements](../../crates/crabgen-worldgen/README.md#gaussian-pairs-and-reseeding)
+show a raw double divergence. All compared clamped positions agreed.
+
 ## Reproduce the comparison
 
 Follow the [cache setup with reports](version-data.md#prepare-a-cache)
@@ -72,6 +120,7 @@ repository root run
 
 ```powershell
 $probe = (Resolve-Path test/vanilla/DecorationVectors.java).Path
+$modifiers = (Resolve-Path test/vanilla/ModifierVectors.java).Path
 Push-Location $run.FullName
 try {
     & "$env:JAVA_HOME/bin/java" -Xmx2g -XX:ActiveProcessorCount=3 -cp $cp $probe decoration.txt
@@ -80,11 +129,18 @@ try {
     if ($hash -ne '478a388145a66c4c222a144707c9dde9a3339235e1a1db5bb5d2b35fb527ef4e') {
         throw "Unexpected decoration transcript $hash"
     }
+    & "$env:JAVA_HOME/bin/java" -Xmx2g -XX:ActiveProcessorCount=3 -cp $cp $modifiers modifiers.txt
+    if ($LASTEXITCODE -ne 0) { throw 'Modifier probe failed' }
+    $hash = (Get-FileHash -LiteralPath modifiers.txt -Algorithm SHA256).Hash
+    if ($hash -ne '6290f1154d22c8e9ad7a3e0f5860df88c57eb2db9c9e6175c498717d1f1da217') {
+        throw "Unexpected modifier transcript $hash"
+    }
 } finally {
     Pop-Location
 }
 $env:CRABGEN_DATA = (Resolve-Path test/runs/data-dev/26.4).Path
 $env:CRABGEN_DECORATION = Join-Path $run.FullName decoration.txt
+$env:CRABGEN_MODIFIERS = Join-Path $run.FullName modifiers.txt
 cargo test --locked --release -p crabgen-java-26-4 --lib decoration:: -- --include-ignored
 ```
 
@@ -124,3 +180,23 @@ The separate neighborhood replay rebuilt all nine block-biome palettes
 per case in Rust and matched the eight unions recorded by Java. Only
 that replay needs the optional climate report. The order and seed replay
 also runs with the embedded-data-only cache.
+
+### Modifier replay
+
+[ModifierVectors.java](../../test/vanilla/ModifierVectors.java) sends the
+original modifier lists to the stock `FeaturePlacer.placeWithBiomeCheck`.
+It uses controlled column heights and switches between a biome containing
+the recording feature and the void biome. The recording feature logs an
+absolute position and consumes one signed integer per call. This isolates
+the modifier order from the behavior of actual block placements. No
+server, gameplay ticks or world writes are involved.
+
+The [Rust replay](../../versions/java-26-4/src/decoration/modifiers/tests.rs)
+matched **851 slots and 23,155 callback positions**, also checking each
+configured feature ID, interleaved random integer, success flag, draw
+count and next long. The eight coordinates above run all 105 supported
+chains in stock order. Eleven additional individual cases at chunk
+(0, 0) cover rare chains with no callback in those eight runs. The
+helper selects each such seed by ascending search from zero. Every
+supported chain produced at least one recorded position. The evidence
+applies to these controlled reads and callback draws only.

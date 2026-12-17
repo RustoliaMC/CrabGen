@@ -181,12 +181,33 @@ impl BiomeSampler<'_> {
     ///
     /// Requires an absolute chunk X and Z and section Y from -4 through 19.
     pub fn section(&mut self, section: [i32; 3]) -> Result<[BiomeId; 4096], Error> {
+        Self::validate(section)?;
+        Ok(self.source.zoom.section(section, |p| self.lookup(p)))
+    }
+
+    /// Get the 4³ quart biome grid retained by a terrain-stage chunk before
+    /// zoom. X varies fastest, then Z, then Y.
+    ///
+    /// # Errors
+    ///
+    /// Requires the same absolute section bounds as [`Self::section`].
+    pub fn noise_section(&mut self, section: [i32; 3]) -> Result<[BiomeId; 64], Error> {
+        Self::validate(section)?;
+        let [x, y, z] = section.map(|v| v * 4);
+        let mut values = [BiomeId(0); 64];
+        for (i, value) in (0..64).zip(&mut values) {
+            *value = self.lookup([x + i % 4, y + i / 16, z + i / 4 % 4]);
+        }
+        Ok(values)
+    }
+
+    fn validate(section: [i32; 3]) -> Result<(), Error> {
         let [x, y, z] = section;
         let limit = -1_874_999..=1_874_998;
         if !limit.contains(&x) || !limit.contains(&z) || !(-4..20).contains(&y) {
             return Err(Error::Bounds(section));
         }
-        Ok(self.source.zoom.section(section, |p| self.lookup(p)))
+        Ok(())
     }
 
     fn lookup(&mut self, [x, y, z]: [i32; 3]) -> BiomeId {

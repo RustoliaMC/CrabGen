@@ -3,8 +3,8 @@
 This crate implements the seeded random sources and [scalar noise](NOISE.md)
 used in vanilla Java 26.4. The library runs entirely in Rust. The current
 tests cover random draws, forks, seed recipes and scalar noise values.
-Gaussian draws, complete terrain sampling and full save parity remain
-unverified.
+The counted wrapper's Gaussian draws have a separate precision check below.
+The primitive tests alone cannot establish complete save parity.
 
 ## Working with streams
 
@@ -82,3 +82,31 @@ try {
 JDK 25 reports a deprecation warning for the two direct `Mth.getSeed`
 calls. The comparison uses standard output only. Keep the extracted JARs
 and all run artifacts local.
+
+## Gaussian pairs and reseeding
+
+`WorldgenRandom::next_gaussian` keeps a spare Gaussian across calls to
+`set_feature_seed`. Use one wrapper for a chunk's decoration sequence.
+In the [probe](tests/reference/GaussianVectors.java), the first pair
+spans a reseed. Both calls report a total of four draws.
+
+On Windows x86-64 with OpenJDK 25.0.1, the [Rust test](tests/gaussian.rs)
+matched all eight fixture doubles bit for bit. Across 100,000 samples, all
+draw counts and all single-precision conversions used in clamped normal
+placement matched. Rust `f64::ln` and Java `Math.log` do not guarantee the
+same rounding. **92 double results differed**, by at most two units in
+the last place. Recheck double-sensitive consumers independently.
+Set `CRABGEN_REQUIRE_EXACT_GAUSSIAN=1` to require raw double equality
+in the extended check. It fails on the tested machine. The regular
+extended comparison reports the first raw discrepancy and requires
+bitwise equality of every float and exact draw counts.
+
+After running the preceding PowerShell block, use the same extracted
+classpath and a new output path for the extended check.
+
+```powershell
+$env:CRABGEN_GAUSSIAN = Join-Path $run.FullName "gaussian.bin"
+& "$env:JAVA_HOME/bin/java" -Xmx512m -cp $classpath "$reference/GaussianVectors.java" $env:CRABGEN_GAUSSIAN
+if ($LASTEXITCODE -ne 0) { throw "Gaussian probe failed" }
+cargo test -p crabgen-worldgen --locked --release --test gaussian -- --include-ignored --nocapture
+```

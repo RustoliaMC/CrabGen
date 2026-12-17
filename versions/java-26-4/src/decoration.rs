@@ -3,7 +3,10 @@
 //! This module only schedules work. A slot does not guarantee that a
 //! structure intersects the target chunk or that a feature will place blocks.
 
+mod modifiers;
 mod order;
+
+pub use modifiers::{HeightSource, Modifiers, PlacementContext};
 
 #[cfg(test)]
 mod tests;
@@ -47,6 +50,18 @@ pub enum Error {
     /// A chunk origin lies outside the normal world's horizontal limits.
     #[error("invalid decoration chunk {0:?}")]
     Chunk([i32; 2]),
+    /// One of the placed feature's modifiers is still unsupported.
+    #[error("unsupported placement modifier {0} for {1}")]
+    Unsupported(String, String),
+    /// A placement query could not resolve a block biome.
+    #[error("missing block biome at {0:?}")]
+    MissingBiome([i32; 3]),
+    /// A placement query could not resolve a column height.
+    #[error("missing or invalid {0:?} height at {1:?}")]
+    MissingHeight(HeightSource, [i32; 2]),
+    /// An invalid random integer range was encountered.
+    #[error(transparent)]
+    Bound(#[from] crabgen_worldgen::random::InvalidBound),
 }
 
 /// The two independently indexed parts of a decoration step.
@@ -74,7 +89,9 @@ pub struct Entry<'a> {
 }
 
 impl Entry<'_> {
-    /// Start this slot's counted xoroshiro stream at its first draw.
+    /// Start this slot's counted xoroshiro stream for isolated checks.
+    /// Use one stream across all slots for [modifier traversal](Modifiers::visit)
+    /// so the spare Gaussian from the previous slot survives reseeding.
     #[must_use]
     pub fn random(self) -> WorldgenRandom<Xoroshiro> {
         WorldgenRandom::new(Xoroshiro::new(self.seed))

@@ -2,6 +2,7 @@
 
 pub mod fresh;
 mod metadata;
+pub mod proto;
 mod record;
 pub mod terrain;
 
