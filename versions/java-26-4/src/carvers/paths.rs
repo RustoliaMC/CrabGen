@@ -4,7 +4,7 @@
 use super::{
     CarvingMask,
     config::{Canyon, Cave, Entry, Shape},
-    geometry::{cos, sin},
+    cos, sin,
 };
 use crabgen_worldgen::random::{InvalidBound, LegacyRandom, RandomSource, WorldgenRandom};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
