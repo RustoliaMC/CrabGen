@@ -5,7 +5,9 @@ nine cold Rustolia `trial_chambers` owner snapshots with two to eight
 stopped, structure-enabled stock trials. Use `--structures` and supply
 each `--square` explicitly. The [ordinary window check](window-26.3.md)
 still requires the `biome_features` stage and structure-free trials.
-The bubble replay uses only structure-free captures.
+The bubble replay uses only structure-free captures. To compare all
+structure and block entity records, use the
+[structure-enabled square checker](structure-square-26.3.md).
 
 ## Reproduce
 

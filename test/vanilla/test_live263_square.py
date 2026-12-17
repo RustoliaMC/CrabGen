@@ -112,6 +112,102 @@ class SquareTests(unittest.TestCase):
                     square.generate(args)
                 self.assertEqual(output.read_text(), "prior")
 
+    def test_structure_mode_requires_explicit_and_unmixed_trials(self):
+        with self.assertRaisesRegex(ValueError, "explicit --square"):
+            square.generate(SimpleNamespace(square=None, structures=True))
+        release = square.JAVA_26_3
+        plan = dict(self.plan, version=release.version, sha256=release.server,
+                    data_version=release.data_version, preset="normal", dimension="overworld",
+                    trials=["01-frozen"], seed=0, difficulty="easy")
+        run = dict(self.run, frozen=True, after=1, elapsed_ticks=0)
+        with tempfile.TemporaryDirectory() as tmp, patch.object(square.compare, "check_settings"):
+            folders = []
+            for enabled in (True, False):
+                folder = Path(tmp) / str(enabled) / "01-frozen"
+                region = folder / "world/dimensions/minecraft/overworld/region"
+                region.mkdir(parents=True)
+                (region / "r.0.0.mca").write_bytes(bytes(8192))
+                (folder.parent / "plan.json").write_text(json.dumps(dict(plan, structures=enabled)))
+                (folder / "run.json").write_text(json.dumps(run))
+                folders.append(folder)
+            for enabled in (True, False):
+                with self.assertRaisesRegex(ValueError, "structures"):
+                    square.references(folders, (0, 0, 0, 0), 0, structures=enabled)
+
+    def test_structure_diagnostics_are_independent_of_five_fields(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            sources = [SimpleNamespace(time=1, region=base / name) for name in ("a", "b")]
+            owner = sample()
+            owner["rustolia:terrain"] = nbt.String("trial_chambers")
+            owner["block_entities"] = nbt.List[nbt.Compound]([entity(-1)])
+            refs = nbt.Compound({"test:structure": nbt.LongArray([1, 3, 1])})
+            owner["structures"] = nbt.Compound(starts=nbt.Compound(), References=refs)
+            nbt.File(owner).save(base / "-1.-1.nbt", gzipped=False)
+            stock = deepcopy(owner)
+            stock["LastUpdate"] = nbt.Long(1)
+            stock["block_entities"][0]["keepPacked"] = nbt.Byte(0)
+            stock["structures"]["References"]["test:structure"] = nbt.LongArray([1, 1, 3])
+            tables = ({"minecraft:air": 0}, {"minecraft:plains": 0}, {0: "minecraft:air"})
+            labels = {"blocks": tables[2], "biomes": {0: "minecraft:plains"}}
+            with patch.object(square.compare, "read", return_value=stock):
+                with self.assertRaisesRegex(ValueError, "stage"):
+                    square.chunk_row(base, (-1, -1), sources, tables, labels)
+                row = square.chunk_row(base, (-1, -1), sources, tables, labels, structures=True)
+            self.assertEqual(row["matching_trials"], [0, 1])
+            self.assertEqual(row["category"], "stable_equal")
+            self.assertNotIn("diagnostics", square.compact(row))
+            records = {}
+            square.accumulate(records, row)
+            square.accumulate(records, row)
+            self.assertEqual(records["structures"]["chunks"]["stable_difference"], 2)
+            self.assertEqual(records["structures"]["owner_references"], 6)
+            self.assertEqual(records["block_entities"]["per_trial"][1]["keep_packed_only"], 2)
+
+
+def entity(x, **fields):
+    return nbt.Compound(id=nbt.String("minecraft:vault"), x=nbt.Int(x), y=nbt.Int(0), z=nbt.Int(-1),
+                        **fields)
+
+
+def entities(*items):
+    return square.entity_records({"block_entities": nbt.List[nbt.Compound](items)}, (-1, -1))
+
+
+class EntityTests(unittest.TestCase):
+    def test_typed_by_position_and_raw_list_order(self):
+        a = entity(-1, config=nbt.Compound(a=nbt.Int(1), b=nbt.Int(2)))
+        b = entity(-2)
+        changed_order = entity(-1, config=nbt.Compound(b=nbt.Int(2), a=nbt.Int(1)))
+        ref = entities(a, b)
+        for other in (entities(changed_order, b), entities(b, a)):
+            result = square.compare_entities(ref, [other, other])
+            self.assertEqual(result["category"], "stable_equal")
+            self.assertEqual(result["ordered_category"], "stable_difference")
+            self.assertEqual(result["per_trial"][0]["changed"], 0)
+        changed_width = entities(entity(-1, config=nbt.Compound(a=nbt.Long(1), b=nbt.Int(2))), b)
+        self.assertEqual(square.compare_entities(ref, [ref, changed_width])["category"], "observed_variant")
+
+    def test_only_absent_byte_zero_is_a_keep_packed_only_difference(self):
+        owner = entities(entity(-1), entity(-2))
+        good = entities(entity(-1, keepPacked=nbt.Byte(0)), entity(-3))
+        for bad in (entity(-1, keepPacked=nbt.Int(0)), entity(-1, keepPacked=nbt.Byte(1)),
+                    entity(-1, keepPacked=nbt.Byte(0), config=nbt.Compound())):
+            result = square.compare_entities(owner, [good, entities(bad, entity(-3))])
+            self.assertEqual(result["category"], "unseen_variant")
+            one, two = result["per_trial"]
+            self.assertEqual((one["changed"], one["missing"], one["extra"]), (1, 1, 1))
+            self.assertEqual((one["keep_packed_only"], two["keep_packed_only"]), (1, 0))
+
+    def test_coordinate_validation_and_bounded_examples(self):
+        for invalid in ((entity(-1), entity(-1)), (entity(0),), (entity(-17),)):
+            with self.assertRaisesRegex(ValueError, "block entity"):
+                entities(*invalid)
+        records = entities(*(entity(x) for x in range(-16, 0)))
+        result = square.compare_entities(entities(), [records, records])
+        self.assertEqual(result["per_trial"][0]["missing"], 16)
+        self.assertEqual(len(result["per_trial"][0]["first_missing"]), square.EXAMPLES)
+
 
 if __name__ == "__main__":
     unittest.main()

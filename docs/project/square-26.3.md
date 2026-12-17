@@ -9,8 +9,10 @@ matches all five fields of a given chunk**.
 
 Each selected chunk contributes 98,304 block states and 1,536 biome values.
 A full 32 × 32 square covers 100,663,296 blocks and 1,572,864 biome values.
-The comparison excludes heightmaps, lighting, structures, block entities,
-mob records, network packets and persistence. A matching owner snapshot
+The default comparison excludes heightmaps, lighting, structures, block
+entities, mob records, network packets and persistence. Use the
+[structure-enabled check](structure-square-26.3.md) for additional
+structure and block entity diagnostics on a different set of saves. A matching owner snapshot
 only establishes agreement on the five tested fields at capture time.
 
 ## Run
