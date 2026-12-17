@@ -1,4 +1,4 @@
-//! Bounded seed-to-record trials for the normal Java 26.4 Overworld.
+//! Bounded seed-to-record trials for the Java 26.4 Overworld.
 //!
 //! A single worker budget covers terrain, lighting and encoding. The mutable
 //! placement sweep runs in a fixed order between those parallel phases.
@@ -8,12 +8,12 @@
 mod record;
 pub use record::Record;
 
-use crate::{ChunkPlan, save::complete};
+use crate::{ChunkPlan, profile::Preset, save::complete};
 use crabgen_data::DataPack;
 use crabgen_java_26_4::{
-    light,
+    flat, light,
     neighborhood::{self, DecorationChunk, Features, Pass, StructurePass},
-    pieces, placement, poi, spawn, structures,
+    pieces, placement, poi, population_rules, spawn, structures,
     terrain::{self, Terrain},
 };
 use crabgen_scheduler::{Cancellation, Job, Outcome, Pool};
@@ -58,6 +58,8 @@ pub enum Phase {
 pub struct Trial {
     /// Effective signed seed.
     pub seed: i64,
+    /// Stock generator for the Overworld.
+    pub preset: Preset,
     /// At most 32 target chunks per axis.
     pub plan: ChunkPlan,
     /// Compute initial geometry, terrain adjustments and available structure placements.
@@ -110,6 +112,9 @@ pub enum Error {
     /// Invalid terrain data or terrain generation failure.
     #[error(transparent)]
     Terrain(#[from] terrain::Error),
+    /// Invalid default Superflat profile or coordinates.
+    #[error(transparent)]
+    Flat(#[from] flat::Error),
     /// Structure placement table unavailable.
     #[error(transparent)]
     Placement(#[from] placement::Error),
@@ -235,10 +240,10 @@ impl Grid {
         })
     }
 
-    fn stage(&self, at: [i32; 2]) -> Option<record::Stage<'static>> {
+    fn stage(&self, at: [i32; 2], flat: Option<flat::Flat>) -> Option<record::Stage<'static>> {
         let [x, z] = [0, 1].map(|k| (at[k] - self.first[k]).min(self.last[k] - at[k]));
         match x.min(z) {
-            0 => Some(record::Stage::Terrain),
+            0 => Some(record::Stage::Terrain(flat)),
             1 | 2 => Some(record::Stage::InitializeLight),
             _ => None,
         }
@@ -374,6 +379,32 @@ impl Trial {
         Ok((report, spawn.ok_or(Error::Incomplete("spawn"))?))
     }
 
+    fn prepare<'a>(
+        &self,
+        data: &DataPack,
+        source: &'a Terrain,
+        grid: &Grid,
+        flat: Option<flat::Flat>,
+    ) -> Result<(Features<'a>, Option<structures::Tile>), Error> {
+        let features = if flat.is_some() {
+            Features::superflat(data, source)?
+        } else {
+            Features::new(data, source)?
+        };
+        let tile = if self.structures {
+            let placements = placement::Placements::overworld(data)?;
+            let geometry = if flat.is_some() {
+                structures::Structures::superflat(data, source, &placements)?
+            } else {
+                structures::Structures::overworld(data, source, &placements)?
+            };
+            Some(geometry.tile(grid.first, grid.last)?)
+        } else {
+            None
+        };
+        Ok((features, tile))
+    }
+
     fn generate(
         &self,
         data: &DataPack,
@@ -385,16 +416,20 @@ impl Trial {
         let grid = Grid::new(&self.plan)?;
         notify(Phase::Prepare);
         check(stop)?;
-        let source = Terrain::overworld(data, self.seed)?;
-        let origin = grid.origin(data, &source, search)?;
-        let features = Features::new(data, &source)?;
-        let tile = if self.structures {
-            let placements = placement::Placements::overworld(data)?;
-            let geometry = structures::Structures::overworld(data, &source, &placements)?;
-            Some(geometry.tile(grid.first, grid.last)?)
-        } else {
-            None
+        // Superflat reuses the registry tables and template placement context.
+        // Its base terrain, spawn origin and quart biomes bypass noise entirely.
+        let noise = self.preset.noise();
+        let source = Terrain::with_preset(data, self.seed, noise.unwrap_or_default())?;
+        let flat = noise
+            .is_none()
+            .then(|| flat::Flat::overworld(data, source.blocks(), source.biomes()))
+            .transpose()?;
+        let search = match (flat, search) {
+            (Some(_), Some(SpawnSearch::Climate)) => Some(SpawnSearch::Near([0, 0])),
+            _ => search,
         };
+        let origin = grid.origin(data, &source, search)?;
+        let (features, tile) = self.prepare(data, &source, &grid, flat)?;
         notify(Phase::Terrain);
         let mut chunks = parallel(
             pool,
@@ -404,7 +439,9 @@ impl Trial {
             1 << 20,
             |_| source.worker(),
             |worker, at| {
-                let chunk = if let Some(tile) = &tile {
+                let chunk = if let Some(flat) = flat {
+                    flat.generate_terrain(at)?
+                } else if let Some(tile) = &tile {
                     worker.with_structures(at, &tile.density(at)?)?
                 } else {
                     worker.generate_terrain(at)?
@@ -437,7 +474,10 @@ impl Trial {
             source: &source,
             grid: &grid,
             chunks: &chunks,
-            population: crabgen_java_26_4::population_rules::Rules::load(data, &source)?,
+            flat,
+            population: noise
+                .map(|_| population_rules::Rules::load(data, &source))
+                .transpose()?,
             pass: pass.as_ref(),
             lights: light::Rules::load(data, source.blocks())?,
             points: poi::Rules::load(data, source.blocks())?,
@@ -462,7 +502,8 @@ struct Encoding<'a> {
     source: &'a Terrain,
     grid: &'a Grid,
     chunks: &'a [DecorationChunk],
-    population: crabgen_java_26_4::population_rules::Rules,
+    flat: Option<flat::Flat>,
+    population: Option<population_rules::Rules>,
     pass: Option<&'a StructurePass<'a>>,
     lights: light::Rules,
     points: poi::Rules,
@@ -497,11 +538,20 @@ impl Encoding<'_> {
                 let at = [pos.x, pos.z];
                 let window = self.grid.neighbors(self.chunks, at)?;
                 let lit = worker.compute(window.map(|chunk| chunk.terrain().blocks.as_slice()))?;
-                let population = self.population.plan(self.source, window[4], &lit)?;
+                let population = self
+                    .population
+                    .as_ref()
+                    .map(|rules| rules.plan(self.source, window[4], &lit))
+                    .transpose()?;
                 record::encode(
                     self.source,
                     window[4],
-                    record::Stage::Full(&lit, &population.inhabitants),
+                    record::Stage::Full(
+                        &lit,
+                        population
+                            .as_ref()
+                            .map_or(&[], |plan| plan.inhabitants.as_slice()),
+                    ),
                     &self.points,
                     self.tag(at)?,
                 )
@@ -515,7 +565,7 @@ impl Encoding<'_> {
             .iter()
             .filter_map(|chunk| {
                 let at = chunk.terrain().position;
-                let stage = self.grid.stage(at)?;
+                let stage = self.grid.stage(at, self.flat)?;
                 Some((chunk, at, stage))
             })
             .collect::<Vec<_>>();

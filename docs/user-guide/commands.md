@@ -18,10 +18,10 @@ that a folder name starting with a dash is treated as a path.
 | Invocation | Result |
 |---|---|
 | `crabgen plan <side> [<center-x> <center-z>] [options]` | Calculate inclusive chunk ranges and total count, optionally with world settings. |
-| `crabgen create <world> <side> [<center-x> <center-z>] --data <path> --seed <value> [options]` | Write a new experimental normal 26.4 Overworld. |
+| `crabgen create <world> <side> [<center-x> <center-z>] --data <path> --seed <value> [options]` | Write a new experimental 26.4 Overworld. |
 | `crabgen benchmark <side> [<center-x> <center-z>] --data <path> --seed <value> [--threads <n>]` | Measure normal 26.4 Overworld terrain in memory. Repeat `--seed` or replace it with `--random-seed`. |
 | `crabgen inspect <world>` | Read vanilla 26.4 metadata and print the version, seed, preset and structure setting. |
-| `crabgen verify <world> <side> [<center-x> <center-z>] --seed <number> [--no-structures]` | Check a selected square of full Overworld chunks and report record counts. |
+| `crabgen verify <world> <side> [<center-x> <center-z>] --seed <number> [--preset <name>] [--no-structures]` | Check a selected square of full Overworld chunks and report record counts. |
 | `crabgen versions` | List recognized Minecraft versions, save data versions and supported operations. |
 | `crabgen`, `crabgen -h`, `crabgen --help` | Print usage and available commands. |
 | `crabgen <command> --help` | Print that command's arguments and options. |
@@ -108,7 +108,7 @@ the X boundary at zero, so the selection touches two chunks.
 
 ## create
 
-**Experimental.** Creates a fresh Java 26.4 normal Overworld from the
+**Experimental.** Creates a fresh Java 26.4 Overworld from the
 [prepared data cache with reports](../project/version-data.md#prepare-a-cache).
 CrabGen uses native CPU workers. Vanilla parity is partial. Expect
 differences in vegetation, structures, lighting and entities. Unsupported
@@ -116,6 +116,7 @@ feature, structure or creature paths can stop a request.
 
 ```sh
 crabgen create my-world 512 --data test/runs/data-dev/26.4 --seed 0 --threads 4
+crabgen create flat-world 128 --data test/runs/data-dev/26.4 --seed 12345 --preset superflat
 crabgen create distant 512 16384 16384 --data test/runs/data-dev/26.4 --seed 12345 --spawn-at-center --name "Distant Pilot" --threads 4
 ```
 
@@ -127,8 +128,9 @@ crabgen create distant 512 16384 16384 --data test/runs/data-dev/26.4 --seed 123
 | `--seed <value>` or `--random-seed` | Choose exactly one. Same signed number, text and blank rules as `plan`. Prints the resolved seed before generation. |
 | `--name <text>` | Display name, default `CrabGen world`. Rejects blank names or more than 65,535 Java modified UTF-8 bytes. |
 | `--threads <n>` | Positive number of CPU workers. Defaults to and is capped at available logical CPUs. |
+| `--preset <name>` | Choose `normal` (default), `large_biomes`, `amplified` or `superflat`. Default Superflat uses plains, four layers of blocks and only villages and strongholds. Custom layers are unsupported. |
 | `--no-structures` | Disable structures. Enabled by default. |
-| `--spawn-at-center` | Start the global spawn search in the center chunk. The default uses vanilla's climate origin. The search can move across chunks and must finish within the full selection. |
+| `--spawn-at-center` | Start the global spawn search in the center chunk. By default use vanilla's climate origin or (0, 0) on Superflat. The search can move across chunks and must finish within the full selection. |
 
 The command reserves the destination, records the seed and writes staging
 files there. It reads back the terrain, entities and points of interest
@@ -139,7 +141,7 @@ directory separate and choose a fresh path for another attempt. There
 is no automatic resume.
 
 Progress goes to standard error. Success prints the directory, seed,
-global spawn, structure setting, full and supporting counts, worker
+global spawn, preset, structure setting, full and supporting counts, worker
 limit and elapsed time. The first example produced 1,024 full targets
 and 420 partial neighbors. [Verification](#inspect-and-verify) checks the
 full targets. It cannot prove parity.
@@ -174,18 +176,21 @@ to compare repeated runs with different worker counts on the same build.
 Stop Minecraft before reading a save. Pass the world directory containing
 `level.dat`, quoting paths with spaces. These read-only commands do not lock
 files or take a snapshot. Both require the standard vanilla 26.4 metadata,
-the normal Overworld noise settings and only the built-in vanilla data pack
+one of the four [stock Overworld presets](#create) and only the built-in vanilla data pack
 enabled. Neither checks for modded content throughout the world.
 
 ```sh
 crabgen inspect test/runs/pilot/02-frozen/world
 crabgen verify test/runs/pilot/02-frozen/world 512 16384 16384 --seed 12345
+crabgen verify flat-world 128 --seed 12345 --preset superflat
 ```
 
-The example uses the [local pilot](../project/testing.md#run-fresh-trials).
+The first two commands use the [local pilot](../project/testing.md#run-fresh-trials).
+The last checks the Superflat world from [create](#create).
 Substitute the path to your own save and its expected settings. `inspect`
 reads the level and generation metadata. For `verify`, enter the **numeric**
-signed seed reported by `inspect`. Structures are expected to be enabled
+signed seed reported by `inspect`. Match the reported preset with
+`--preset`, which defaults to `normal`. Structures are expected to be enabled
 unless you pass `--no-structures`. Side and center use the same block units,
 bounds and defaults as `plan`.
 

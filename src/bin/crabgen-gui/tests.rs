@@ -104,6 +104,7 @@ fn create_controls_hold_the_resolved_seed_and_copy_the_destination() {
     theme::configure(&ctx);
     let mut app = Desktop::default();
     app.form.cache = "Local data".into();
+    app.form.preset = crabgen::profile::Preset::Superflat;
     app.form.creation.parent = "Worlds".into();
     frame(&ctx, &mut app, vec![], 1030.0);
     click(&ctx, &mut app, "Create");
@@ -113,6 +114,7 @@ fn create_controls_hold_the_resolved_seed_and_copy_the_destination() {
     let Some(Request::Create(job)) = app.last.as_ref() else {
         panic!("Missing create request")
     };
+    assert_eq!(job.preset, crabgen::profile::Preset::Superflat);
     assert!(job.spawn_at_center);
     assert!(!job.structures);
     assert_eq!(

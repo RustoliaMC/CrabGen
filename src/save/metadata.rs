@@ -1,7 +1,7 @@
 //! Bounded reads of stopped vanilla 26.4 world metadata.
 
 use super::SaveError;
-use crate::profile::{JAVA_26_4, WorldSettings};
+use crate::profile::{JAVA_26_4, Preset, WorldSettings};
 use crabgen_nbt::{Compound, Document, Limits, Tag, decode_gzip};
 use std::{fs::File, io::Read, path::Path};
 
@@ -90,12 +90,25 @@ fn parse_settings(root: &Compound) -> Result<WorldSettings, SaveError> {
     let overworld = compound(dimensions, "minecraft:overworld")?;
     check_text(overworld, "type", "minecraft:overworld")?;
     let generator = compound(overworld, "generator")?;
-    check_text(generator, "type", "minecraft:noise")?;
-    check_text(generator, "settings", "minecraft:overworld")?;
-    let biomes = compound(generator, "biome_source")?;
-    check_text(biomes, "type", "minecraft:multi_noise")?;
-    check_text(biomes, "preset", "minecraft:overworld")?;
+    let preset = if generator.get("type").and_then(Tag::as_str) == Some("minecraft:flat") {
+        if !crabgen_java_26_4::flat::matches_generator(generator) {
+            return Err(SaveError::Field("settings"));
+        }
+        Preset::Superflat
+    } else {
+        check_text(generator, "type", "minecraft:noise")?;
+        let biomes = compound(generator, "biome_source")?;
+        check_text(biomes, "type", "minecraft:multi_noise")?;
+        check_text(biomes, "preset", "minecraft:overworld")?;
+        generator
+            .get("settings")
+            .and_then(Tag::as_str)
+            .and_then(crabgen_java_26_4::density::NoisePreset::from_settings)
+            .ok_or(SaveError::Field("settings"))?
+            .into()
+    };
     Ok(WorldSettings {
+        preset,
         structures,
         ..WorldSettings::normal(seed)
     })
@@ -103,7 +116,7 @@ fn parse_settings(root: &Compound) -> Result<WorldSettings, SaveError> {
 
 /// Read vanilla 26.4 metadata without creating or editing files.
 ///
-/// The initial reader supports the normal Overworld and built-in vanilla
+/// The reader supports four stock Overworld presets and built-in vanilla
 /// data pack. This operation does not acquire a writer lock. Use a stopped save.
 ///
 /// # Errors

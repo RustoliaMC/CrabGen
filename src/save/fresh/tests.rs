@@ -1,4 +1,5 @@
 use super::*;
+use crate::profile::Preset;
 use crate::save::{GENERATION, LEVEL, inspect};
 use crabgen_nbt::{Limits, encode_gzip};
 use std::{fs, path::Path};
@@ -9,31 +10,39 @@ fn nested<'a>(fields: &'a Compound, key: &str) -> &'a Compound {
 
 #[test]
 fn two_files_round_trip_with_signed_seeds_and_both_structure_settings() {
-    for seed in [i64::MIN, 0, i64::MAX] {
-        for structures in [true, false] {
-            let settings = WorldSettings {
-                structures,
-                ..WorldSettings::normal(seed)
-            };
-            let make = || metadata(settings, "Crab 🦀", [-15, 70, 31]).unwrap();
-            let first = make();
-            let second = make();
-            let temp = tempfile::tempdir().unwrap();
-            for (path, original, repeated) in [
-                (LEVEL, &first.level, &second.level),
-                (GENERATION, &first.generation, &second.generation),
-            ] {
-                assert_eq!(original.name, "");
-                let bytes = encode_gzip(original, Limits::default()).unwrap();
-                assert_eq!(bytes, encode_gzip(repeated, Limits::default()).unwrap());
-                let file = temp.path().join(path);
-                fs::create_dir_all(file.parent().unwrap()).unwrap();
-                fs::write(file, bytes).unwrap();
+    for preset in [
+        Preset::Normal,
+        Preset::LargeBiomes,
+        Preset::Amplified,
+        Preset::Superflat,
+    ] {
+        for seed in [i64::MIN, 0, i64::MAX] {
+            for structures in [true, false] {
+                let settings = WorldSettings {
+                    preset,
+                    structures,
+                    ..WorldSettings::normal(seed)
+                };
+                let make = || metadata(settings, "Crab 🦀", [-15, 70, 31]).unwrap();
+                let first = make();
+                let second = make();
+                let temp = tempfile::tempdir().unwrap();
+                for (path, original, repeated) in [
+                    (LEVEL, &first.level, &second.level),
+                    (GENERATION, &first.generation, &second.generation),
+                ] {
+                    assert_eq!(original.name, "");
+                    let bytes = encode_gzip(original, Limits::default()).unwrap();
+                    assert_eq!(bytes, encode_gzip(repeated, Limits::default()).unwrap());
+                    let file = temp.path().join(path);
+                    fs::create_dir_all(file.parent().unwrap()).unwrap();
+                    fs::write(file, bytes).unwrap();
+                }
+                let read = inspect(temp.path()).unwrap();
+                assert_eq!(read.settings, settings);
+                assert_eq!(read.level, first.level);
+                assert_eq!(read.generation, first.generation);
             }
-            let read = inspect(temp.path()).unwrap();
-            assert_eq!(read.settings, settings);
-            assert_eq!(read.level, first.level);
-            assert_eq!(read.generation, first.generation);
         }
     }
 }
@@ -103,15 +112,8 @@ fn names_respect_java_modified_utf8_byte_limit() {
 }
 
 #[test]
-fn rejects_wrong_presets_and_out_of_bounds_spawn() {
+fn rejects_out_of_bounds_spawn() {
     let settings = WorldSettings::normal(-1);
-    for preset in [Preset::LargeBiomes, Preset::Amplified, Preset::Superflat] {
-        let wrong = WorldSettings { preset, ..settings };
-        assert_eq!(
-            metadata(wrong, "Test", [0; 3]).unwrap_err(),
-            Error::UnsupportedSettings(wrong)
-        );
-    }
     for pos in [
         [-29_999_984, -64, 29_999_983],
         [29_999_983, 319, -29_999_984],

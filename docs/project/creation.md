@@ -3,8 +3,16 @@
 The [user workflow](../user-guide/README.md#create-a-test-world) and
 [`create` command](../user-guide/commands.md#create) use the same
 [typed action](../../src/action.rs). [Creation](../../src/create.rs)
-accepts one new normal Overworld on Java 26.4. It cannot edit, adopt
+accepts one new Overworld on Java 26.4. It cannot edit, adopt
 or resume an existing destination.
+
+All four stock Overworld presets use the same typed request. Carry the
+selected preset through to [metadata](fresh-save.md), readback and
+verification. [Noise presets](terrain-26.4.md#amplified-and-large-biomes)
+use their own terrain sampler. [Superflat](flat.md) supplies fixed heights
+and plains biomes, including the outer neighbors' unzoomed quart palettes.
+It skips initial creature groups and runs structure placement without biome
+decoration. Its default spawn search begins in chunk (0, 0).
 
 ## Execution
 
@@ -70,7 +78,7 @@ supporting chunks. Normal tests cover duplicate reservations, an existing
 empty folder, a late conflicting level file, an unrelated file left in
 the reservation and a corrupt supporting region.
 
-For manual end-to-end checks run the two examples in the [command
+For manual end-to-end checks run the examples in the [command
 reference](../user-guide/commands.md#create). To repeat the independent
 audit use a second fresh output for each seed. For the checker, create a
 new parent named `test/runs/decorated-dev/run-<number>-<number>` and set
@@ -96,3 +104,62 @@ generation. After the second launch vanilla had changed 870 block states
 for seed zero and 5,475 for seed 12345. A separate 64-block run with
 structures disabled passed both `inspect` and `verify`. None of these
 tests includes a player joining or a dimension change.
+
+## Saved preset comparisons
+
+On Windows x86-64 the 26.4 stock controller and a two-worker Rust build
+generated the following areas with structures enabled. The controller
+used two active processors, froze after startup and reported zero elapsed
+ticks during the requested generation. Each count compares decoded block
+states before a Rust save's first launch. All requested biomes matched at
+block resolution. A zero block difference does not imply equal timestamps.
+
+| Preset | Seed | Side and center in blocks | Full chunks | Different blocks |
+|---|---:|---|---:|---:|
+| Superflat | 12345 | 128 at (0, 0) | 64 | 0 |
+| Superflat village | 0 | 192 at (240, 32) | 144 | 2 |
+| Superflat stronghold | 0 | 192 at (−336, −1728) | 144 | 287 |
+| Large Biomes | 12345 | 128 at (0, 0) | 64 | 1,297 |
+| Large Biomes | 12345 | 128 at (80, −704) | 64 | 3,640 |
+| Amplified | 12345 | 256 at (0, 0) | 256 | 110,187 |
+
+Use `--spawn-at-center` for the first four cases. Default climate spawn
+matched vanilla at (80, 76, −704) for Large Biomes and (96, 268, −32)
+for Amplified. A 128-block Amplified square at the origin failed safely
+when even the center search needed chunk (4, −3) outside the target.
+Enlarge the selection when this happens.
+
+The village differences were oak fence connections. At the stronghold
+vanilla updated 286 blocks on loading a copy, leaving one dandelion
+difference against the reference at (−289, −60, −1824). All ten block
+entity payloads matched at their shared coordinates. Amplified differences
+include large changes to clay and moss. The initial terrain comparisons
+do not include these decoration stages.
+
+To reproduce the village case from the repository root, use fresh paths
+and the [controller prerequisites](testing.md#run-fresh-trials). Use
+`--accept-eula` only after accepting the Minecraft EULA.
+
+```sh
+python test/vanilla/vanilla.py --out test/runs/village-flat --seed 0 --side 192 --center 240 32 --preset flat --processors 2 --modes frozen --accept-eula
+crabgen create test/runs/decorated-dev/cli-village 192 240 32 --seed 0 --preset superflat --spawn-at-center --threads 2 --data test/runs/data-dev/26.4
+python test/vanilla/check_decorated.py test/runs/decorated-dev/cli-village test/runs/village-flat/01-frozen/world --reload-plan test/runs/village-flat/plan.json --witness --accept-eula
+```
+
+Create the parent `test/runs/decorated-dev` first. For read-only
+comparison use `--offline-plan` in place of `--reload-plan` and omit
+`--witness --accept-eula` on the last command. Both modes check the
+saved generator against the plan and the reference. Older plans without
+a preset mean normal terrain. Reload mode requires a new, unplayed
+`cli-*` output under that parent. It starts vanilla twice on a private
+copy, checks the seed, generation settings, global spawn, lighting flag
+and a neighboring chunk, and checks every target counter when requested.
+The log check reports the exact Windows process enumeration diagnostic
+separately and still fails on other errors and save recovery warnings.
+
+Two launches each retained all 608 marked targets in the village,
+stronghold, Large Biomes spawn and Amplified trials. Each kept its
+generation settings and global spawn. Comparing the second launch
+against the original Rust save gave 0, 286, 246 and 1,329 changed
+blocks respectively. Unchanged counters establish retention, without
+proving every block, entity or scheduled update matches fresh vanilla.

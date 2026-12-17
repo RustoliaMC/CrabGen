@@ -192,6 +192,7 @@ fn cancel_verification_from_terrain_progress() {
         },
         world: dir.path().to_owned(),
         seed: 0,
+        preset: crabgen::profile::Preset::Normal,
         structures: true,
     };
     let stop = Cancellation::default();
@@ -206,4 +207,36 @@ fn cancel_verification_from_terrain_progress() {
         stop.cancel();
     });
     assert!(matches!(report, Err(Error::Cancelled)));
+}
+
+#[test]
+fn cli_checks_saved_preset_before_terrain() {
+    let dir = world();
+    let root = dir.path();
+    put(root, &terrain());
+    for preset in ["normal", "large_biomes", "amplified", "superflat"] {
+        let settings = WorldSettings {
+            preset: preset.parse().unwrap(),
+            ..WorldSettings::normal(0)
+        };
+        let saved = save::fresh::metadata(settings, "Test", [0, 64, 0]).unwrap();
+        metadata(&root.join(GENERATION), saved.generation.root);
+        let call = |expected: &str| {
+            Command::new(env!("CARGO_BIN_EXE_crabgen"))
+                .arg("verify")
+                .arg(root)
+                .args(["1", "-1", "-1", "--seed", "0", "--preset", expected])
+                .output()
+                .unwrap()
+        };
+        let result = call(preset);
+        assert!(result.status.success(), "{result:?}");
+        let other = if preset == "normal" {
+            "amplified"
+        } else {
+            "normal"
+        };
+        assert_eq!(call(other).status.code(), Some(1));
+        assert_eq!(call("unknown").status.code(), Some(2));
+    }
 }

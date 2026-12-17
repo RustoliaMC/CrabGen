@@ -158,13 +158,14 @@ serial execution.
 | `--seed 12345` | Signed 64-bit seed including zero |
 | `--center 16384 16384` | X and Z in blocks, away from initial spawn |
 | `--side 512` | Full side length in blocks, matching the [Rust planner](../user-guide/README.md) |
+| `--preset` | Stock level type. Choose `normal` (default), `large_biomes`, `amplified` or `flat`. Use `--preset superflat` in CrabGen for the last one. |
 | `--modes normal frozen` | Example of a custom trial sequence |
 | `--compare` | Audit completed saves after all trials exit |
 | `--out` | Required directory for this experiment |
 
 ## What the experiment measures
 
-1. Start a fresh normal Overworld with structures enabled and automatic
+1. Start a fresh Overworld with the selected preset, structures enabled and automatic
    empty-server pause disabled. For frozen trials, wait for acknowledgement
    of `tick freeze` before requesting chunks.
 2. Record game time. Visit batches up to 16 × 16 chunks in row order. For each
@@ -173,7 +174,7 @@ serial execution.
 3. Flush the save, recheck game time and stop the server. Time must advance
    in normal trials and remain constant during frozen generation. Inspect
    each trial's `console.log` for startup errors, timeouts or save failures.
-4. Audit the saved seed, structures flag and requested chunks. Each chunk must
+4. Audit the saved seed, preset, structures flag and requested chunks. Each chunk must
    have the expected coordinates, DataVersion 5136, full status and all 24
    Overworld sections. The comparator decodes 4,096 block states and 4,096
    biome values per section. Palette order and compound key order are ignored.
@@ -266,7 +267,7 @@ comparison separate from unit tests that use production Rust code.
    per-case manifest covering the exact version, JAR hash, world settings,
    seed, dimensions, selection, traversal, tick mode and expected coverage.
    Generate fixtures away from spawn and at both signed region boundaries.
-2. Extend the reference driver beyond its current normal Overworld and
+2. Extend the reference driver beyond its current Overworld and
    numeric seed constraints. Verify the **saved** effective seed and
    settings before comparison. Include negative and zero seeds, signed limits,
    text seeds, structures disabled, all presets, caves, oceans, mountain

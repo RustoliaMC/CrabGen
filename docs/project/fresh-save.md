@@ -1,8 +1,8 @@
 # Fresh Java 26.4 world metadata
 
 [`save::fresh::metadata`](../../src/save/fresh.rs) builds two named NBT
-documents in memory for a new normal world. Both root names are empty.
-The caller supplies a resolved signed seed, structure setting, display name
+documents in memory for a new world. Both root names are empty.
+The caller supplies a resolved signed seed, preset, structure setting, display name
 and Overworld spawn block in X, Y, Z order. The function does no I/O and
 uses no template or Java runtime.
 
@@ -22,7 +22,12 @@ document. A successful launch alone cannot establish that the seed survived.
 - Java 26.4 uses data version 5136 and Anvil format 19133. Save the three
   built-in dimension definitions even when only Overworld chunks are planned.
   The Nether and End use different names for their dimension types and noise
-  settings. Only the Overworld and Nether use multi-noise biome presets.
+  settings. The Nether uses its own multi-noise biome preset.
+- The three Overworld noise settings use `minecraft:overworld`,
+  `minecraft:large_biomes` or `minecraft:amplified`. All three retain
+  `minecraft:overworld` as the multi-noise biome preset. [Superflat](flat.md)
+  uses the exact stock `minecraft:flat` compound. Reject other layers,
+  biome sources and settings on read.
 - Use survival, easy difficulty, vanilla data packs, no hardcore, no commands
   and no bonus chest. Structures follow the supplied `WorldSettings`.
 - `Time` and `LastPlayed` start at zero for deterministic output. Server brand

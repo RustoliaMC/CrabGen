@@ -70,22 +70,26 @@ fn plan(ui: &mut Ui, form: &mut Form) {
                     ui.selectable_value(&mut form.dimension, dim, dim.to_string());
                 }
             });
-        cols[1].label("Overworld preset");
-        ComboBox::from_id_salt("preset")
-            .width(cols[1].available_width())
-            .selected_text(form.preset.to_string())
-            .show_ui(&mut cols[1], |ui| {
-                for preset in [
-                    Preset::Normal,
-                    Preset::LargeBiomes,
-                    Preset::Amplified,
-                    Preset::Superflat,
-                ] {
-                    ui.selectable_value(&mut form.preset, preset, preset.to_string());
-                }
-            });
+        preset(&mut cols[1], &mut form.preset);
     });
     ui.checkbox(&mut form.structures, "Generate structures");
+}
+
+fn preset(ui: &mut Ui, selection: &mut Preset) {
+    ui.label("Overworld preset");
+    ComboBox::from_id_salt("preset")
+        .width(ui.available_width())
+        .selected_text(selection.to_string())
+        .show_ui(ui, |ui| {
+            for preset in [
+                Preset::Normal,
+                Preset::LargeBiomes,
+                Preset::Amplified,
+                Preset::Superflat,
+            ] {
+                ui.selectable_value(selection, preset, preset.to_string());
+            }
+        });
 }
 
 fn seed_field(ui: &mut Ui, seed: &mut Seed) {
@@ -135,7 +139,7 @@ fn folder(ui: &mut Ui, label: &str, value: &mut String) {
 }
 
 fn create(ui: &mut Ui, form: &mut Form) {
-    theme::title(ui, "New normal Overworld");
+    theme::title(ui, "New Overworld");
     ui.colored_label(CORAL, "Experimental · Partial vanilla parity");
     theme::note(
         ui,
@@ -146,6 +150,7 @@ fn create(ui: &mut Ui, form: &mut Form) {
     ui.add(TextEdit::singleline(&mut form.creation.name).desired_width(f32::INFINITY));
     resources(ui, form);
     seed_field(ui, &mut form.creation.seed);
+    preset(ui, &mut form.preset);
     ui.checkbox(&mut form.structures, "Generate structures");
     ui.checkbox(
         &mut form.creation.spawn_at_center,
@@ -203,7 +208,14 @@ fn world(ui: &mut Ui, form: &mut Form) {
                 .desired_width(f32::INFINITY)
                 .hint_text("Signed number from Inspect"),
         );
+        preset(ui, &mut form.expected_preset);
         ui.checkbox(&mut form.expected_structures, "Expect structures");
     }
-    ui.label(RichText::new("Close Minecraft before reading the world. Only normal vanilla 26.4 Overworld saves are supported.").size(14.0).color(MUTED));
+    ui.label(
+        RichText::new(
+            "Close Minecraft before reading the world. Use a stock Java 26.4 Overworld preset.",
+        )
+        .size(14.0)
+        .color(MUTED),
+    );
 }

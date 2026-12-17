@@ -43,6 +43,33 @@ def canonical(obj):
     return (type(obj).__name__, obj)
 
 
+def overworld_preset(settings):
+    """Decode only supported stock Overworld settings before comparing records."""
+    dimension = settings['dimensions']['minecraft:overworld']
+    generator = dimension['generator']
+    if dimension['type'] != 'minecraft:overworld':
+        raise ValueError("Wrong dimension type")
+    if generator['type'] == 'minecraft:flat':
+        layers = [('bedrock', 1), ('dirt', 2), ('grass_block', 1)]
+        expected = {
+            'biome': nbtlib.String('minecraft:plains'),
+            'features': nbtlib.Byte(0), 'lakes': nbtlib.Byte(0),
+            'layers': [dict(block=nbtlib.String('minecraft:' + name), height=nbtlib.Int(height))
+                       for name, height in layers],
+            'structure_overrides': [nbtlib.String('minecraft:' + name)
+                                    for name in ('strongholds', 'villages')],
+        }
+        if canonical(generator['settings']) == canonical(expected):
+            return 'flat'
+    elif (generator['type'] == 'minecraft:noise'
+          and generator['biome_source'] == {'type': 'minecraft:multi_noise',
+                                            'preset': 'minecraft:overworld'}):
+        for key in ('overworld', 'large_biomes', 'amplified'):
+            if generator['settings'] == 'minecraft:' + key:
+                return 'normal' if key == 'overworld' else key
+    raise ValueError("Unsupported Overworld generator settings")
+
+
 def state(tag):
     if isinstance(tag, str):
         return str(tag)
@@ -104,7 +131,8 @@ def compare(root):
         folder = root/name
         run = json.loads((folder/'run.json').read_text())
         settings = nbtlib.load(folder/'world/data/minecraft/world_gen_settings.dat')['data']
-        if settings['seed'] != plan['seed'] or not settings['generate_structures']:
+        if (settings['seed'] != plan['seed'] or not settings['generate_structures']
+                or overworld_preset(settings) != plan.get('preset', 'normal')):
             raise ValueError(f'Unexpected world settings for {name}')
         runs[name] = {**run, 'full_chunks':0, 'entities':Counter()}
     pairs = {(a,b):dict(blocks=0, biomes=0, different_chunks=Counter(), examples=[],

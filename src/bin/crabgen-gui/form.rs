@@ -117,6 +117,7 @@ pub(super) struct Form {
     pub world: String,
     pub creation: Creation,
     pub expected_seed: String,
+    pub expected_preset: Preset,
     pub expected_structures: bool,
 }
 
@@ -143,6 +144,7 @@ impl Default for Form {
                 spawn_at_center: false,
             },
             expected_seed: String::new(),
+            expected_preset: Preset::default(),
             expected_structures: true,
         }
     }
@@ -203,6 +205,7 @@ impl Form {
         let request = create::Request {
             area,
             seed: self.creation.seed.resolve()?,
+            preset: self.preset,
             world: PathBuf::from(&self.creation.parent).join(name),
             name: name.to_string(),
             data,
@@ -255,6 +258,7 @@ impl Form {
                     .trim()
                     .parse()
                     .map_err(|_| "Enter the signed 64-bit seed shown by Inspect.")?,
+                preset: self.expected_preset,
                 structures: self.expected_structures,
             },
             Mode::Versions => Request::Versions,

@@ -1,4 +1,4 @@
-//! Experimental fresh-save creation for bounded normal Overworld squares.
+//! Experimental fresh-save creation for bounded Overworld squares.
 //!
 //! Generate and verify in a private staging directory. Reserve only new
 //! destinations, then expose the primary level metadata last. Never attempt
@@ -12,7 +12,7 @@ use crate::{
     action::Square,
     benchmark,
     decorated::{self, Phase, SpawnSearch, Trial},
-    profile::WorldSettings,
+    profile::{Preset, WorldSettings},
     save::{self, Coverage, fresh},
 };
 use crabgen_data::DataPack;
@@ -24,7 +24,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// One new normal Java 26.4 world. The caller resolves random seeds once.
+/// One new Java 26.4 world. The caller resolves random seeds once.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Request {
     /// Previously absent directory under an existing parent.
@@ -35,6 +35,8 @@ pub struct Request {
     pub data: PathBuf,
     /// Signed 64-bit world seed.
     pub seed: i64,
+    /// Stock Overworld generator for this save.
+    pub preset: Preset,
     /// Generate structure starts and placement.
     pub structures: bool,
     /// True to start spawn search in the center chunk instead of using climate.
@@ -168,10 +170,12 @@ impl Request {
         let trial = Trial {
             plan: self.area.plan()?,
             seed: self.seed,
+            preset: self.preset,
             structures: self.structures,
         };
         trial.validate_bounds()?;
         let settings = WorldSettings {
+            preset: self.preset,
             structures: self.structures,
             ..WorldSettings::normal(self.seed)
         };
@@ -265,8 +269,8 @@ impl fmt::Display for Report {
         )?;
         writeln!(
             f,
-            "Seed {}    Spawn {:?}    Structures {}",
-            self.settings.seed, self.spawn, self.settings.structures
+            "Seed {}    Spawn {:?}    Structures {}    Overworld preset {}",
+            self.settings.seed, self.spawn, self.settings.structures, self.settings.preset
         )?;
         writeln!(
             f,

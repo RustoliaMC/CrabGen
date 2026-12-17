@@ -66,6 +66,23 @@ fn square(args: &mut Vec<String>, area: Square) {
     args.extend(area.center.map(|v| v.to_string()));
 }
 
+fn generator(
+    args: &mut Vec<String>,
+    seed: i64,
+    preset: crabgen::profile::Preset,
+    structures: bool,
+) {
+    args.extend([
+        "--seed".into(),
+        seed.to_string(),
+        "--preset".into(),
+        preset.to_string(),
+    ]);
+    if !structures {
+        args.push("--no-structures".into());
+    }
+}
+
 fn arguments(request: &Request) -> Result<Vec<String>, &'static str> {
     let mut args = vec!["crabgen".to_owned()];
     match request {
@@ -74,18 +91,17 @@ fn arguments(request: &Request) -> Result<Vec<String>, &'static str> {
             square(&mut args, *area);
             if let Some((settings, dimension)) = world {
                 args.extend([
-                    "--seed".into(),
-                    settings.seed.to_string(),
                     "--game-version".into(),
                     settings.version.to_string(),
                     "--dimension".into(),
                     dimension.to_string(),
-                    "--preset".into(),
-                    settings.preset.to_string(),
                 ]);
-                if !settings.structures {
-                    args.push("--no-structures".into());
-                }
+                generator(
+                    &mut args,
+                    settings.seed,
+                    settings.preset,
+                    settings.structures,
+                );
             }
         }
         Request::Benchmark {
@@ -109,12 +125,8 @@ fn arguments(request: &Request) -> Result<Vec<String>, &'static str> {
                 format!("--name={}", req.name),
                 "--threads".into(),
                 req.threads.to_string(),
-                "--seed".into(),
-                req.seed.to_string(),
             ]);
-            if !req.structures {
-                args.push("--no-structures".into());
-            }
+            generator(&mut args, req.seed, req.preset, req.structures);
             if req.spawn_at_center {
                 args.push("--spawn-at-center".into());
             }
@@ -128,12 +140,11 @@ fn arguments(request: &Request) -> Result<Vec<String>, &'static str> {
             area,
             world,
             seed,
+            preset,
             structures,
         } => {
-            args.extend(["verify".into(), "--seed".into(), seed.to_string()]);
-            if !structures {
-                args.push("--no-structures".into());
-            }
+            args.push("verify".into());
+            generator(&mut args, *seed, *preset, *structures);
             args.extend(["--".into(), path(world)?.to_owned()]);
             square(&mut args, *area);
         }
@@ -182,6 +193,7 @@ mod tests {
                 threads: 3.try_into().unwrap(),
                 data: "../A cache".into(),
                 seed: i64::MIN,
+                preset: Preset::Superflat,
                 structures: false,
                 spawn_at_center: true,
             }),
@@ -190,6 +202,7 @@ mod tests {
                 area,
                 world,
                 seed: i64::MIN,
+                preset: Preset::Amplified,
                 structures: false,
             },
             Request::Versions,
