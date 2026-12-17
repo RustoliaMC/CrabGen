@@ -157,3 +157,31 @@ allowed all 322 visits without a new tick or a state change.
 
 The only difference against all four squares was the same
 [brown mushroom](mushroom-26.3.md) in their overlap.
+
+## Lit owner snapshots
+
+[Rustolia 0ab6f2bd](https://github.com/RustoliaMC/Rustolia/commit/0ab6f2bd20d21c76d70f56c64a6df9c20dc96043)
+marks successful patch mushroom writes. The [survival check](mushroom-26.3.md#rust-survival-check)
+uses the maximum of block and sky light before publication. The extra
+brown mushroom in the overlap disappeared. These two nine-chunk owner
+windows cover 16 distinct chunks. Results against all four squares were
+identical in each trial.
+
+| Center | Matching blocks | Matching quart biomes | Pending marks | Ordered block / fluid ticks |
+| --- | ---: | ---: | ---: | ---: |
+| 1024, 1024 | 884,736 / 884,736 | 13,824 / 13,824 | 0 | 46 / 107 |
+| 1026, 1023 | 884,736 / 884,736 | 13,824 / 13,824 | 0 | 5 / 39 |
+
+The six live tests also passed. The [pilot](rustolia-26.3.md#frozen-player-activation)
+matched the six stopped references on the separate packet, owner and
+persistence checks. The cold windows do not measure a reused holder.
+For example, on this revision moving west from (1026, 1024) brought
+(1024, 1024) into the inner area with its original 30 marks still pending.
+After moving back and west again and persisting a marker edit, it still
+had zero gravel ticks and just the initial water tick.
+
+The initial placement history can also differ. The pending west stock
+trial already had air at the mushroom position before activation. The
+host provisionally places the mushroom, then removes it at activation.
+A later feature could observe that temporary block. Full scheduling
+parity requires identifying when the stock worker saw published light.
