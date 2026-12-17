@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiFunction;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Registry;
@@ -41,12 +42,12 @@ import net.minecraft.world.ticks.SavedTick;
 import net.minecraft.world.ticks.ScheduledTick;
 import net.minecraft.world.ticks.TickPriority;
 
-final class LiveActivation implements InvocationHandler {
+class LiveActivation implements InvocationHandler {
     record Pending(String id, int x, int y, int z, int delay, int priority) {}
     record Input(int x, int z, long time, List<int[]> cells, List<int[]> marks,
                  List<Pending> blocks, List<Pending> fluids) {}
 
-    private final Map<BlockPos, BlockState> cells = new HashMap<>();
+    final Map<BlockPos, BlockState> cells = new HashMap<>();
     private final LevelTicks<Block> blockTicks = new LevelTicks<>(k -> true);
     private final LevelTicks<Fluid> fluidTicks = new LevelTicks<>(k -> true);
     private final RandomSource random = RandomSource.create(0);
@@ -61,7 +62,7 @@ final class LiveActivation implements InvocationHandler {
             BlockPos.class, BlockState.class, Direction.class, BlockPos.class, BlockState.class, FluidState.class);
     private final Method bubble = lookup(LiquidBlock.class, "shouldBubbleColumnOccupy", BlockState.class);
 
-    private LiveActivation(Input input, PrintWriter out) {
+    LiveActivation(Input input, PrintWriter out) {
         this.out = out;
         time = input.time();
         for (var c : input.cells()) {
@@ -81,17 +82,17 @@ final class LiveActivation implements InvocationHandler {
         }
     }
 
-    private static void require(boolean condition, Object message) {
+    static void require(boolean condition, Object message) {
         if (!condition) throw new IllegalStateException(message.toString());
     }
 
-    private void event(String kind, BlockPos pos, Object... values) {
+    final void event(String kind, BlockPos pos, Object... values) {
         out.print(index + "\t" + kind + "\t" + pos.getX() + "\t" + pos.getY() + "\t" + pos.getZ());
         for (Object v : values) out.print("\t" + v);
         out.println();
     }
 
-    private BlockState state(BlockPos pos) {
+    final BlockState state(BlockPos pos) {
         var value = cells.get(pos);
         require(value != null, "Read beyond supplied neighborhood at " + pos);
         return value;
@@ -108,6 +109,11 @@ final class LiveActivation implements InvocationHandler {
 
     // Abandon the private queues on the first genuine write. No mutation is applied.
     private static final class BubbleWrite extends RuntimeException {}
+
+    // Only the separate mutable reference overrides this hook.
+    void replaceWater(LevelAccessor level, BlockPos pos, BlockState target) {
+        throw new BubbleWrite();
+    }
 
     @Override public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
         return switch (method.getName()) {
@@ -137,8 +143,9 @@ final class LiveActivation implements InvocationHandler {
                 var target = (BlockState) args[1];
                 event("attempt", pos, Block.getId(target), args[2]);
                 if (target != state(pos)) {
-                    require(target.is(Blocks.BUBBLE_COLUMN), target);
-                    throw new BubbleWrite();
+                    require(args.length == 3 && (int) args[2] == 2 && target.is(Blocks.BUBBLE_COLUMN), target);
+                    replaceWater(view, pos.immutable(), target);
+                    yield true;
                 }
                 // LevelChunk.setBlockState returns null for the identical state.
                 yield false;
@@ -237,6 +244,10 @@ final class LiveActivation implements InvocationHandler {
     }
 
     public static void main(String[] args) throws Exception {
+        probe(args, LiveActivation::new);
+    }
+
+    static void probe(String[] args, BiFunction<Input, PrintWriter, LiveActivation> factory) throws Exception {
         LiveStatus.bootstrap();
         var access = RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY);
         try (var packs = new MultiPackResourceManager(PackType.SERVER_DATA,
@@ -248,7 +259,7 @@ final class LiveActivation implements InvocationHandler {
             var input = new Gson().fromJson(Files.readString(Path.of(base + ".json")), Input.class);
             try (var writer = Files.newBufferedWriter(Path.of(base + ".tsv"), StandardOpenOption.CREATE_NEW);
                  var out = new PrintWriter(writer)) {
-                new LiveActivation(input, out).run(input);
+                factory.apply(input, out).run(input);
                 require(!out.checkError(), "Trace write failed");
             }
         }

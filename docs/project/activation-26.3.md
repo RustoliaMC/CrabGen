@@ -174,11 +174,13 @@ Revalidate ownership and input revisions before applying the plan and
 clearing the original lists together. An error or stale snapshot leaves
 the lists and queues unchanged. Hosts must still arrange later simulation.
 
-The planner can resolve unchanged shapes and confined source water when
+The queue-only planner can resolve unchanged shapes and confined source water when
 all required conditions can be established. It defers unknown callbacks,
 unsupported attachments, possible flow and real bubble-column changes.
 A plan only describes these postprocessing events. It does not advance
-chunk status or run the scheduled ticks.
+chunk status or run the scheduled ticks. The separate
+[mutable probe and Rust transition](activation-bubble-26.3.md)
+cover an interior downward bubble column.
 
 ```powershell
 $env:CRABGEN_DATA_263 = (Resolve-Path test/runs/data-dev/26.3).Path

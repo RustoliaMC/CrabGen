@@ -35,6 +35,7 @@ fn supported(id: &str) -> bool {
         || matches!(
             id,
             "minecraft:mineshaft"
+                | "minecraft:monument"
                 | "minecraft:mineshaft_mesa"
                 | "minecraft:ocean_ruin_warm"
                 | "minecraft:ocean_ruin_cold"
@@ -276,6 +277,17 @@ fn jigsaw_halos() {
         &pack,
         0,
         &[("forest_camp", [11, -11]), ("savanna_camp", [19, 11])],
+    );
+}
+
+#[test]
+#[ignore = "requires CRABGEN_DATA_263 and CRABGEN_FAMILIES_263 with both monuments"]
+fn monument_halos() {
+    let pack = DataPack::open_for(input("CRABGEN_DATA_263"), "26.3").unwrap();
+    family_cases(
+        &pack,
+        12345,
+        &[("monument", [1037, 1014]), ("monument_south", [1036, 1037])],
     );
 }
 

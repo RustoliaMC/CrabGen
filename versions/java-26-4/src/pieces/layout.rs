@@ -18,15 +18,13 @@ impl Layout<'_> {
     }
 
     pub(super) fn monument(&mut self) -> Result<(), Error> {
-        // Only the outer building is serialized. Vanilla rebuilds the rooms
-        // from the same stream when it reloads the start for placement.
         let [x, _, z] = self.origin;
-        let orientation = (self.random.next_int_bound(4)? + 2) % 4;
-        let bounds = Bounds {
-            min: [x - 29, 39, z - 29],
-            max: [x + 28, 61, z + 28],
-        };
-        self.add("omb", orientation, bounds, Compound::new());
+        let chunk = [x >> 4, z >> 4];
+        let building = crabgen_worldgen::monument::Site::new(chunk)
+            .ok_or(Error::Chunk(chunk))?
+            .building(&mut self.random)?;
+        self.bounds = Some(building.bounds());
+        self.children.push(building.child());
         Ok(())
     }
 
