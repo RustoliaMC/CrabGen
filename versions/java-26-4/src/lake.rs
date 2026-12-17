@@ -1,6 +1,6 @@
-//! The normal 26.4 Overworld's configured `minecraft:lake_lava` feature.
+//! Lava lakes and sulfur pools in the normal Java 26.4 Overworld.
 //!
-//! Surface and underground placement chains both dispatch here. The caller
+//! The two lava placements and the sulfur pool sequence use this shape. The caller
 //! owns one live neighborhood and the counted, already positioned stream.
 
 mod config;
@@ -11,9 +11,11 @@ mod tests;
 use crate::{
     decoration::{self, states},
     deposits::{self, DepositWorld},
+    freeze::{self, Freeze, FreezeWorld},
     ores,
 };
-use crabgen_data::blocks::StateId;
+use crabgen_data::blocks::{BlockRegistry, StateId};
+use crabgen_nbt::{Compound, Tag};
 use crabgen_worldgen::random::{InvalidBound, RandomSource, WorldgenRandom, Xoroshiro};
 use shape::{Cell, Shape};
 use std::collections::BTreeSet;
@@ -37,14 +39,17 @@ pub enum Error {
     /// Missing or malformed protection tag.
     #[error(transparent)]
     Tags(#[from] crate::heightmaps::Error),
+    /// A sulfur pool's final ice check failed.
+    #[error(transparent)]
+    Freeze(#[from] freeze::Error),
     /// Unsupported configuration.
-    #[error("invalid 26.4 lava lake field {0}")]
+    #[error("invalid 26.4 lake field {0}")]
     Field(&'static str),
     /// Invalid horizontal extent or origin above the normal world.
-    #[error("invalid lava lake origin {0:?}")]
+    #[error("invalid lake origin {0:?}")]
     Origin(Pos),
     /// A required block could not be read.
-    #[error("missing lava lake block at {0:?}")]
+    #[error("missing lake block at {0:?}")]
     Read(Pos),
     /// The counted stream rejected a bound.
     #[error(transparent)]
@@ -56,7 +61,7 @@ pub enum Error {
     #[error(transparent)]
     Mark(#[from] deposits::Error),
     /// A requested block tick could not be recorded.
-    #[error("could not schedule lava lake block tick at {0:?}")]
+    #[error("could not schedule lake block tick at {0:?}")]
     Tick(Pos),
 }
 
@@ -72,20 +77,38 @@ pub trait LakeWorld: DepositWorld {
     fn schedule_block_tick(&mut self, at: Pos, state: StateId, delay: u32) -> Result<(), Error>;
 }
 
+#[derive(Debug, Clone, Copy)]
+struct Materials {
+    fluid: StateId,
+    barrier: StateId,
+    forbidden_wall: Option<StateId>,
+}
+
+/// Fresh block entity for a potent sulfur state, including its initial
+/// waiting countdown. Other states have no potent sulfur entity.
+pub(crate) fn potent_sulfur(blocks: &BlockRegistry, at: Pos, state: StateId) -> Option<Compound> {
+    if blocks.state(state)?.name() != "minecraft:potent_sulfur" {
+        return None;
+    }
+    let mut tag = crate::rooms::block_entity(at, "minecraft:potent_sulfur");
+    tag.insert("countdown".into(), Tag::Int(-1));
+    Some(tag)
+}
+
 /// Compiled material IDs, live-state predicates and protection tags.
 #[derive(Debug)]
 pub struct Lake {
     states: states::States,
     protected: BTreeSet<StateId>,
     unlined: BTreeSet<StateId>,
-    lava: StateId,
-    stone: StateId,
+    lava: Materials,
+    sulfur: Materials,
     cave_air: StateId,
     void_air: StateId,
 }
 
 impl Lake {
-    /// Attempt the configured feature at an absolute block position.
+    /// Attempt the configured lava lake at an absolute block position.
     /// A rejected shape consumes its own draws but issues no writes.
     /// All writes use flags 2 and must be visible immediately.
     ///
@@ -98,6 +121,50 @@ impl Lake {
         world: &mut impl LakeWorld,
         at: Pos,
         random: &mut Random,
+    ) -> Result<bool, Error> {
+        self.fill(world, at, random, self.lava)
+    }
+
+    /// Attempt the water lake at the start of the sulfur pool sequence.
+    /// Use the live neighborhood biome and light after lining the pool.
+    /// The later potent sulfur scan is a separate child of the sequence.
+    ///
+    /// # Errors
+    ///
+    /// Fails on invalid coordinates, unavailable blocks or biomes, or
+    /// a rejected world operation. Discard partial changes on error.
+    pub fn place_sulfur(
+        &self,
+        world: &mut (impl LakeWorld + FreezeWorld),
+        at: Pos,
+        random: &mut Random,
+        freeze: &Freeze,
+    ) -> Result<bool, Error> {
+        if !self.fill(world, at, random, self.sulfur)? {
+            return Ok(false);
+        }
+        let [x, y, z] = at;
+        // Check the entire square at origin Y, including existing water
+        // beyond the ellipsoids. The newly placed water is one layer lower.
+        for dx in -8..8 {
+            for dz in -8..8 {
+                let pos = [x + dx, y, z + dz];
+                if let Some(ice) = freeze.lake_ice(world, pos)?
+                    && !self.protected.contains(&self.sulfur.fluid)
+                {
+                    world.set_block(pos, ice)?;
+                }
+            }
+        }
+        Ok(true)
+    }
+
+    fn fill(
+        &self,
+        world: &mut impl LakeWorld,
+        at: Pos,
+        random: &mut Random,
+        materials: Materials,
     ) -> Result<bool, Error> {
         let [x, y, z] = at;
         if y <= -60 {
@@ -113,9 +180,9 @@ impl Lake {
             let invalid = if pos[1] >= y {
                 state.has(states::LIQUID)
             } else {
-                !state.has(states::SOLID) && id != self.lava
+                !state.has(states::SOLID) && id != materials.fluid
             };
-            if invalid {
+            if invalid || materials.forbidden_wall == Some(state.default) {
                 return Ok(false);
             }
         }
@@ -125,7 +192,7 @@ impl Lake {
                 continue;
             }
             if pos[1] < y {
-                world.set_block(pos, self.lava)?;
+                world.set_block(pos, materials.fluid)?;
             } else {
                 // ProtoChunk discards writes beyond the build limit. The
                 // feature still requests a tick after its attempted write.
@@ -143,7 +210,7 @@ impl Lake {
             }
             let (_, state) = self.read(world, pos)?;
             if state.has(states::SOLID) && !self.unlined.contains(&state.default) {
-                world.set_block(pos, self.stone)?;
+                world.set_block(pos, materials.barrier)?;
                 deposits::mark_above(world, pos, &self.states)?;
             }
         }

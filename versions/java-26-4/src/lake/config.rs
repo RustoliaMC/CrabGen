@@ -1,6 +1,6 @@
-//! Bind the one configured lava feature to the pinned local registry.
+//! Bind the two lake definitions to the pinned local registry.
 
-use super::{Error, Lake, StateId, states};
+use super::{Error, Lake, Materials, StateId, states};
 use crate::heightmaps::tag;
 use crabgen_data::{DataPack, blocks::BlockRegistry};
 use serde_json::Value;
@@ -28,7 +28,7 @@ fn excluded(
 }
 
 impl Lake {
-    /// Load the configured feature and resolve its block tags.
+    /// Load both lake definitions and resolve their shared block tags.
     ///
     /// # Errors
     ///
@@ -45,13 +45,41 @@ impl Lake {
         {
             return Err(Error::Field("lake materials"));
         }
+        let pool = data.worldgen("feature", "minecraft:sulfur_pool")?;
+        let water = &pool["features"][0]["feature"];
+        let test = &water["can_place_feature"];
+        if pool["type"] != "minecraft:sequence"
+            || water["type"] != "minecraft:lake"
+            || water["barrier"]["id"] != "minecraft:sulfur"
+            || water["fluid"]["id"] != "minecraft:water"
+            || water["fluid"]["properties"]["level"] != "0"
+            || test["type"] != "minecraft:not"
+            || test["predicate"]["type"] != "minecraft:matching_blocks"
+            || test["predicate"]["blocks"] != "minecraft:sulfur_spike"
+            || spec["can_replace_with_air_or_fluid"] != water["can_replace_with_air_or_fluid"]
+            || spec["can_replace_with_barrier"] != water["can_replace_with_barrier"]
+        {
+            return Err(Error::Field("sulfur pool"));
+        }
         let block = |name| blocks.state_id(name, std::iter::empty::<(&str, &str)>());
         Ok(Self {
             states: states::States::load(data, blocks)?,
             protected: excluded(data, blocks, &spec, "can_replace_with_air_or_fluid")?,
             unlined: excluded(data, blocks, &spec, "can_replace_with_barrier")?,
-            lava: blocks.state_id("lava", [("level", "0")])?,
-            stone: block("stone")?,
+            lava: Materials {
+                fluid: blocks.state_id("lava", [("level", "0")])?,
+                barrier: block("stone")?,
+                forbidden_wall: None,
+            },
+            sulfur: Materials {
+                fluid: blocks.state_id("water", [("level", "0")])?,
+                barrier: block("sulfur")?,
+                forbidden_wall: Some(
+                    blocks
+                        .default_state("sulfur_spike")
+                        .ok_or(Error::Field("sulfur spike"))?,
+                ),
+            },
             cave_air: block("cave_air")?,
             void_air: block("void_air")?,
         })

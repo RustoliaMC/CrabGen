@@ -25,6 +25,7 @@ pub mod mansions;
 pub mod material;
 pub mod mineshaft;
 pub mod mineshaft_blocks;
+pub mod monument_blocks;
 pub mod multiface;
 pub mod neighborhood;
 pub mod ores;

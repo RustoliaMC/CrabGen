@@ -204,6 +204,8 @@ pub struct Features<'a> {
     deposits: Deposits,
     freeze: Freeze,
     postprocess: postprocess::Rules,
+    block_types: Box<[StateId]>,
+    sulfur: StateId,
     void: StateId,
 }
 
@@ -264,6 +266,18 @@ impl<'a> Features<'a> {
             deposits: Deposits::load(data, blocks)?,
             freeze: Freeze::load(data, blocks)?,
             postprocess: postprocess::Rules::load(blocks)?,
+            block_types: (0..=u16::MAX)
+                .take(blocks.state_count())
+                .map(|n| {
+                    blocks
+                        .state(StateId::new(n))
+                        .and_then(|s| blocks.default_state(s.name()))
+                        .ok_or(Error::Registry("block type"))
+                })
+                .collect::<Result<_, _>>()?,
+            sulfur: blocks
+                .default_state("potent_sulfur")
+                .ok_or(Error::Registry("potent_sulfur"))?,
             void: blocks
                 .default_state("void_air")
                 .ok_or(Error::Registry("void_air"))?,
@@ -549,16 +563,16 @@ impl Window<'_> {
             .heights
             .replace(&mut chunk.live, &mut chunk.terrain.blocks, cell, state)
             .ok_or(ores::Error::Write(at))?;
-        if !chunk.pending.entities.is_empty() && old != state {
-            let blocks = self.features.source.blocks();
-            if blocks
-                .state(old)
-                .map(crabgen_data::blocks::BlockState::name)
-                != blocks
-                    .state(state)
-                    .map(crabgen_data::blocks::BlockState::name)
+        // Heightmap replacement validated both state IDs. Preserve a
+        // block entity across property changes of the same block type.
+        let types = &self.features.block_types;
+        let block = types[usize::from(state.get())];
+        if block != types[usize::from(old.get())] {
+            chunk.pending.entities.remove(&at);
+            if block == self.features.sulfur
+                && let Some(tag) = lake::potent_sulfur(self.features.source.blocks(), at, state)
             {
-                chunk.pending.entities.remove(&at);
+                chunk.pending.entities.insert(at, tag);
             }
         }
         if let Some(target) = self
