@@ -18,6 +18,7 @@ pub mod heightmaps;
 pub mod jigsaw;
 pub mod material;
 pub mod placement;
+pub mod starts;
 pub mod surface;
 pub mod templates;
 pub mod terrain;

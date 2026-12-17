@@ -13,6 +13,7 @@ use crabgen_worldgen::{
     biomes::{BiomeId, Biomes},
     jigsaw::{self, Catalog, Layout, Pools, Rule},
     placement::{self, Grid, Spread},
+    starts,
     templates::Bounds,
     terrain::Terrain,
 };
@@ -33,6 +34,9 @@ pub enum Error {
     /// A stock structure or biome field was absent or unsupported.
     #[error("invalid trial chamber setting {0}")]
     Field(&'static str),
+    /// Biome tag resolution failed.
+    #[error(transparent)]
+    Selector(#[from] starts::Error),
     /// Grid settings or coordinates were invalid.
     #[error(transparent)]
     Placement(#[from] placement::Error),
@@ -232,17 +236,12 @@ fn allowed_biomes(
     if selector != "#minecraft:has_structure/trial_chambers" {
         return Err(Error::Field("biomes"));
     }
-    let tag = data.json("data/minecraft/tags/worldgen/biome/has_structure/trial_chambers.json")?;
-    let values = tag["values"]
-        .as_array()
-        .filter(|v| !v.is_empty())
-        .ok_or(Error::Field("values"))?;
-    values
-        .iter()
-        .map(|v| {
-            v.as_str()
-                .and_then(|id| biomes.id(id))
-                .ok_or(Error::Field("biome"))
-        })
+    let allowed = starts::biomes(data, selector)?;
+    if allowed.is_empty() {
+        return Err(Error::Field("values"));
+    }
+    allowed
+        .into_iter()
+        .map(|id| biomes.id(&id).ok_or(Error::Field("biome")))
         .collect()
 }

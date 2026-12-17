@@ -1,4 +1,4 @@
-"""CrabGen black-box Minecraft Java 26.4 generation pilot."""
+"""CrabGen black-box Minecraft Java 26.3 and 26.4 generation trials."""
 import argparse
 import hashlib
 import json
@@ -11,8 +11,8 @@ import subprocess
 import threading
 import time
 
-ROOT = Path(__file__).resolve().parent
-SHA256 = "1b7108022d738aa558ae4834cc361f9fc0082f63b9d4962f21b191866e62465d"
+# ROOT and SHA256 remain importable here for the original 26.4 tools.
+from prepare_data import JAVA_26_3, ROOT, SHA256, VERSION, profile
 
 
 class Dimension(NamedTuple):
@@ -137,6 +137,14 @@ class Console:
 DIFFICULTIES = ('peaceful', 'easy', 'normal', 'hard')
 
 
+def structures_enabled(config):
+    # Before the option existed every trial explicitly enabled structures.
+    structures = config.get('structures', True)
+    if not isinstance(structures, bool):
+        raise ValueError('Expected a boolean structures setting')
+    return structures
+
+
 def server_properties(config):
     difficulty = config.get('difficulty', 'easy')
     if difficulty not in DIFFICULTIES:
@@ -145,7 +153,8 @@ def server_properties(config):
         'server-ip=127.0.0.1\nserver-port=0\nwhite-list=true\n'
         f'pause-when-empty-seconds=-1\nlevel-type=minecraft:{config["preset"]}\n'
         f'difficulty={difficulty}\n'
-        f'generate-structures=true\nlevel-seed={config["seed"]}\n')
+        f'generate-structures={str(structures_enabled(config)).lower()}\n'
+        f'level-seed={config["seed"]}\n')
 
 
 def trial(folder, config, frozen):
@@ -193,7 +202,10 @@ def signed_seed(text):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--jar', type=Path, default=ROOT/'vanilla26.4server.jar')
+    p.add_argument('--version', choices=(JAVA_26_3.version, VERSION), default=VERSION,
+                   help='Expected vanilla Java release (default 26.4)')
+    p.add_argument('--jar', type=Path,
+                   help='Pinned server JAR (default test/vanilla/vanilla<VERSION>server.jar)')
     p.add_argument('--java', default=str(Path(os.environ['JAVA_HOME'])/'bin/java')
                    if 'JAVA_HOME' in os.environ else 'java')
     p.add_argument('--seed', type=signed_seed, default=12345)
@@ -204,6 +216,8 @@ def main():
                    help='Request chunks in this dimension. Center and side use its own blocks.')
     p.add_argument('--difficulty', choices=DIFFICULTIES, default='easy',
                    help='Fresh world difficulty set before startup (default: easy).')
+    p.add_argument('--structures', action=argparse.BooleanOptionalAction, default=True,
+                   help='Generate structures in fresh worlds (default enabled).')
     p.add_argument('--processors', type=int, help='Override the JVM active processor count')
     p.add_argument('--center', nargs=2, type=int, default=[16384, 16384])
     p.add_argument('--out', type=Path, required=True)
@@ -215,18 +229,29 @@ def main():
     a = p.parse_args()
     if a.compare:
         from compare import compare
-    if hashlib.sha256(a.jar.read_bytes()).hexdigest() != SHA256:
-        p.error('Expected the unmodified Mojang server JAR for 26.4')
+    release = profile(a.version)
+    jar = a.jar or ROOT / f'vanilla{release.version}server.jar'
+    try:
+        with jar.open('rb') as stream:
+            digest = hashlib.sha256()
+            for block in iter(lambda: stream.read(1024 * 1024), b''):
+                digest.update(block)
+    except OSError as error:
+        p.error(f'Cannot read Java {release.version} server JAR: {error}')
+    if digest.hexdigest() != release.server:
+        p.error(f'Expected the unmodified Mojang server JAR for {release.version}')
     flags = []
     if a.processors is not None:
         if a.processors < 1:
             p.error('Use a positive processor count')
         flags.append(f'-XX:ActiveProcessorCount={a.processors}')
-    config = dict(version='26.4', data_version=5136, sha256=SHA256, seed=a.seed, preset=a.preset,
-                  difficulty=a.difficulty, dimension=a.dimension, center=a.center, side=a.side, area=[bounds(i, a.side) for i in a.center],
+    config = dict(version=release.version, data_version=release.data_version, sha256=release.server,
+                  seed=a.seed, preset=a.preset, difficulty=a.difficulty, structures=a.structures,
+                  dimension=a.dimension, center=a.center, side=a.side,
+                  area=[bounds(i, a.side) for i in a.center],
                   java=subprocess.check_output([a.java,'-version'], stderr=subprocess.STDOUT,
                                                text=True).strip(),
-                  command=[a.java, *flags, '-Xmx3G', '-jar', str(a.jar.resolve()), 'nogui'],
+                  command=[a.java, *flags, '-Xmx3G', '-jar', str(jar.resolve()), 'nogui'],
                   trials=[f'{i:02d}-{mode}' for i,mode in enumerate(a.modes, 1)])
     a.out.mkdir(parents=True, exist_ok=False)
     (a.out/'plan.json').write_text(json.dumps(config, indent=2))

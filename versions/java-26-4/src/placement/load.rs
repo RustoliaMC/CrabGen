@@ -101,27 +101,11 @@ fn applicable(data: &DataPack, set: &Value, possible: &BTreeSet<String>) -> Resu
 }
 
 pub(crate) fn biomes(data: &DataPack, root: &str) -> Result<BTreeSet<String>, Error> {
-    let mut pending = vec![root.to_owned()];
-    let mut seen = BTreeSet::new();
-    let mut names = BTreeSet::new();
-    while let Some(entry) = pending.pop() {
-        if let Some(tag) = entry.strip_prefix("#minecraft:") {
-            if !seen.insert(tag.to_owned()) {
-                continue;
-            }
-            let path = format!("data/minecraft/tags/worldgen/biome/{tag}.json");
-            let members = data.json(&path)?;
-            let values = members["values"].as_array().ok_or(Error::Field("values"))?;
-            for value in values {
-                pending.push(value.as_str().ok_or(Error::Field("biomes"))?.to_owned());
-            }
-        } else if entry.starts_with("minecraft:") {
-            names.insert(entry);
-        } else {
-            return Err(Error::Field("biomes"));
-        }
-    }
-    Ok(names)
+    use crabgen_worldgen::starts;
+    starts::biomes(data, root).map_err(|e| match e {
+        starts::Error::Data(err) => Error::Data(err),
+        starts::Error::Field(key) => Error::Field(key),
+    })
 }
 
 fn grid(placement: &Value) -> Result<Grid, Error> {

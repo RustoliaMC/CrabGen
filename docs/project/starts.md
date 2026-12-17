@@ -37,7 +37,7 @@ starts, [density influences](beardifier.md) and block placement are separate.
 1. Apply each supported set's placement test to the exact query chunk.
 2. Try a singleton directly. For multiple entries, seed a legacy
    `WorldgenRandom` with the large feature seed for this world and chunk.
-   [Weighted choice](../../versions/java-26-4/src/starts/choice.rs)
+   [Weighted choice](../../crates/crabgen-worldgen/src/starts/choice.rs)
    draws below the remaining total and walks entries in descriptor order.
    Remove a rejected entry, preserving the order of the others, and draw
    again. This stream is independent of each structure's generation stream.
@@ -54,7 +54,8 @@ starts, [density influences](beardifier.md) and block placement are separate.
    radius 29 around local X and Z 9 at sea level. Floor each endpoint
    to a quart, then iterate Z, X and Y in increasing order. Every one of
    the 3,600 samples must be in `required_ocean_monument_surrounding`.
-6. Compute the center height from base density and aquifers without
+6. Compute the [center height](../../crates/crabgen-worldgen/src/starts.rs)
+   from base density and aquifers without
    structures, carvers or material placement. World surface includes
    liquids. Ocean floor requires a solid. Both use the occupied block Y,
    falling back to −65 when empty. Convert the point to quart coordinates
