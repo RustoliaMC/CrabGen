@@ -79,7 +79,10 @@ pub enum Error {
     /// Ocean monument placement failed.
     #[error(transparent)]
     Monument(#[from] crate::monument_blocks::Error),
-    /// A sulfur spring template failed.
+    /// Stronghold placement or activation failed.
+    #[error(transparent)]
+    Stronghold(#[from] crate::stronghold_blocks::Error),
+    /// A template or scattered structure failed.
     #[error(transparent)]
     Template(#[from] crate::template_blocks::Error),
     /// A selected feature has no implementation in this version.

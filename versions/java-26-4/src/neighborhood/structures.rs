@@ -6,6 +6,7 @@ use crate::{
     mineshaft_blocks::{self, Effect, MineshaftBlocks, Progress},
     monument_blocks::{self, MonumentBlocks},
     rooms,
+    stronghold_blocks::{self, StrongholdBlocks},
     structures::Tile,
     terrain::Terrain,
 };
@@ -48,13 +49,15 @@ impl DecorationChunk {
 }
 
 /// A structure tile with per-traversal piece state. This diagnostic pass
-/// places normal and mesa mineshafts, with optional monuments and template structures.
+/// places mineshafts with optional monuments, strongholds and template families.
 /// Keep this object alive across successive center rows of the same tile.
 #[derive(Debug)]
 pub struct StructurePass<'a> {
     tile: &'a Tile,
     mines: MineshaftBlocks,
     monuments: Option<MonumentBlocks>,
+    strongholds: Option<StrongholdBlocks>,
+    stronghold_progress: stronghold_blocks::Progress,
     progress: Progress,
     templates: Option<Templates>,
     missing: BTreeSet<String>,
@@ -77,6 +80,8 @@ impl<'a> StructurePass<'a> {
             tile,
             mines: MineshaftBlocks::overworld(data, terrain.blocks())?,
             monuments: None,
+            strongholds: None,
+            stronghold_progress: stronghold_blocks::Progress::default(),
             progress: Progress::default(),
             templates: None,
             missing: BTreeSet::new(),
@@ -100,6 +105,22 @@ impl<'a> StructurePass<'a> {
             terrain.blocks(),
             self.tile.seed(),
         )?);
+        Ok(self)
+    }
+
+    /// Place linked stronghold pieces and retain chest and spawner progress.
+    ///
+    /// # Errors
+    ///
+    /// Rejects mismatched terrain or unavailable placement data.
+    pub fn with_strongholds(mut self, data: &DataPack, terrain: &Terrain) -> Result<Self, Error> {
+        if terrain.seed() != self.tile.seed() {
+            return Err(Error::Seed {
+                tile: self.tile.seed(),
+                terrain: terrain.seed(),
+            });
+        }
+        self.strongholds = Some(StrongholdBlocks::overworld(data, terrain.blocks())?);
         Ok(self)
     }
 
@@ -140,6 +161,9 @@ impl<'a> StructurePass<'a> {
                 "minecraft:mineshaft" | "minecraft:mineshaft_mesa" => {
                     Some(self.progress.apply(start))
                 }
+                "minecraft:stronghold" if self.strongholds.is_some() => {
+                    Some(self.stronghold_progress.apply(start))
+                }
                 _ => self.templates.as_ref().and_then(|t| t.tag(start)),
             };
             if let Some(fields) = changed {
@@ -173,6 +197,7 @@ impl<'a> StructurePass<'a> {
         let supported = match entry.id {
             "minecraft:mineshaft" | "minecraft:mineshaft_mesa" => true,
             "minecraft:monument" => self.monuments.is_some(),
+            "minecraft:stronghold" => self.strongholds.is_some(),
             id => self.templates.is_some() && Templates::supports(id),
         };
         if !supported {
@@ -193,6 +218,18 @@ impl<'a> StructurePass<'a> {
                     random,
                     mine_effect,
                 )?,
+                "minecraft:stronghold" => self
+                    .strongholds
+                    .as_ref()
+                    .ok_or(Error::Registry("stronghold"))?
+                    .place_with(
+                        world,
+                        chunk,
+                        start,
+                        &mut self.stronghold_progress,
+                        random,
+                        stronghold_effect,
+                    )?,
                 "minecraft:monument" => self
                     .monuments
                     .as_ref()
@@ -213,6 +250,39 @@ impl<'a> StructurePass<'a> {
             draws: random.count().wrapping_sub(before),
         }))
     }
+}
+
+fn stronghold_effect(
+    world: &mut Window<'_>,
+    effect: stronghold_blocks::Effect,
+) -> Result<(), stronghold_blocks::Error> {
+    use crate::deposits::{DepositWorld, Fluid};
+    use stronghold_blocks::{Effect, Error};
+    let (at, entity) = match effect {
+        Effect::Water(at) | Effect::Lava(at) => {
+            let fluid = if matches!(effect, Effect::Water(_)) {
+                Fluid::Water
+            } else {
+                Fluid::Lava
+            };
+            return world
+                .schedule_fluid_tick(at, fluid, 0)
+                .map_err(|_| Error::Effect(at));
+        }
+        Effect::Mark(at) => return world.mark_postprocessing(at).map_err(|_| Error::Effect(at)),
+        Effect::Chest {
+            at,
+            loot_table,
+            loot_seed,
+        } => (
+            at,
+            crate::template_entities::loot(at, loot_table, loot_seed),
+        ),
+        Effect::SilverfishSpawner(at) => (at, rooms::spawner(at, "minecraft:silverfish")),
+    };
+    let index = world.index(at[0], at[2]).ok_or(Error::Effect(at))?;
+    world.chunks[index].pending.entities.insert(at, entity);
+    Ok(())
 }
 
 fn monument_effect(

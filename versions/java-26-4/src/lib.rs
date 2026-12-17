@@ -53,6 +53,7 @@ pub mod spawn;
 pub mod spawn_traits;
 pub mod starts;
 pub mod stronghold;
+pub mod stronghold_blocks;
 pub mod structures;
 pub mod surface;
 pub mod template_blocks;
