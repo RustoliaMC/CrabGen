@@ -53,6 +53,29 @@ pub fn structures(chunk: [i32; 2], neighboring: &[Generated]) -> Result<Compound
     ]))
 }
 
+pub(crate) fn linked<'a>(at: [i32; 2], starts: &'a [Generated], id: &str) -> Vec<&'a Generated> {
+    let mut hits = starts.iter().filter(|s| {
+        s.structure == id
+            && s.chunk[0].abs_diff(at[0]) <= 8
+            && s.chunk[1].abs_diff(at[1]) <= 8
+            && intersects(at, s.bounds)
+    });
+    let Some(first) = hits.next() else {
+        return Vec::new();
+    };
+    let Some(second) = hits.next() else {
+        return vec![first];
+    };
+    let mut members = BTreeMap::from([(pack(first.chunk), first), (pack(second.chunk), second)]);
+    members.extend(hits.map(|s| (pack(s.chunk), s)));
+    let mut owners = members.values().map(|s| s.chunk).collect::<Vec<_>>();
+    owners.sort_unstable();
+    ordered(&owners)
+        .into_iter()
+        .map(|packed| members[&packed])
+        .collect()
+}
+
 fn intersects([cx, cz]: [i32; 2], bounds: Bounds) -> bool {
     let (x, z) = (cx * 16, cz * 16);
     bounds.max[0] >= x && bounds.min[0] <= x + 15 && bounds.max[2] >= z && bounds.min[2] <= z + 15

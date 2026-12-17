@@ -24,8 +24,10 @@ use crabgen_data::{DataPack, blocks::StateId};
 use crabgen_worldgen::random::{WorldgenRandom, Xoroshiro};
 
 mod pending;
+mod structures;
 use pending::Pending;
 pub use pending::{BlockTick, FluidTick};
+pub use structures::{ChestMinecart, StructurePass};
 
 #[cfg(test)]
 mod tests;
@@ -57,6 +59,20 @@ pub enum Error {
     /// The three rows of a working strip are incomplete or too short.
     #[error("expected three equal rows at least three chunks wide, received {0} chunks")]
     Rows(usize),
+    /// Structure ownership or placement attempts did not match the selected world.
+    #[error("structure tile seed {tile} differs from terrain seed {terrain}")]
+    Seed {
+        /// Seed used for the starts.
+        tile: i64,
+        /// Seed used for the terrain.
+        terrain: i64,
+    },
+    /// Structure target or lookup failure.
+    #[error(transparent)]
+    Structure(#[from] crate::structures::Error),
+    /// Mineshaft placement failed.
+    #[error(transparent)]
+    Mine(#[from] crate::mineshaft_blocks::Error),
     /// A monster room failed.
     #[error(transparent)]
     Room(#[from] rooms::Error),
@@ -131,14 +147,16 @@ impl DecorationChunk {
     }
 }
 
-/// One scheduled feature, including all its modifier attempts.
+/// One scheduled structure or feature slot, including all its attempts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Slot {
+    /// Structure and feature indices use independent tables.
+    pub kind: decoration::Kind,
     /// Index of the decoration step.
     pub step: u8,
-    /// Original placed feature index within this step.
+    /// Original index within the step and kind.
     pub index: u16,
-    /// Return value from the complete placement chain.
+    /// Placement chain result, or whether any starts were linked to the structure slot.
     pub success: bool,
     /// Random draws through the shared wrapper during this slot.
     pub draws: i32,
@@ -336,6 +354,22 @@ impl<'a> Features<'a> {
         rows: &mut [DecorationChunk],
         pass: Pass,
     ) -> Result<Vec<Vec<Slot>>, Error> {
+        self.row_with_structures(rows, pass, None)
+    }
+
+    /// Run a row with optional structure placement interleaved by decoration step.
+    /// Reuse the same structure pass through the ordered traversal.
+    ///
+    /// # Errors
+    ///
+    /// Rejects malformed rows, out-of-tile centers, seed mismatches and
+    /// placement errors. Discard the affected buffers and progress on failure.
+    pub fn row_with_structures(
+        &self,
+        rows: &mut [DecorationChunk],
+        pass: Pass,
+        mut structures: Option<&mut StructurePass<'_>>,
+    ) -> Result<Vec<Vec<Slot>>, Error> {
         let length = rows.len();
         if length < 9 || !length.is_multiple_of(3) {
             return Err(Error::Rows(length));
@@ -347,7 +381,7 @@ impl<'a> Features<'a> {
             let chunks = rows
                 .get_disjoint_mut(offsets)
                 .map_err(|_| Error::Rows(length))?;
-            out.push(self.diagnostic(chunks, pass)?);
+            out.push(self.run(chunks, pass, structures.as_deref_mut())?);
         }
         Ok(out)
     }
@@ -365,19 +399,38 @@ impl<'a> Features<'a> {
         chunks: [&mut DecorationChunk; 9],
         pass: Pass,
     ) -> Result<Vec<Slot>, Error> {
+        self.run(chunks, pass, None)
+    }
+
+    fn run(
+        &self,
+        chunks: [&mut DecorationChunk; 9],
+        pass: Pass,
+        mut structures: Option<&mut StructurePass<'_>>,
+    ) -> Result<Vec<Slot>, Error> {
         let mut window = Window::new(self, chunks)?;
         let center = window.center();
         let names = window
             .chunks
             .iter()
             .flat_map(|c| c.names.iter().map(String::as_str));
-        let plan = self
-            .modifiers
-            .schedule()
-            .plan(self.source.seed(), center, names, false)?;
+        let plan = self.modifiers.schedule().plan(
+            self.source.seed(),
+            center,
+            names,
+            structures.is_some(),
+        )?;
         let mut random = WorldgenRandom::new(Xoroshiro::new(0));
         let mut slots = Vec::new();
         for entry in plan.entries() {
+            if entry.kind == decoration::Kind::Structure {
+                if let Some(rules) = structures.as_deref_mut()
+                    && let Some(slot) = rules.place(&mut window, entry, &mut random)?
+                {
+                    slots.push(slot);
+                }
+                continue;
+            }
             let id = self
                 .modifiers
                 .configured_id(entry.id)
@@ -417,6 +470,7 @@ impl<'a> Features<'a> {
                 },
             )?;
             slots.push(Slot {
+                kind: entry.kind,
                 step: entry.step,
                 index: entry.index,
                 success,

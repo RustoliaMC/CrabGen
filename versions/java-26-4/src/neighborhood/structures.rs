@@ -1,0 +1,123 @@
+//! Structure slots in the mutable decoration schedule.
+
+use super::{DecorationChunk, Error, Slot, Window};
+use crate::{
+    decoration::Entry,
+    mineshaft_blocks::{self, Effect, MineshaftBlocks, Progress},
+    rooms,
+    structures::Tile,
+    terrain::Terrain,
+};
+use crabgen_data::DataPack;
+use crabgen_worldgen::random::{RandomSource, WorldgenRandom, Xoroshiro};
+
+/// A mineshaft loot cart pending entity serialization.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChestMinecart {
+    /// Rail block X, Y, Z. Each entity coordinate adds half a block.
+    pub at: [i32; 3],
+    /// Seed for the abandoned mineshaft loot table.
+    pub loot_seed: i64,
+}
+
+impl DecorationChunk {
+    /// All loot cart spawn requests in placement order, without ticking.
+    #[must_use]
+    pub fn chest_minecarts(&self) -> &[ChestMinecart] {
+        &self.pending.minecarts
+    }
+}
+
+/// A structure tile with per-traversal piece state. This diagnostic pass
+/// currently places normal and mesa mineshafts. Other slots are skipped.
+/// Keep this object alive across successive center rows of the same tile.
+#[derive(Debug)]
+pub struct StructurePass<'a> {
+    tile: &'a Tile,
+    mines: MineshaftBlocks,
+    progress: Progress,
+}
+
+impl<'a> StructurePass<'a> {
+    /// Prepare for a fresh, ordered traversal of a tile.
+    ///
+    /// # Errors
+    ///
+    /// Rejects mixed seeds and missing or incompatible placement data.
+    pub fn new(data: &DataPack, terrain: &Terrain, tile: &'a Tile) -> Result<Self, Error> {
+        if tile.seed() != terrain.seed() {
+            return Err(Error::Seed {
+                tile: tile.seed(),
+                terrain: terrain.seed(),
+            });
+        }
+        Ok(Self {
+            tile,
+            mines: MineshaftBlocks::overworld(data, terrain.blocks())?,
+            progress: Progress::default(),
+        })
+    }
+
+    /// Spawner flags to apply to owner tags after processing all dependents.
+    #[must_use]
+    pub const fn mineshaft_progress(&self) -> &Progress {
+        &self.progress
+    }
+
+    pub(super) fn place(
+        &mut self,
+        world: &mut Window<'_>,
+        entry: Entry<'_>,
+        random: &mut WorldgenRandom<Xoroshiro>,
+    ) -> Result<Option<Slot>, Error> {
+        if !matches!(entry.id, "minecraft:mineshaft" | "minecraft:mineshaft_mesa") {
+            return Ok(None);
+        }
+        let terrain = world.features.source.seed();
+        if terrain != self.tile.seed() {
+            return Err(Error::Seed {
+                tile: self.tile.seed(),
+                terrain,
+            });
+        }
+        let chunk = world.center();
+        let starts = self.tile.linked(chunk, entry.id)?;
+        random.set_seed(entry.seed);
+        let before = random.count();
+        for start in &starts {
+            self.mines
+                .place_with(world, chunk, start, &mut self.progress, random, mine_effect)?;
+        }
+        Ok(Some(Slot {
+            kind: entry.kind,
+            step: entry.step,
+            index: entry.index,
+            success: !starts.is_empty(),
+            draws: random.count().wrapping_sub(before),
+        }))
+    }
+}
+
+fn mine_effect(world: &mut Window<'_>, effect: Effect) -> Result<(), mineshaft_blocks::Error> {
+    let at = match effect {
+        Effect::Mark(pos)
+        | Effect::CaveSpiderSpawner(pos)
+        | Effect::ChestMinecart { at: pos, .. } => pos,
+    };
+    let index = world
+        .index(at[0], at[2])
+        .ok_or(mineshaft_blocks::Error::Effect(at))?;
+    let pending = &mut world.chunks[index].pending;
+    match effect {
+        Effect::Mark(_) => pending.marks.push(at),
+        Effect::CaveSpiderSpawner(_) => {
+            pending
+                .entities
+                .insert(at, rooms::spawner(at, "minecraft:cave_spider"));
+        }
+        Effect::ChestMinecart { loot_seed, .. } => {
+            pending.minecarts.push(ChestMinecart { at, loot_seed });
+        }
+    }
+    Ok(())
+}
