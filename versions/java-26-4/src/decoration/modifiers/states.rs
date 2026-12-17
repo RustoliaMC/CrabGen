@@ -13,12 +13,12 @@ use crabgen_data::{
 use std::collections::BTreeSet;
 
 pub(crate) const SOLID: u32 = 1;
-pub(super) const REPLACEABLE: u32 = 1 << 1;
-pub(super) const UP: u32 = 1 << 2;
-pub(super) const DOWN: u32 = 1 << 3;
+pub(crate) const REPLACEABLE: u32 = 1 << 1;
+pub(crate) const UP: u32 = 1 << 2;
+pub(crate) const DOWN: u32 = 1 << 3;
 pub(crate) const LIQUID: u32 = 1 << 4;
-pub(super) const EMPTY: u32 = 1 << 5;
-pub(super) const WATER: u32 = 1 << 6;
+pub(crate) const EMPTY: u32 = 1 << 5;
+pub(crate) const WATER: u32 = 1 << 6;
 pub(crate) const WATER_SOURCE: u32 = 1 << 7;
 pub(super) const LAVA: u32 = 1 << 8;
 pub(crate) const AIR: u32 = 1 << 9;
@@ -26,7 +26,7 @@ const MUSHROOM: u32 = 1 << 10;
 const NO_KELP: u32 = 1 << 11;
 const ICE: u32 = 1 << 12;
 pub(super) const CACTUS: u32 = 1 << 13;
-pub(super) const VEGETATION: u32 = 1 << 14;
+pub(crate) const VEGETATION: u32 = 1 << 14;
 pub(super) const CANE: u32 = 1 << 15;
 pub(super) const ADJACENT_CANE: u32 = 1 << 16;
 pub(super) const MANGROVE: u32 = 1 << 17;

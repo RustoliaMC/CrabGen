@@ -6,7 +6,9 @@ chains](decoration.md). It gives successive calls access to the same mutable
 block states and heightmaps. The first diagnostic runs only [ores](ores.md).
 The second interleaves them with [disks and springs](deposits.md). A third
 adds [top-layer freezing](freeze.md). The fourth adds [lava lakes](lake.md) and
-[nested](branches.md) ice-cave ore sequences. All skip structure placement and
+[nested](branches.md) ice-cave ore sequences. The fifth adds
+[geodes](geode.md), [magma](magma.md) and direct [simple blocks](simple-blocks.md).
+All skip structure placement and
 other feature types. These inputs and resulting
 chunks cannot be marked complete or compared directly to a finished save.
 
@@ -21,8 +23,8 @@ chunks cannot be marked complete or compared directly to a finished save.
    X increasing fastest from the northwest corner. Select either
    `features.diagnostic(chunks, pass)` with one fixed `Pass` for the trial.
    `features.ores_only` and `features.with_deposits` are shortcuts for
-   `Pass::Ores` and `Pass::Deposits`. Use `Pass::Freeze` for the third trial
-   and `Pass::Lakes` for the fourth.
+   `Pass::Ores` and `Pass::Deposits`. Use `Pass::Freeze` for the third trial,
+   `Pass::Lakes` for the fourth and `Pass::Plants` for the fifth.
    The schedule uses the union of all nine biome palettes. Biome reads clamp
    Y at the build limits, block reads outside build height return void air,
    and missing horizontal inputs are errors. Receivers of cross-chunk writes
@@ -102,6 +104,19 @@ underground lake attempts. Stock and Rust agreed on all 1,400 slots
 features use the [selector graph](branches.md) and the same mutable random
 stream for the first vein and the conditional second vein.
 
+The `--plants` pass retains the four original samples. Four additional
+seed 12345 areas start at (4, 13), (−353, −336), (−21, −4) and (480, −463).
+The first three include geodes. Compare the regional random source
+separately from each slot's counted stream. Initialize it once per center
+at the chunk world position, even when writing to neighboring chunks.
+Direct simple blocks are enabled, while selectors containing plants or
+trees remain outside this trial.
+
+The 128 chunks agreed on 1,574 slots with 729 successes and 212,733 draws,
+all 12,582,912 states and 196,608 heights, 8,253 ordered marks, 216 block
+ticks and 112 fluid ticks. The [simple-block probe](simple-blocks.md) also
+examines the shared region stream directly.
+
 ## Reproduction
 
 Use the [verified cache with reports](version-data.md) and the local
@@ -125,6 +140,8 @@ try {
     if ($LASTEXITCODE) { throw "Stock freezing pass failed" }
     & "$env:JAVA_HOME/bin/java" -XX:ActiveProcessorCount=3 -Xmx2G -cp ".;$cp" NeighborhoodVectors lakes.bin --lakes
     if ($LASTEXITCODE) { throw "Stock lake placement failed" }
+    & "$env:JAVA_HOME/bin/java" -XX:ActiveProcessorCount=3 -Xmx2G -cp ".;$cp" NeighborhoodVectors plants.bin --plants
+    if ($LASTEXITCODE) { throw "Stock plant placement failed" }
 } finally {
     Pop-Location
 }
@@ -133,6 +150,7 @@ $env:CRABGEN_NEIGHBORHOODS = Join-Path $run.FullName ore.bin
 $env:CRABGEN_DEPOSIT_NEIGHBORHOODS = Join-Path $run.FullName deposits.bin
 $env:CRABGEN_FREEZE_NEIGHBORHOODS = Join-Path $run.FullName freeze.bin
 $env:CRABGEN_LAKE_NEIGHBORHOODS = Join-Path $run.FullName lakes.bin
+$env:CRABGEN_PLANT_NEIGHBORHOODS = Join-Path $run.FullName plants.bin
 cargo test -p crabgen-java-26-4 --locked --release --lib neighborhood:: -- --include-ignored --nocapture
 ```
 
@@ -144,7 +162,7 @@ unsigned state shorts in X, Z, Y order followed by six arrays of 256 signed
 height shorts. Both horizontal traversals use X fastest.
 With any optional pass, each chunk continues with 24 lists from bottom to top.
 Each list has an int count followed by packed position shorts (local X, Y,
-Z in the low, middle and high nibbles). With `--lakes`, an int block count precedes block tick
+Z in the low, middle and high nibbles). With `--lakes` or `--plants`, an int block count precedes block tick
 records, each an unsigned default state short and five ints for X, Y, Z,
 delay and priority. An int fluid count precedes the
 tick records, each a lava flag and five ints for X, Y, Z, delay and priority.
