@@ -3,6 +3,7 @@
 mod flowers;
 
 use super::{BlockRegistry, DataPack, Error, Pos, Random, RandomSource, StateId, Target, state_id};
+use crate::feature_values::{self, Weighted};
 use flowers::Flowers;
 use serde_json::Value;
 
@@ -10,48 +11,17 @@ use serde_json::Value;
 pub(super) enum Provider {
     Constant(Target),
     Uniform(Vec<Target>),
-    Weighted(Vec<(i32, Target)>, i32),
+    Weighted(Weighted<Target>),
     Flowers(Box<Flowers>),
 }
 
 fn state(blocks: &BlockRegistry, raw: &Value) -> Result<Target, Error> {
-    let name = raw
-        .as_str()
-        .or_else(|| raw["id"].as_str())
-        .ok_or(Error::Field("state"))?;
-    let id = if let Some(props) = raw.get("properties") {
-        let pairs = props
-            .as_object()
-            .ok_or(Error::Field("properties"))?
-            .iter()
-            .map(|(k, v)| Ok((k, v.as_str().ok_or(Error::Field("property value"))?)))
-            .collect::<Result<Vec<_>, Error>>()?;
-        blocks.state_id(name, pairs)?
-    } else {
-        state_id(blocks, name)?
-    };
-    Target::resolve(blocks, id)
+    Target::resolve(blocks, feature_values::state(blocks, raw)?)
 }
 
 fn weighted(blocks: &BlockRegistry, raw: &Value) -> Result<Provider, Error> {
-    let entries = raw["entries"]
-        .as_array()
-        .filter(|v| (1..=32).contains(&v.len()))
-        .ok_or(Error::Field("weighted list"))?;
-    let mut total = 0_i32;
-    let mut targets = Vec::with_capacity(entries.len());
-    for item in entries {
-        let weight = item["weight"]
-            .as_i64()
-            .and_then(|n| i32::try_from(n).ok())
-            .filter(|n| *n > 0)
-            .ok_or(Error::Field("weight"))?;
-        total = total
-            .checked_add(weight)
-            .ok_or(Error::Field("weight sum"))?;
-        targets.push((total, state(blocks, &item["data"])?));
-    }
-    Ok(Provider::Weighted(targets, total))
+    let entries = Weighted::parse(&raw["entries"], Error::Field, |entry| state(blocks, entry))?;
+    Ok(Provider::Weighted(entries))
 }
 
 fn pickles(blocks: &BlockRegistry, raw: &Value) -> Result<Provider, Error> {
@@ -73,11 +43,7 @@ fn pickles(blocks: &BlockRegistry, raw: &Value) -> Result<Provider, Error> {
 }
 
 fn replace(blocks: &BlockRegistry, id: StateId, key: &str, value: &str) -> Result<Target, Error> {
-    let output = blocks.state(id).ok_or(Error::Field("provider state"))?;
-    let props = output
-        .properties()
-        .map(|(k, v)| (k, if k == key { value } else { v }));
-    Target::resolve(blocks, blocks.state_id(output.name(), props)?)
+    Target::resolve(blocks, feature_values::replace(blocks, id, key, value)?)
 }
 
 // Holder sets keep tag order. A sorted membership set would change the
@@ -170,14 +136,7 @@ impl Provider {
         match self {
             Self::Constant(target) => Ok(*target),
             Self::Uniform(targets) => Ok(targets[index(random, targets.len())?]),
-            Self::Weighted(entries, total) => {
-                let ticket = random.next_int_bound(*total)?;
-                entries
-                    .iter()
-                    .find(|(limit, _)| ticket < *limit)
-                    .map(|&(_, target)| target)
-                    .ok_or(Error::Field("weight total"))
-            }
+            Self::Weighted(entries) => Ok(*entries.sample(random)?),
             Self::Flowers(flowers) => flowers.sample(at, random),
         }
     }
