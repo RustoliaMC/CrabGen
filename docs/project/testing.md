@@ -16,7 +16,8 @@ For structure diagnostics, compare [random spread placement](placement.md),
 [stronghold positions](rings.md) and [density adjustments](beardifier.md)
 separately. For the in-memory encoder, compare [terrain record fields](terrain-records.md)
 and ordered postprocessing lists. Compare [jigsaw geometry](jigsaw.md)
-with [strongholds](stronghold.md) and [ruined portals](portals.md) before any structure processors run.
+with [strongholds](stronghold.md), [ruined portals](portals.md) and
+[mansions](mansions.md) before any structure processors run.
 Check [fresh references and density](structure-inputs.md) against both
 squares without using saved geometry as generation input. A candidate position does not guarantee a
 structure will start there. Check [weighted retries and generation points](starts.md)

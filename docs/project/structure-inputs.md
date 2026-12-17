@@ -10,7 +10,8 @@ the seed. Neither mode places the structure blocks.
 
 The [structure provider](../../versions/java-26-4/src/structures.rs)
 combines [center-height sets](starts.md), [mineshafts](mineshafts.md),
-[ruined portals](portals.md), [jigsaws](jigsaw.md) and [strongholds](stronghold.md). Build one
+[ruined portals](portals.md), [jigsaws](jigsaw.md), [strongholds](stronghold.md)
+and [mansions](mansions.md). Build one
 `Structures::overworld(&data, &terrain, &placements)` per seeded world.
 Independent `in_chunk` calls find initial pieces owned by one chunk.
 `tile(min, max)` prepares a rectangle with both corners inclusive, plus
@@ -39,7 +40,8 @@ The diagnostic reports differences between pre-placement and saved
 child tags separately. Both seed 12345 trials differed on one igloo,
 five mineshafts and three cold ruins. Seed 0 differed on six mineshafts
 and a beached ship. These observations do not establish per-field causes.
-Woodland mansions remain outside current support. The remaining block
+The two squares have no woodland mansion starts. Separate probes cover
+that family. The remaining block
 and postprocessing differences below are still present.
 
 ```sh

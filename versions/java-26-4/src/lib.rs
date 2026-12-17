@@ -14,6 +14,7 @@ pub mod heightmaps;
 pub mod jigsaw;
 pub mod lake;
 pub mod light;
+pub mod mansions;
 pub mod material;
 pub mod mineshaft;
 pub mod neighborhood;
