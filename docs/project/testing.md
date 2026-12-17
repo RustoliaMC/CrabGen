@@ -15,7 +15,9 @@ compare offline before starting vanilla on a copy with distinct chunk counters.
 Run the [target-only and retained neighbor controls](decorated.md#preserving-neighbor-work)
 separately to isolate additional border writes. For the [live group and template
 trial](decorated.md#adding-structures-and-live-creature-groups), preserve both
-ordered and position-based block entity comparisons.
+ordered and position-based block entity comparisons. Exercise
+[settlement effects and stock reload](decorated.md#integrating-villages-and-abandoned-camps)
+on seed zero with structures enabled.
 
 For structure diagnostics, compare [random spread placement](placement.md),
 [stronghold positions](rings.md) and [density adjustments](beardifier.md)

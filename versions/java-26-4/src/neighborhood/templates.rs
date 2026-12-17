@@ -5,6 +5,7 @@ use crate::{
     igloo_blocks::{self, IglooBlocks},
     marine_blocks::{self, MarineBlocks},
     pieces::Generated,
+    settlement_blocks::SettlementBlocks,
     template_blocks::{Effect, Error},
     template_entities::{self, Drowned},
     terrain::Terrain,
@@ -23,6 +24,13 @@ pub enum TemplateMob {
         /// The integer clipping anchor of the template entity.
         anchor: [i32; 3],
         /// Transformed template payload, without the source UUID.
+        nbt: Compound,
+    },
+    /// A placed cushion from an abandoned camp.
+    Cushion {
+        /// Transformed clipping anchor.
+        anchor: [i32; 3],
+        /// Payload after the template transform.
         nbt: Compound,
     },
     /// A persistent drowned from an ocean ruin marker.
@@ -49,6 +57,7 @@ pub(super) struct Templates {
     marine: MarineBlocks,
     sea_progress: marine_blocks::Progress,
     trials: TrialBlocks,
+    settlements: SettlementBlocks,
 }
 
 impl Templates {
@@ -60,6 +69,7 @@ impl Templates {
             marine: MarineBlocks::overworld(data, blocks, source.seed())?,
             sea_progress: marine_blocks::Progress::default(),
             trials: TrialBlocks::overworld(data, blocks)?,
+            settlements: SettlementBlocks::overworld(data, blocks)?,
         })
     }
 
@@ -71,7 +81,7 @@ impl Templates {
                 | "minecraft:shipwreck_beached"
                 | "minecraft:ocean_ruin_cold"
                 | "minecraft:trial_chambers"
-        )
+        ) || is_settlement(id)
     }
 
     pub(super) fn tag(&self, start: &Generated) -> Option<Compound> {
@@ -89,7 +99,7 @@ impl Templates {
         world: &mut Window<'_>,
         start: &Generated,
         random: &mut WorldgenRandom<Xoroshiro>,
-    ) -> Result<(), Error> {
+    ) -> Result<(), super::Error> {
         let chunk = world.center();
         match start.structure() {
             "minecraft:igloo" => {
@@ -103,9 +113,38 @@ impl Templates {
             "minecraft:trial_chambers" => {
                 self.trials.place_with(world, chunk, start, random, effect)
             }
+            id if is_settlement(id) => {
+                return self
+                    .settlements
+                    .place_with(world, chunk, start, random, effect, feature);
+            }
             _ => Err(Error::Field("structure template family")),
-        }
+        }?;
+        Ok(())
     }
+}
+
+fn is_settlement(id: &str) -> bool {
+    id.starts_with("minecraft:village_") || id.starts_with("minecraft:abandoned_camp_")
+}
+
+// Continue the structure slot's stream, even for nested selectors and modifiers.
+fn feature(
+    world: &mut Window<'_>,
+    id: &str,
+    at: [i32; 3],
+    random: &mut WorldgenRandom<Xoroshiro>,
+) -> Result<(), super::Error> {
+    let features = world.features;
+    features.branches.visit_placed(
+        &features.modifiers,
+        world,
+        id,
+        at,
+        random,
+        |world, leaf, at, stream| features.terminal(world, leaf.id, at, stream),
+    )?;
+    Ok(())
 }
 
 fn effect(world: &mut Window<'_>, effect: Effect) -> Result<(), Error> {
@@ -137,6 +176,16 @@ fn effect(world: &mut Window<'_>, effect: Effect) -> Result<(), Error> {
                 at,
                 template_entities::loot(at, template_entities::IGLOO_LOOT, loot_seed),
             );
+        }
+        Effect::PoolEntity { anchor, nbt, .. } => {
+            if nbt.get("id").and_then(crabgen_nbt::Tag::as_str) != Some("minecraft:cushion") {
+                return Err(Error::Field("settlement resident"));
+            }
+            let i = index(world, anchor)?;
+            world.chunks[i]
+                .pending
+                .residents
+                .push(TemplateMob::Cushion { anchor, nbt: *nbt });
         }
         Effect::Entity { anchor, nbt } => {
             let i = index(world, anchor)?;

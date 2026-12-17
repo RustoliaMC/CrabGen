@@ -18,6 +18,7 @@ use crate::{
     magma::{self, Magma},
     multiface::{self, Multiface},
     ores::{self, OreWorld, Ores},
+    piles::{self, Piles},
     postprocess,
     rooms::{self, Rooms},
     simple_blocks::{self, SimpleBlocks},
@@ -140,6 +141,9 @@ pub enum Error {
     /// A spring or disk failed.
     #[error(transparent)]
     Deposit(#[from] deposits::Error),
+    /// A village block pile placement failed.
+    #[error(transparent)]
+    Pile(#[from] piles::Error),
     /// A snow or ice placement failed.
     #[error(transparent)]
     Freeze(#[from] freeze::Error),
@@ -206,6 +210,7 @@ pub struct Features<'a> {
     heights: Rules,
     modifiers: Modifiers,
     branches: Branches,
+    piles: Piles,
     lake: Lake,
     geode: Geode,
     magma: Magma,
@@ -265,7 +270,8 @@ impl<'a> Features<'a> {
     pub fn new(data: &DataPack, source: &'a Terrain) -> Result<Self, Error> {
         let blocks = source.blocks();
         let modifiers = Modifiers::with_blocks(data, blocks)?;
-        let branches = Branches::load(data, blocks, &modifiers)?;
+        let branches =
+            Branches::load(data, blocks, &modifiers)?.with_settlement_placements(data, blocks)?;
         let ores = Ores::load(data, blocks)?.with_branches(blocks, &branches)?;
         Ok(Self {
             source,
@@ -283,6 +289,7 @@ impl<'a> Features<'a> {
             geode: Geode::load(data, blocks, source.seed())?,
             magma: Magma::load(data, blocks)?,
             branches,
+            piles: Piles::load(data, blocks)?,
             ores,
             lake: Lake::load(data, blocks)?,
             deposits: Deposits::load(data, blocks)?,

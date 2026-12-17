@@ -75,7 +75,7 @@ impl Catalog {
                 "sulfur_spike" => {
                     spikes.insert(id, Spike::new(registry, id)?);
                 }
-                _ if name.ends_with("shulker_box") => {
+                _ if name.ends_with("shulker_box") || name.ends_with("copper_chest") => {
                     loot.insert(id);
                 }
                 _ => {}

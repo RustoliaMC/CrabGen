@@ -1,5 +1,5 @@
 // Java Edition 26.4 nested placement and selector traversal with recording leaves.
-// Usage: BranchVectors NEW_OUTPUT_FILE
+// Usage: BranchVectors NEW_OUTPUT_FILE [settlements]
 import com.mojang.serialization.MapCodec;
 import java.io.BufferedWriter;
 import java.io.IOException;
@@ -13,6 +13,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
@@ -44,6 +45,9 @@ import net.minecraft.world.level.levelgen.XoroshiroRandomSource;
 import net.minecraft.world.level.levelgen.feature.*;
 import net.minecraft.world.level.levelgen.placement.FeaturePlacer;
 import net.minecraft.world.level.levelgen.placement.PlacedFeature;
+import net.minecraft.world.level.levelgen.structure.pools.FeaturePoolElement;
+import net.minecraft.world.level.levelgen.structure.pools.ListPoolElement;
+import net.minecraft.world.level.levelgen.structure.pools.StructurePoolElement;
 
 class BranchVectors {
     static RegistryAccess.Frozen loadRegistries() {
@@ -80,6 +84,8 @@ class BranchVectors {
             case 4 -> dy < 0 ? Blocks.CLAY : Blocks.AIR;
             case 5 -> dy < 0 ? Blocks.PODZOL : Blocks.AIR;
             case 6 -> dy == 0 ? Blocks.TUBE_CORAL : Blocks.WATER;
+            case 8 -> dy < 0 ? Blocks.SAND : Blocks.AIR;
+            case 9 -> dy == 0 ? Blocks.SNOW : dy < 0 ? Blocks.GRASS_BLOCK : Blocks.AIR;
             default -> Blocks.STONE;
         }).defaultBlockState();
     }
@@ -227,8 +233,54 @@ class BranchVectors {
         return java.util.Collections.unmodifiableMap(originals);
     }
 
+    // Resolve through the runtime pool registry rather than the Rust data cache.
+    TreeSet<String> settlements(RegistryAccess.Frozen registry) throws ReflectiveOperationException {
+        var ids = new TreeSet<String>();
+        var field = FeaturePoolElement.class.getDeclaredField("feature");
+        field.setAccessible(true);
+        for (var pool : registry.lookupOrThrow(Registries.TEMPLATE_POOL).listElements().toList()) {
+            String path = pool.key().identifier().getPath();
+            if (!path.startsWith("village/") && !path.startsWith("abandoned_camp/")) continue;
+            var todo = new ArrayList<StructurePoolElement>();
+            for (var pair : pool.value().getTemplates()) todo.add(pair.getFirst());
+            while (!todo.isEmpty()) {
+                var element = todo.removeLast();
+                if (element instanceof ListPoolElement list) todo.addAll(list.getElements());
+                if (!(element instanceof FeaturePoolElement)) continue;
+                @SuppressWarnings("unchecked")
+                var placed = (Holder<PlacedFeature>)field.get(element);
+                ids.add(placed.unwrapKey().orElseThrow().identifier().toString());
+                child(placed, path, "feature");
+            }
+        }
+        return ids;
+    }
+
+    private void sampleSettlements(BufferedWriter out, NoiseBasedChunkGenerator generator,
+                                   TreeSet<String> ids) throws IOException {
+        int trial = 0;
+        for (String id : ids) {
+            for (int i = 0; i < 40; i++) {
+                profile = i % 10;
+                origin = new BlockPos(i % 2 == 0 ? -17 : 16, 64, i % 3 == 0 ? -1 : 29999967);
+                long seed = 12345L ^ (0x9e3779b97f4a7c15L * trial);
+                int prior = trial++ % 23;
+                var random = new WorldgenRandom(new XoroshiroRandomSource(seed));
+                for (int n = 0; n < prior; n++) random.nextInt();
+                changed.clear();
+                trace.setLength(0);
+                boolean result = children.get(id).value().place(world, generator, random, origin);
+                out.write("placed " + id + " " + profile + " " + seed + " " + prior + " "
+                        + origin.getX() + " " + origin.getY() + " " + origin.getZ() + "\n");
+                out.append(trace);
+                out.write("end " + result + " " + random.getCount() + " " + random.nextLong() + "\n");
+            }
+        }
+    }
+
     public static void main(String[] args) throws Exception {
-        if (args.length != 1) throw new IllegalArgumentException("Expected a new output path");
+        boolean settlements = args.length == 2 && args[1].equals("settlements");
+        if (args.length != 1 && !settlements) throw new IllegalArgumentException("Expected a new output path [settlements]");
         SharedConstants.tryDetectVersion();
         if (!"26.4".equals(SharedConstants.getCurrentVersion().id())) {
             throw new IllegalArgumentException("Expected vanilla 26.4");
@@ -241,9 +293,11 @@ class BranchVectors {
         var profile = registry.lookupOrThrow(Registries.NOISE_SETTINGS).getOrThrow(NoiseGeneratorSettings.OVERWORLD);
         var generator = new NoiseBasedChunkGenerator(source, profile);
         var graph = collect(source);
+        var extra = settlements ? graph.settlements(registry) : null;
         try (var out = Files.newBufferedWriter(Path.of(args[0]), StandardOpenOption.CREATE_NEW)) {
             out.write("inventory " + graph.nodes.size() + " " + graph.children.size() + "\n");
-            graph.sample(out, generator);
+            if (settlements) graph.sampleSettlements(out, generator, extra);
+            else graph.sample(out, generator);
         }
     }
 }

@@ -126,6 +126,15 @@ pub enum Effect {
     },
     /// Mark the loaded block entity changed after its shape pass.
     Changed(Pos),
+    /// Request a jigsaw pool resident after its piece's writes.
+    PoolEntity {
+        /// Transformed integer clipping anchor.
+        anchor: Pos,
+        /// Placement payload, with transformed pose and no source UUID.
+        nbt: Box<Compound>,
+        /// True for mobs requiring structure spawn finalization.
+        finalize: bool,
+    },
     /// Spawn a villager or zombie villager from a template.
     Entity {
         /// Transformed integer clipping anchor.

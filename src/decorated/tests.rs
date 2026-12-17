@@ -47,3 +47,32 @@ fn collection_preserves_input_order_and_rejects_missing_results() {
     stop.cancel();
     assert!(matches!(run(&mut pool, 17), Err(Error::Cancelled)));
 }
+
+#[test]
+#[ignore = "requires the verified 26.4 cache with reports"]
+fn camp_dispatch_saves_both_cushions() {
+    use crabgen_nbt::{Limits, Tag, decode};
+    let pack = DataPack::open(std::env::var_os("CRABGEN_DATA").unwrap()).unwrap();
+    let mut pool = Pool::new(2, 1, 16 << 20).unwrap();
+    let result = Trial {
+        plan: ChunkPlan::square(16, 184, -184).unwrap(),
+        seed: 0,
+        structures: true,
+    }
+    .run(&pack, &mut pool, &Cancellation::default())
+    .unwrap();
+    assert!(result.missing.is_empty());
+    assert_eq!(result.records.len(), 1);
+    let chunk = &result.records[0];
+    assert_eq!(chunk.position, [11, -12]);
+    assert_eq!(chunk.residents, 2);
+    let doc = decode(chunk.entities.as_deref().unwrap(), Limits::default()).unwrap();
+    let entities = doc.root["Entities"].as_list().unwrap();
+    let cushions = entities
+        .iter()
+        .filter_map(Tag::as_compound)
+        .filter(|e| e["id"].as_str() == Some("minecraft:cushion"))
+        .collect::<Vec<_>>();
+    assert_eq!(cushions.len(), 2);
+    assert_ne!(cushions[0]["UUID"], cushions[1]["UUID"]);
+}

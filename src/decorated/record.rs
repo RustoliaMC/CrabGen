@@ -22,7 +22,7 @@ pub struct Record {
     pub carts: usize,
     /// Number of elder guardians.
     pub guardians: usize,
-    /// Template residents from igloos and marine ruins.
+    /// Template residents from igloos, settlements and marine ruins.
     pub residents: usize,
     /// Successful members of initial creature groups.
     pub creatures: usize,
@@ -78,6 +78,9 @@ fn inhabitants(
                     _ => return Err(Error::Incomplete("igloo resident")),
                 };
                 Entity::igloo(nbt.clone(), uuid(*anchor, id)?)?
+            }
+            TemplateMob::Cushion { anchor, nbt } => {
+                Entity::cushion(nbt.clone(), uuid(*anchor, entities::CUSHION)?)?
             }
             TemplateMob::Drowned { at, profile } => {
                 Entity::drowned(*at, uuid(*at, entities::DROWNED)?, *profile)?

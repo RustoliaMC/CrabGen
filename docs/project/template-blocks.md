@@ -21,7 +21,7 @@ The provider precomputes all mirror and rotation combinations for each template 
 
 `place_feature` is the processor-free spring entry point. The caller selects the resource, rotation and translated origin. This method uses the decoration stream for palette selection and enables waterlogging and shape updates.
 
-For jigsaw pool pieces, bind a `JigsawReplacement` to each mutable prepared template once. Run it after filtering structure blocks and before the piece-specific processors. It compiles stock final states with optional property assignments and discards connector metadata on replacement.
+For jigsaw pool pieces, bind a `JigsawReplacement` to each mutable prepared template once. It compiles stock final states with optional property assignments and discards connector metadata on replacement. Trial chambers filter structure blocks before replacement. [Villages and abandoned camps](settlement-blocks.md) use legacy elements, which filter structure blocks and air after connector replacement and the remaining processors.
 
 ## Igloo placement
 
@@ -31,7 +31,7 @@ Each segment samples the first-free `WorldSurfaceWg` height at its rotated refer
 
 ## Scope
 
-The shape rules cover tested snow on grass, sulfur spikes, potent sulfur, water, lava, stairs, wooden fences, doors and gravity block cases. Additional blocks and surrounding materials can need other neighbor rules. Template entities support villager and zombie villager placement requests. Marine data markers emit loot and drowned requests separately. The caller owns block entity loading, entity insertion and persistence, loot application, tick scheduling and any later simulation. Other processor implementations, complete neighbor simulation, serialized entity parity and final decorated saves remain separate work.
+The shape rules cover tested snow on grass, sulfur spikes, potent sulfur, water, lava, stairs, wooden fences, doors and gravity block cases. Additional blocks and surrounding materials can need other neighbor rules. Template entities support igloo residents and village and camp pool requests. Marine data markers emit loot and drowned requests separately. The caller owns block entity loading, entity insertion and persistence, loot application, tick scheduling and any later simulation. Other processor implementations, complete neighbor simulation, serialized entity parity and final decorated saves remain separate work.
 
 ## Reproduce the comparison
 

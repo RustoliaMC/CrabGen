@@ -128,6 +128,7 @@ impl World {
 
     fn handle(&mut self, effect: Effect) -> Result<(), Error> {
         match effect {
+            Effect::PoolEntity { .. } => panic!("unexpected pool entity"),
             Effect::Drowned(_) | Effect::Loot { .. } => panic!("unexpected marine marker"),
             Effect::FluidTick { at, state, delay } => {
                 let code = if state == self.states[0] {

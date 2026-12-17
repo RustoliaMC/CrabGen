@@ -228,7 +228,7 @@ class TreeVectors {
     }
 
     public static void main(String[] args) throws Exception {
-        if (args.length != 2) throw new IllegalArgumentException("Expected NEW_OUTPUT_FILE core|pilot|related|azalea|chains");
+        if (args.length != 2) throw new IllegalArgumentException("Expected NEW_OUTPUT_FILE core|pilot|related|azalea|birch|chains");
         SharedConstants.tryDetectVersion();
         if (!"26.4".equals(SharedConstants.getCurrentVersion().id())) {
             throw new IllegalArgumentException("Expected vanilla 26.4");
@@ -241,12 +241,15 @@ class TreeVectors {
         var settings = registry.lookupOrThrow(Registries.NOISE_SETTINGS).getOrThrow(NoiseGeneratorSettings.OVERWORLD);
         var generator = new NoiseBasedChunkGenerator(source,settings);
         var probe = new TreeVectors(PalettedContainerFactory.create(registry.lookupOrThrow(Registries.BIOME)));
-        var nodes = BranchVectors.collect(source).originals();
+        var graph = BranchVectors.collect(source);
+        if (args[1].equals("birch")) graph.settlements(registry);
+        var nodes = graph.originals();
         var ids = switch(args[1]) {
             case "core" -> CORE;
             case "pilot" -> PILOT;
             case "related" -> RELATED;
             case "azalea" -> List.of("azalea_tree");
+            case "birch" -> List.of("birch");
             case "chains" -> List.<String>of();
             default -> throw new IllegalArgumentException("Unknown group");
         };

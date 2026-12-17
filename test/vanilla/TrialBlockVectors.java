@@ -205,7 +205,7 @@ class TrialBlockVectors {
                             var state = read(p);
                             event(p, -1 - Block.getId(state));
                             var actual = ((EntityBlock) state.getBlock()).newBlockEntity(p, state);
-                            yield recorder(actual, p, state);
+                            yield recorder(registry, entities, actual);
                         }
                         default -> InvocationHandler.invokeDefault(proxy, method, args);
                     });
@@ -234,36 +234,39 @@ class TrialBlockVectors {
             events.add(value);
         }
 
-        // Capture the original load input, before entity-specific codecs
-        // normalize it. Preserve the actual RandomizableContainer predicate
-        // used by StructureTemplate when assigning the loot seed.
-        private BlockEntity recorder(BlockEntity actual, BlockPos pos, BlockState state) {
-            if (actual instanceof RandomizableContainer) {
-                return new ChestBlockEntity(pos, Blocks.CHEST.defaultBlockState()) {
-                    @Override protected void loadAdditional(ValueInput input) { recordInput(input, actual); }
-                };
-            }
-            return new BlockEntity(actual.getType(), pos, state) {
-                @Override protected void loadAdditional(ValueInput input) { recordInput(input, actual); }
+    }
+
+    // Capture the original load input, before entity-specific codecs
+    // normalize it. Preserve the actual RandomizableContainer predicate
+    // used by StructureTemplate when assigning the loot seed.
+    static BlockEntity recorder(RegistryAccess registry, ListTag entities, BlockEntity actual) {
+        var pos = actual.getBlockPos();
+        var state = actual.getBlockState();
+        if (actual instanceof RandomizableContainer) {
+            return new ChestBlockEntity(pos, Blocks.CHEST.defaultBlockState()) {
+                @Override protected void loadAdditional(ValueInput input) { recordInput(registry, entities, input, actual); }
             };
         }
+        return new BlockEntity(actual.getType(), pos, state) {
+            @Override protected void loadAdditional(ValueInput input) { recordInput(registry, entities, input, actual); }
+        };
+    }
 
-        private void recordInput(ValueInput input, BlockEntity actual) {
-            try {
-                var field = TagValueInput.class.getDeclaredField("input");
-                field.setAccessible(true);
-                var raw = ((CompoundTag) field.get(input)).copy();
-                var pos = actual.getBlockPos();
-                var entity = new CompoundTag();
-                entity.putInt("state", Block.getId(actual.getBlockState()));
-                entity.putIntArray("at", new int[]{pos.getX(), pos.getY(), pos.getZ()});
-                entity.put("input", raw);
-                actual.loadWithComponents(input);
-                entity.put("saved", actual.saveWithFullMetadata(registry));
-                entities.add(entity);
-            } catch (ReflectiveOperationException failure) {
-                throw new AssertionError(failure);
-            }
+    private static void recordInput(RegistryAccess registry, ListTag entities, ValueInput input, BlockEntity actual) {
+        try {
+            var field = TagValueInput.class.getDeclaredField("input");
+            field.setAccessible(true);
+            var raw = ((CompoundTag) field.get(input)).copy();
+            var pos = actual.getBlockPos();
+            var entity = new CompoundTag();
+            entity.putInt("state", Block.getId(actual.getBlockState()));
+            entity.putIntArray("at", new int[]{pos.getX(), pos.getY(), pos.getZ()});
+            entity.put("input", raw);
+            actual.loadWithComponents(input);
+            entity.put("saved", actual.saveWithFullMetadata(registry));
+            entities.add(entity);
+        } catch (ReflectiveOperationException failure) {
+            throw new AssertionError(failure);
         }
     }
 }

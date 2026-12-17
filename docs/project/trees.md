@@ -1,12 +1,15 @@
 # Tree growth in Java Edition 26.4
 
 [Trees](../../versions/java-26-4/src/trees.rs) handles 21 of 36 standing
-tree definitions and five of six fallen tree definitions reachable in
-the normal Overworld. The [profile list](../../versions/java-26-4/src/trees/config.rs)
+tree definitions and five of six fallen tree definitions reachable through
+Overworld biome decoration. The [profile list](../../versions/java-26-4/src/trees/config.rs)
 covers spruce, pine, oak, fancy oak, birch, super birch, acacia, azalea
 and related fallen trees including jungle. The seven pilot placements
 are `trees_snowy`, `trees_taiga`, `trees_water`, `trees_birch`,
 `trees_birch_and_oak_leaf_litter`, `trees_plains` and `trees_savanna`.
+The optional [settlement graph](branches.md#settlement-placements)
+adds a 22nd supported standing definition, the undecorated birch used
+by the `minecraft:birch_checked` placement.
 
 ## Integration
 
@@ -61,7 +64,7 @@ try {
     & "$env:JAVA_HOME/bin/javac" -J-Xmx2g -J-XX:ActiveProcessorCount=3 -d . -cp $cp $graph $probe
     if ($LASTEXITCODE -ne 0) { throw "Tree probe compilation failed" }
     $classes = "." + [IO.Path]::PathSeparator + $cp
-    foreach ($group in 'core','pilot','related','azalea','chains') {
+    foreach ($group in 'core','pilot','related','azalea','birch','chains') {
         $file = if ($group -eq 'azalea') { 'azalea-trees.txt' } else { "$group.txt" }
         & "$env:JAVA_HOME/bin/java" -Xmx2g -XX:ActiveProcessorCount=3 -cp $classes TreeVectors $file $group
         if ($LASTEXITCODE -ne 0) { throw "Tree probe failed for $group" }
@@ -88,6 +91,7 @@ and the next signed long from both feature and region streams.
 | Pilot | 708 | 648 | 138,426 | 95,551 | 185 | 46 | 0 |
 | Related | 396 | 326 | 61,472 | 42,801 | 163 | 138 | 0 |
 | Azalea | 64 | 42 | 11,806 | 8,793 | 16 | 0 | 0 |
+| Settlement birch | 36 | 28 | 3,286 | 3,123 | 17 | 0 | 0 |
 | Chains | 448 | 267 | 273,028 | 330,708 | 0 | 2 | 6 |
 
 Direct trials reset the world for each attempt and include obstacles,
@@ -105,6 +109,7 @@ SHA-256 values recorded on Windows x86-64 with OpenJDK 25.0.1 follow.
 f7af826c31b59b985d394cbe112b6ed51daebaaa14941d903791150b60c571e6  pilot.txt
 e605887d6585b82b101da53b91bea5435637e986c55f334d1d1d5f751ac751c4  related.txt
 e10d23371c8469628835eba2ae247679444f0bc8502b5fedaa1793913e1281a9  azalea-trees.txt
+b637dcfdf54f27d8a88ff7df9bf7fa8c951440ee5cf82b1dbdf8255b79034b39  birch.txt
 a0860bdb7e4a7b2b80187694b7874d5f9c44fe2ab2f8b22524cda23f66bbfdaf  chains.txt
 ```
 
