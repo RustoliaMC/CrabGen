@@ -3,7 +3,7 @@
 use crate::{ChunkPlan, PlanError};
 use std::{fmt, ops::Range, str::FromStr};
 
-/// A compiled game profile. Capabilities describe available Rust operations.
+/// A compiled game profile describing version-specific save conventions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GameVersion {
     name: &'static str,
@@ -168,6 +168,16 @@ pub struct WorldSettings {
     pub preset: Preset,
     /// Whether to generate structures.
     pub structures: bool,
+}
+
+impl fmt::Display for WorldSettings {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "Java {} seed {}, {} preset, structures {}",
+            self.version, self.seed, self.preset, self.structures
+        )
+    }
 }
 
 impl WorldSettings {
