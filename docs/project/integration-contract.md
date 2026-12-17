@@ -23,9 +23,10 @@ release, generator or algorithm on a failed invocation.
 ## Installation and binding
 
 Use one direct dependency. Pin a full commit and retain the Cargo lockfile.
-The following revision includes the engine API and
-[reference consumer](engine.md#reference-consumer) used for the first
-[isolated Rustolia qualification](contract-validation-26.3.md).
+The following pin reproduces the first [isolated Rustolia qualification](contract-validation-26.3.md).
+It predates the additive `open_data`, `DataError` and
+`World::structure_adjustment_ids` interfaces. To use them, pin the full
+revision of this checkout and update the lockfile and consumer together.
 
 ```toml
 [dependencies.crabgen-engine]
@@ -52,7 +53,10 @@ The Git package is unpublished on crates.io.
    ```
 
 2. Before dispatch, open `test/runs/data-dev/26.3` with
-   `DataPack::open_for(path, "26.3")`. For 26.4 substitute its exact release,
+   `open_data(path, "26.3")`. This verifies the release and the complete
+   cache including reports. The original `DataPack::open_for(path, "26.3")`
+   also accepts reports-free data for inspection. Binding still requires
+   reports. For 26.4 substitute its exact release,
    bundle and cache. `DataPack::open` selects 26.4 only. Validate `version()`,
    `data_version()` and `has_reports()` against the compiled profile and
    host registry. Keep the verified input `fingerprint()` with the binding.
@@ -232,7 +236,13 @@ callback data with the same instance and revision itself.
    adjusting IDs by permutation, retaining owner order within each ID.
    It accepts identical inputs or bit-identical density throughout the
    target. Otherwise require a verified order. This proof applies only
-   to terrain. See [mixed adjustments](selected-structures-26.3.md#mixed-adjustments).
+   to terrain. For an observed traversal call
+   `World::structure_adjustment_ids(target, &owners)` on the same validated
+   289 owners. The result borrows the owners. Retain the first visit to each
+   required ID in traversal order and verify that all were seen. Multiple
+   starts can share an ID and many families have no effect on terrain.
+   Never use the returned set's sort order for generation.
+   See [mixed adjustments](selected-structures-26.3.md#mixed-adjustments).
 
 For structures disabled, the host can satisfy the graph with known-empty
 starts and references. Use the structure-free terrain calls. Never substitute
@@ -442,6 +452,15 @@ Classifying a failure neither retries it nor authorizes a fallback.
 | `AmbiguousOrder` | Multiple possible terrain manager orders | `ResolveOrder` with an observed traversal or a verified invariant computation |
 | `GenerationFailure` | Evaluation failure or host callback error | `Stop` and inspect the error chain |
 
+Cache errors from `open_data` use the same classes. Match
+`Error::Data(DataError::VersionMismatch { .. })` for a cache from another
+release. Corrupt data, missing reports and release mismatches require
+corrected input. An unsupported release is rejected before opening files.
+Filesystem I/O failures preserve the path and cause and require inspection
+(`GenerationFailure`). For a direct `DataPack::open_for` call, use
+`Error::from` on its `DataError`. On supported terrain and reference calls,
+invalid target geometry takes precedence over missing neighbors.
+
 A foreign binding is a caller input error. The engine cannot detect a
 host replacing a holder between execution and acceptance. The host
 classifies that case as stale even if the library call succeeded. If
@@ -459,7 +478,7 @@ supported request interface may explicitly report partial coverage.
 
 | Classification | Contract 0.1 surface and migration |
 | --- | --- |
-| **Supported** | Tested external interfaces described here. `CONTRACT_VERSION`, `PROFILES`, `profile`, `Profile`, `Step`, `Stage`, `Capabilities`, `Dimension`, `Preset`, `StructureMode`, `TerrainInputs`, `Operation`, `Support`, `Error`, `ErrorClass` and `Retry`. The documented binding, registry and coordinate operations on `DataPack`, `BlockRegistry`, `StateId`, `Biomes`, `BiomeId`, `WorldId`, `ChunkPos`, `World`, `Binding` and `Worker`. The documented `StartChunk`, `Start`, `References`, `QuartChunk`, `Terrain`, `Heightmaps` and height `Kind` views. `activation::Planner` and its public request and result records for the declared partial operation. |
+| **Supported** | Tested external interfaces described here. `CONTRACT_VERSION`, `PROFILES`, `profile`, `Profile`, `Step`, `Stage`, `Capabilities`, `Dimension`, `Preset`, `StructureMode`, `TerrainInputs`, `Operation`, `Support`, `open_data`, `DataError`, `Error`, `ErrorClass` and `Retry`. The documented binding, registry and coordinate operations on `DataPack`, `BlockRegistry`, `StateId`, `Biomes`, `BiomeId`, `WorldId`, `ChunkPos`, `World`, `Binding` and `Worker`. The documented `StartChunk`, `Start`, `References`, `QuartChunk`, `Terrain`, `Heightmaps` and height `Kind` views. `activation::Planner` and its public request and result records for the declared partial operation. |
 | **Experimental** | `feature_263` including `FeaturePlan`, `FeatureWindow`, `FeatureStep`, `Writers`, `Update`, `PlanError`, `RunError` and `HistoryError`. Requires external source history and placement logic. Expect revision as placement and structure progress move into the engine. `Start::tag` exposes only a pre-placement representation. |
 | **Transitional** | `BiomeZoom` until a bound lookup covers host use. `iceberg_rotation` until CrabGen places features. The provider-specific `activation_263` module including `Rules`, predicate helpers, record aliases and error variants. Migrate to `World::activation_planner`, `activation` types and engine error routing. |
 | **Internal** | Everything else, even if reachable through a re-export. Examples include provider modules, raw cache readers, direct router and sampler construction, `Start::contribute`, internal density inputs and implementation types behind result fields. Use the documented fields without importing their implementation crates. |

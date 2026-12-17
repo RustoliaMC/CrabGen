@@ -1,10 +1,60 @@
 //! Contract 0.1 consumer checks. Cache-backed tests use the public API only.
 #![cfg(test)]
 
+#[cfg(feature = "java-26-3")]
+use crabgen_engine::DataPack;
 use crabgen_engine::{
-    CONTRACT_VERSION, ChunkPos, DataPack, Dimension, Error, ErrorClass, Operation, Preset, Retry,
-    Stage, StructureMode, Support, TerrainInputs, World, WorldId,
+    CONTRACT_VERSION, ChunkPos, DataError, Dimension, Error, ErrorClass, Operation, Preset, Retry,
+    Stage, StructureMode, Support, TerrainInputs, World, WorldId, open_data,
 };
+
+#[test]
+fn cache_admission_preserves_the_class_and_source() {
+    use std::error::Error as _;
+    // An existing regular file is never a cache directory.
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+    let release = if cfg!(feature = "java-26-3") {
+        "26.3"
+    } else {
+        "26.4"
+    };
+    assert_eq!(
+        open_data(&file, "other").unwrap_err().class(),
+        ErrorClass::Unsupported
+    );
+    let invalid = open_data(&file, release).unwrap_err();
+    assert_eq!(invalid.class(), ErrorClass::InvalidInput);
+    assert!(matches!(invalid, Error::Data(DataError::Unexpected(_))));
+    let io = open_data(file.join("unreachable"), release).unwrap_err();
+    assert_eq!(io.class().retry(), Retry::Stop);
+    let data = io.source().unwrap().downcast_ref::<DataError>().unwrap();
+    assert!(data.source().unwrap().is::<std::io::Error>());
+    let dir = std::env::temp_dir().join(format!("crabgen-invalid-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let path = dir.join("manifest.json");
+    std::fs::write(&path, "{}").unwrap();
+    let corrupt = open_data(&dir, release).unwrap_err();
+    std::fs::remove_file(path).unwrap();
+    std::fs::remove_dir(dir).unwrap();
+    assert_eq!(corrupt.class(), ErrorClass::InvalidInput);
+    assert!(matches!(corrupt, Error::Data(DataError::Manifest(_))));
+}
+
+#[cfg(feature = "java-26-3")]
+#[test]
+#[ignore = "requires CRABGEN_RAW_263 without reports"]
+fn verified_raw_cache_is_inspectable_but_cannot_bind() {
+    let path = std::env::var_os("CRABGEN_RAW_263").unwrap();
+    let raw = DataPack::open_for(&path, "26.3").unwrap();
+    assert!(!raw.has_reports());
+    for error in [
+        open_data(&path, "26.3").unwrap_err(),
+        World::normal_overworld(WorldId(1), "26.3", 0, &raw).unwrap_err(),
+    ] {
+        assert_eq!(error.class().retry(), Retry::CorrectInput);
+        assert!(matches!(error, Error::Reports));
+    }
+}
 
 #[test]
 fn version_and_failure_routing_are_independent_of_java() {
@@ -152,6 +202,15 @@ mod current {
                 .is_err()
         );
         let mut structured = other.worker();
+        let outside = ChunkPos(i32::MAX, 0);
+        for error in [
+            structured.fresh_terrain(outside).unwrap_err(),
+            structured.terrain(outside, inputs.each_ref()).unwrap_err(),
+            other.structure_references(outside, &[]).unwrap_err(),
+        ] {
+            assert_eq!(error.class().retry(), Retry::CorrectInput);
+            assert!(matches!(error, Error::Bounds(_)));
+        }
         assert_eq!(
             structured.fresh_terrain(at).unwrap_err().class(),
             ErrorClass::IncompleteNeighborhood
@@ -234,7 +293,20 @@ mod current {
 #[test]
 #[ignore = "requires CRABGEN_DATA with reports"]
 fn graph_stages_do_not_enable_unsupported_workers() {
-    let data = DataPack::open_for(std::env::var_os("CRABGEN_DATA").unwrap(), "26.4").unwrap();
+    let path = std::env::var_os("CRABGEN_DATA").unwrap();
+    let data = open_data(&path, "26.4").unwrap();
+    #[cfg(feature = "java-26-3")]
+    {
+        let mixed = open_data(&path, "26.3").unwrap_err();
+        assert_eq!(mixed.class(), ErrorClass::InvalidInput);
+        assert!(matches!(
+            mixed,
+            Error::Data(DataError::VersionMismatch { .. })
+        ));
+        let disabled =
+            World::normal_overworld_with_structures(WorldId(7), "26.4", 12345, &data).unwrap_err();
+        assert_eq!(disabled.class(), ErrorClass::Unsupported);
+    }
     let world = World::normal_overworld(WorldId(7), "26.4", 12345, &data).unwrap();
     check(&world, StructureMode::Disabled, TerrainInputs::Unavailable);
     assert_eq!(

@@ -333,7 +333,6 @@ impl Worker<'_> {
         influences: Option<&Beardifier>,
     ) -> Result<Terrain, Error> {
         self.require_terrain(position, influences)?;
-        position.check(9)?;
         let quarts = self.biomes(position)?;
         let (chunk, updates) = self
             .terrain
@@ -351,11 +350,13 @@ impl Worker<'_> {
         position: ChunkPos,
         influences: Option<&Beardifier>,
     ) -> Result<(), Error> {
+        self.world
+            .capabilities()
+            .require(crate::Operation::Stage(Stage::Terrain))?;
+        position.check(9)?;
         if self.world.binding.generate_structures && influences.is_none() {
             return Err(Error::MissingReferences(position));
         }
-        self.world
-            .capabilities()
-            .require(crate::Operation::Stage(Stage::Terrain))
+        Ok(())
     }
 }

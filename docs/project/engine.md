@@ -35,6 +35,11 @@ $env:CRABGEN_DATA_263 = (Resolve-Path test/runs/data-dev/26.3).Path
 cargo run --locked -p crabgen-reference
 ```
 
+The consumer opens the verified cache with
+`crabgen_engine::open_data(path, "26.3")?`. It validates the sample's
+registry lookups and height before installing the result. It prints the
+summary only after acceptance.
+
 The example asks for chunk (1022, 1029) on seed 12345 twice, once per
 structure mode. It checks the graph and capabilities before dispatch,
 uses nine pristine neighbors, deliberately swaps two, then rejects an
@@ -151,7 +156,17 @@ ambiguity error. The [observed Java order](selected-structures-26.3.md#mixed-adj
 varied between processes. `structure_references_in_order` accepts an
 observed traversal and checks for omitted, duplicate and unrelated IDs.
 The lexicographic order of the map from `References::entries()` has no
-meaning for density calculations.
+meaning for density calculations. If the capture lists individual starts,
+filter it with the bound world's adjusting IDs. Use the same 289 owners
+and target for both operations.
+
+```rust
+let mut required = world.structure_adjustment_ids(target, &owners)?;
+let order: Vec<_> = observed.iter().copied().filter(|id| required.remove(*id)).collect();
+let links = world.structure_references_in_order(target, &owners, &order)?;
+```
+
+An incomplete observation still fails the final linking step.
 
 For live terrain without a recorded order, call
 `structure_references_if_invariant`. For two or three adjusting IDs the
@@ -205,12 +220,15 @@ to the world's registry and exposes classified errors.
 
 Run the [26.3 capture](reference-26.3.md) for at least `pilot` and
 `negative`. Prepare reports for both releases for the mixed-version check.
+Prepare a second [reports-free cache](version-data.md) for the admission
+test with `python test/vanilla/prepare_data.py --version 26.3 --out test/runs/data-dev/26.3-raw`.
 The suite also needs the [structure stage captures](#structure-stage-checks).
 From the workspace root in PowerShell, set the paths to those outputs.
 
 ```powershell
 $env:CRABGEN_DATA_263 = (Resolve-Path test/runs/data-dev/26.3).Path
 $env:CRABGEN_DATA = (Resolve-Path test/runs/data-dev/26.4).Path
+$env:CRABGEN_RAW_263 = (Resolve-Path test/runs/data-dev/26.3-raw).Path
 $env:CRABGEN_TERRAIN_263 = (Resolve-Path test/runs/live263/terrain).Path
 $env:CRABGEN_STRUCTURES_263 = (Resolve-Path test/runs/live263/structures).Path
 $env:CRABGEN_MIXED_263 = (Resolve-Path test/runs/live263/mixed-both).Path

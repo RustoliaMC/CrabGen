@@ -9,7 +9,12 @@ use crabgen_engine::{
     BiomeId, ChunkPos, DataPack, Error, Kind, References, StartChunk, Terrain, World, WorldId,
 };
 use crabgen_nbt::{Compound, Limits, Tag, decode};
-use std::{collections::HashMap, env, fs, io::Read, path::PathBuf};
+use std::{
+    collections::{BTreeSet, HashMap},
+    env, fs,
+    io::Read,
+    path::PathBuf,
+};
 
 const SEED: i64 = 12345;
 const TRIAL: ChunkPos = ChunkPos(1022, 1029);
@@ -66,6 +71,7 @@ fn owner_and_reference_admission() {
         .unwrap()
         .map(|pos| world.structure_starts(pos).unwrap());
     let mut window = owners.each_ref();
+    check_adjustment_admission(&world, &disabled, &window);
     assert!(matches!(
         disabled.structure_references(TRIAL, &window),
         Err(Error::StructuresDisabled)
@@ -82,6 +88,10 @@ fn owner_and_reference_admission() {
     ));
     window.swap(0, 1);
     assert!(matches!(
+        world.structure_adjustment_ids(TRIAL, &window),
+        Err(Error::Neighbor { .. })
+    ));
+    assert!(matches!(
         world.structure_references(TRIAL, &window),
         Err(Error::Neighbor { expected, actual })
             if expected == owners[0].position() && actual == owners[1].position()
@@ -94,6 +104,10 @@ fn owner_and_reference_admission() {
     let replacement = other.structure_starts(TRIAL).unwrap();
     window[144] = &replacement;
     assert!(matches!(
+        world.structure_adjustment_ids(TRIAL, &window),
+        Err(Error::Binding(TRIAL))
+    ));
+    assert!(matches!(
         world.structure_references(TRIAL, &window),
         Err(Error::Binding(TRIAL))
     ));
@@ -105,6 +119,45 @@ fn owner_and_reference_admission() {
         .structure_references(TRIAL, &owners.each_ref())
         .unwrap();
     check_worker_admission(&world, &other, &refs);
+}
+
+fn check_adjustment_admission(world: &World, disabled: &World, owners: &[&StartChunk]) {
+    assert!(matches!(
+        disabled.structure_adjustment_ids(TRIAL, owners),
+        Err(Error::StructuresDisabled)
+    ));
+    assert!(matches!(
+        world.structure_adjustment_ids(TRIAL, &owners[..288]),
+        Err(Error::StartCount(288))
+    ));
+    // A larger owner set cannot repair an out-of-range target.
+    let outside = ChunkPos(i32::MAX, 0);
+    assert!(matches!(
+        world.structure_adjustment_ids(outside, &[]),
+        Err(Error::Bounds(at)) if at == outside
+    ));
+    assert!(matches!(
+        world.structure_references(outside, &[]),
+        Err(Error::Bounds(at)) if at == outside
+    ));
+    // Stock "cold" has a saved ocean ruin reference and no adjusting IDs.
+    let cold = ChunkPos(1021, 1020);
+    let starts = cold
+        .start_window()
+        .unwrap()
+        .map(|p| world.structure_starts(p).unwrap());
+    let window = starts.each_ref();
+    let required = world.structure_adjustment_ids(cold, &window).unwrap();
+    assert_eq!(required, BTreeSet::new());
+    let refs = world
+        .structure_references_in_order(cold, &window, &[])
+        .unwrap();
+    assert!(refs.entries().contains_key("minecraft:ocean_ruin_cold"));
+    assert!(
+        world
+            .structure_references_in_order(cold, &window, &["minecraft:ocean_ruin_cold"])
+            .is_err()
+    );
 }
 
 fn check_worker_admission(world: &World, other: &World, refs: &References) {
@@ -172,6 +225,36 @@ fn check_starts(owner: &StartChunk, expected: &Compound) {
     }
 }
 
+fn observed_order<'a>(
+    mut required: BTreeSet<&str>,
+    observations: impl IntoIterator<Item = &'a str>,
+) -> Vec<&'a str> {
+    let order = observations
+        .into_iter()
+        .filter(|id| required.remove(*id))
+        .collect();
+    assert_eq!(required, BTreeSet::new(), "missing observed IDs");
+    order
+}
+
+#[test]
+fn observed_order_preserves_first_visits_across_repeated_owners() {
+    let trial = "minecraft:trial_chambers";
+    let ruins = "minecraft:trail_ruins";
+    let rows = [
+        "minecraft:mineshaft",
+        trial,
+        trial,
+        "minecraft:ocean_ruin_cold",
+        ruins,
+        ruins,
+    ];
+    assert_eq!(
+        observed_order(BTreeSet::from([trial, ruins]), rows),
+        [trial, ruins]
+    );
+}
+
 fn resolve(
     world: &World,
     pos: ChunkPos,
@@ -179,12 +262,12 @@ fn resolve(
     target: &Compound,
 ) -> Vec<References> {
     let trial = "minecraft:trial_chambers";
-    // Read the order from this JVM invocation. The mineshaft at the
-    // negative target is referenced but contributes no density.
-    let mut order = rows(target, "traversal")
-        .map(|row| row["id"].as_str().unwrap())
-        .filter(|&key| key != "minecraft:mineshaft")
-        .collect::<Vec<_>>();
+    // Java reports one row per referenced start, including non-adjusting ones.
+    let required = world.structure_adjustment_ids(pos, window).unwrap();
+    let mut order = observed_order(
+        required,
+        rows(target, "traversal").map(|row| row["id"].as_str().unwrap()),
+    );
     let mut variants = Vec::new();
     if matches!(pos, MIXED | VILLAGE) {
         let second = if pos == MIXED {

@@ -1,6 +1,6 @@
 //! Public categories for routing failures without inspecting provider errors.
 
-use crate::{ChunkPos, Error};
+use crate::{ChunkPos, DataError, Error};
 
 /// Stable categories for host admission, diagnostics and retry decisions.
 /// Preserve the original error in the host's error chain for context.
@@ -58,6 +58,7 @@ impl Error {
         use ErrorClass::{GenerationFailure, IncompleteNeighborhood, InvalidInput, Unsupported};
         match self {
             Self::Release(_) | Self::Unavailable { .. } | Self::Unsupported { .. } => Unsupported,
+            Self::Data(error) => data_failure(error),
             Self::Binding(_)
             | Self::Version { .. }
             | Self::Reports
@@ -87,6 +88,21 @@ impl Error {
             return Some(ChunkPos(*x, *z));
         }
         None
+    }
+}
+
+fn data_failure(error: &DataError) -> ErrorClass {
+    match error {
+        DataError::UnsupportedVersion(_) => ErrorClass::Unsupported,
+        DataError::VersionMismatch { .. }
+        | DataError::Manifest(_)
+        | DataError::Unexpected(_)
+        | DataError::Integrity(_)
+        | DataError::TooLarge(_)
+        | DataError::InvalidPath(_)
+        | DataError::Missing(_)
+        | DataError::Json { .. } => ErrorClass::InvalidInput,
+        _ => ErrorClass::GenerationFailure,
     }
 }
 

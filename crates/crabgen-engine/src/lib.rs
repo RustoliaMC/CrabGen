@@ -82,7 +82,7 @@ pub use failure::{ErrorClass, Retry};
 pub use world::structures::{References, Start, StartChunk};
 
 pub use crabgen_data::{
-    DataPack,
+    DataPack, Error as DataError,
     blocks::{BlockRegistry, StateId},
 };
 pub use crabgen_worldgen::{
@@ -93,6 +93,24 @@ pub use crabgen_worldgen::{
 };
 pub use world::{Binding, ChunkPos, QuartChunk, Terrain, Worker, World, WorldId};
 
+/// Open a verified local cache for a compiled release before binding a world.
+///
+/// Performs file I/O only during initialization. The cache must include
+/// registry and climate reports. Use [`DataPack::open_for`] to inspect
+/// a cache that has no reports.
+///
+/// # Errors
+/// Rejects unsupported releases, inaccessible or invalid caches and missing
+/// reports. The original [`DataError`] is retained on load failures.
+pub fn open_data(path: impl AsRef<std::path::Path>, release: &str) -> Result<DataPack, Error> {
+    let profile = profile(release).ok_or_else(|| Error::Release(release.to_owned()))?;
+    let data = DataPack::open_for(path, profile.release)?;
+    if !data.has_reports() {
+        return Err(Error::Reports);
+    }
+    Ok(data)
+}
+
 /// Stage admission or evaluation failed. No result may be installed.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
@@ -100,6 +118,9 @@ pub enum Error {
     /// Unknown release or compiled without that provider.
     #[error("No compiled provider for Java {0}")]
     Release(String),
+    /// Cache verification or an initialization read failed.
+    #[error("Cannot load generation data: {0}")]
+    Data(#[from] DataError),
     /// The cache belongs to the wrong provider.
     #[error("Expected cache for Java {expected}, got {actual}")]
     Version {

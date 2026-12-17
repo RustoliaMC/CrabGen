@@ -6,8 +6,8 @@ use super::{
     WorldId,
 };
 pub use crabgen_java_26_3::structures::Start;
-use crabgen_java_26_3::structures::Traversal;
-use std::collections::BTreeMap;
+use crabgen_java_26_3::structures::{Structures, Traversal};
+use std::collections::{BTreeMap, BTreeSet};
 
 const SIDE: usize = 17;
 const COUNT: usize = SIDE * SIDE;
@@ -166,7 +166,42 @@ impl World {
         self.link(position, owners, Traversal::Invariant)
     }
 
+    /// Discover the unique terrain-adjusting IDs for a target before linking.
+    /// The set borrows the starts in the supplied [`ChunkPos::start_window`].
+    /// Its sorted order has no generation meaning. Scan the observed manager
+    /// traversal in order, consuming each required ID on its first occurrence.
+    /// Referenced families with no terrain adjustment are excluded.
+    ///
+    /// # Errors
+    /// Rejects invalid targets, disabled structures, missing or misplaced
+    /// owners and owners from a different binding.
+    ///
+    /// ```no_run
+    /// # use crabgen_engine::{ChunkPos, StartChunk, World};
+    /// # fn example(world: &World, target: ChunkPos, owners: &[&StartChunk], observed: &[&str])
+    /// #     -> Result<(), crabgen_engine::Error> {
+    /// let mut required = world.structure_adjustment_ids(target, owners)?;
+    /// let order: Vec<_> = observed.iter().copied().filter(|id| required.remove(*id)).collect();
+    /// // The link step rejects missing IDs if the observation was incomplete.
+    /// let links = world.structure_references_in_order(target, owners, &order)?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn structure_adjustment_ids<'a>(
+        &self,
+        position: ChunkPos,
+        owners: &[&'a StartChunk],
+    ) -> Result<BTreeSet<&'a str>, Error> {
+        self.checked_provider(position, owners)?
+            .adjustment_ids(
+                [position.0, position.1],
+                owners.iter().copied().flat_map(StartChunk::starts),
+            )
+            .map_err(Error::from)
+    }
+
     /// Link with a supplied traversal of all referenced terrain-affecting IDs.
+    /// See [`Self::structure_adjustment_ids`] for the required set.
     /// The engine reconstructs the owner order within each ID.
     ///
     /// # Errors
@@ -181,22 +216,31 @@ impl World {
         self.link(position, owners, Traversal::Observed(order))
     }
 
+    fn checked_provider(
+        &self,
+        position: ChunkPos,
+        owners: &[&StartChunk],
+    ) -> Result<&Structures, Error> {
+        let positions = position.start_window()?;
+        let provider = self.structures.as_ref().ok_or(Error::StructuresDisabled)?;
+        if owners.len() != COUNT {
+            return Err(Error::StartCount(owners.len()));
+        }
+        for (expected, owner) in positions.into_iter().zip(owners) {
+            check(&owner.binding, &self.binding, owner.position, expected)?;
+        }
+        Ok(provider)
+    }
+
     fn link(
         &self,
         position: ChunkPos,
         owners: &[&StartChunk],
         order: Traversal<'_>,
     ) -> Result<References, Error> {
-        let provider = self.structures.as_ref().ok_or(Error::StructuresDisabled)?;
-        if owners.len() != COUNT {
-            return Err(Error::StartCount(owners.len()));
-        }
-        for (expected, owner) in position.start_window()?.into_iter().zip(owners) {
-            check(&owner.binding, &self.binding, owner.position, expected)?;
-        }
-        let linked = provider.linked_from(
+        let linked = self.checked_provider(position, owners)?.linked_from(
             [position.0, position.1],
-            owners.iter().flat_map(|owner| owner.starts()),
+            owners.iter().copied().flat_map(StartChunk::starts),
             order,
         )?;
         Ok(References {

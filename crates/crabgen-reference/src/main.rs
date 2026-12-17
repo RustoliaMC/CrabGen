@@ -1,9 +1,10 @@
 //! In-memory Java 26.3 host. Set `CRABGEN_DATA_263` to a verified cache with reports.
 
 use crabgen_engine::{
-    ChunkPos, DataPack, ErrorClass, Kind, Operation, QuartChunk, References, Stage, StructureMode,
-    Support, Terrain, World, WorldId,
+    ChunkPos, ErrorClass, Kind, Operation, QuartChunk, References, Stage, StructureMode, Support,
+    Terrain, World, WorldId,
     activation::{Column, Kind as TickKind},
+    open_data,
 };
 use std::{
     env,
@@ -19,7 +20,7 @@ const TARGET: ChunkPos = ChunkPos(1022, 1029);
 fn main() -> Result<()> {
     let path =
         env::var_os("CRABGEN_DATA_263").ok_or("Set CRABGEN_DATA_263 to a 26.3 data cache")?;
-    let data = DataPack::open_for(path, RELEASE)?;
+    let data = open_data(path, RELEASE)?;
     let plain = World::normal_overworld(WorldId(1), RELEASE, SEED, &data)?;
     sample(&plain)?;
     let structured = World::normal_overworld_with_structures(WorldId(2), RELEASE, SEED, &data)?;
@@ -100,13 +101,15 @@ fn sample(world: &World) -> Result<()> {
     }
     let current = holder.revision;
     let terrain = generate(inputs.each_ref())?;
-    let installed = holder
+    let summary = inspect(world, &terrain)?;
+    holder
         .publish(current, terrain)
         .ok_or("Terrain request superseded")?;
-    inspect(world, installed)
+    writeln!(io::stdout().lock(), "{summary}")?;
+    Ok(())
 }
 
-fn inspect(world: &World, terrain: &Terrain) -> Result<()> {
+fn inspect(world: &World, terrain: &Terrain) -> Result<String> {
     // The trial chamber changes density at local X/Z 8, absolute Y -9.
     // Blocks and zoomed biomes share X-fast storage starting at Y -64.
     let index = (64 - 9) * 256 + 8 * 16 + 8;
@@ -132,13 +135,11 @@ fn inspect(world: &World, terrain: &Terrain) -> Result<()> {
     let first = (-4..20)
         .zip(&terrain.updates)
         .find_map(|(section, row)| row.first().map(|&offset| (section, offset)));
-    writeln!(
-        io::stdout().lock(),
+    Ok(format!(
         "structures={:?} block={} biome={biome} surface={surface} marks={marks} first={first:?}",
         world.capabilities().structures(),
         block.name()
-    )?;
-    Ok(())
+    ))
 }
 
 fn plan_gravel(world: &World) -> Result<()> {
