@@ -247,6 +247,7 @@ impl<W: OreWorld, F: FnMut(&mut W, Effect) -> Result<(), Error>> Placement<'_, W
                 "minecraft:villager" | "minecraft:zombie_villager" => true,
                 "minecraft:cushion" | "minecraft:armor_stand" if pool => false,
                 "minecraft:iron_golem"
+                | "minecraft:allay"
                 | "minecraft:cat"
                 | "minecraft:horse"
                 | "minecraft:sheep"

@@ -1,4 +1,4 @@
-//! Block entity defaults and payloads in stock village and camp templates.
+//! Block entity defaults and payloads shared by stock jigsaw templates.
 
 use super::{Compound, Error, Tag, TagType, counter, empty_chest, items, metadata, sign};
 
@@ -13,10 +13,14 @@ pub(super) fn id(name: &str) -> Option<&str> {
         | "minecraft:brewing_stand"
         | "minecraft:bell"
         | "minecraft:lectern"
+        | "minecraft:comparator"
+        | "minecraft:sculk_sensor"
         | "minecraft:creaking_heart" => name,
         "minecraft:oxidized_copper_chest" => "minecraft:chest",
         "minecraft:oxidized_copper_golem_statue" => "minecraft:copper_golem_statue",
-        "minecraft:brown_wall_banner" => "minecraft:banner",
+        "minecraft:brown_wall_banner" | "minecraft:white_wall_banner" => "minecraft:banner",
+        "minecraft:skeleton_skull" => "minecraft:skull",
+        "minecraft:suspicious_gravel" | "minecraft:suspicious_sand" => "minecraft:brushable_block",
         "minecraft:oak_wall_sign" | "minecraft:spruce_wall_sign" => "minecraft:sign",
         _ => return None,
     })
@@ -34,6 +38,10 @@ pub(super) fn fresh(at: [i32; 3], name: &str) -> Option<Compound> {
     let mut out = metadata(at, id);
     match id {
         "minecraft:chest" => return Some(empty_chest(at)),
+        "minecraft:sculk_sensor" => sensor(&mut out),
+        "minecraft:comparator" => {
+            out.insert("OutputSignal".into(), Tag::Int(0));
+        }
         "minecraft:barrel" => {
             out.insert("Items".into(), Tag::List(TagType::End, vec![]));
         }
@@ -70,6 +78,48 @@ pub(super) fn fresh(at: [i32; 3], name: &str) -> Option<Compound> {
         _ => (),
     }
     Some(out)
+}
+
+fn sensor(out: &mut Compound) {
+    out.insert("last_vibration_frequency".into(), Tag::Int(0));
+    out.insert("listener".into(), super::empty_listener());
+}
+
+fn banner(input: &mut Compound, out: &mut Compound) -> Result<(), Error> {
+    let patterns = input.remove("patterns").ok_or(Error::Field("patterns"))?;
+    if patterns.as_list() == Some(&[]) {
+        return Ok(());
+    }
+    let Some(entries) = patterns.as_list() else {
+        return Err(Error::Field("patterns"));
+    };
+    if entries.iter().any(|entry| {
+        !entry.as_compound().is_some_and(|fields| {
+            fields.len() == 2
+                && ["pattern", "color"]
+                    .iter()
+                    .all(|&key| fields.get(key).and_then(Tag::as_str).is_some())
+        })
+    }) {
+        return Err(Error::Field("banner pattern"));
+    }
+    let Some(Tag::Compound(components)) = input.remove("components") else {
+        return Err(Error::Field("components"));
+    };
+    if components.len() != 2
+        || components.get("minecraft:rarity").and_then(Tag::as_str) != Some("uncommon")
+        || components
+            .get("minecraft:item_name")
+            .and_then(Tag::as_compound)
+            .and_then(|name| name.get("translate"))
+            .and_then(Tag::as_str)
+            != Some("block.minecraft.ominous_banner")
+    {
+        return Err(Error::Field("banner components"));
+    }
+    out.insert("patterns".into(), patterns);
+    out.insert("components".into(), Tag::Compound(components));
+    Ok(())
 }
 
 fn machine(out: &mut Compound, keys: [&str; 4]) {
@@ -113,15 +163,16 @@ pub(super) fn assign(id: &str, input: &mut Compound, out: &mut Compound) -> Resu
                 out.insert(key.into(), Tag::IntArray(times));
             }
         }
-        "minecraft:banner" => {
-            if !input
-                .remove("patterns")
-                .is_some_and(|patterns| patterns.as_list() == Some(&[]))
-            {
-                return Err(Error::Field("patterns"));
-            }
+        "minecraft:banner" => banner(input, out)?,
+        "minecraft:sculk_sensor" => sensor(out),
+        "minecraft:comparator" => {
+            let Some(signal @ Tag::Int(0..=15)) = input.remove("OutputSignal") else {
+                return Err(Error::Field("OutputSignal"));
+            };
+            out.insert("OutputSignal".into(), signal);
         }
-        "minecraft:bell"
+        "minecraft:skull"
+        | "minecraft:bell"
         | "minecraft:lectern"
         | "minecraft:copper_golem_statue"
         | "minecraft:creaking_heart" => (),

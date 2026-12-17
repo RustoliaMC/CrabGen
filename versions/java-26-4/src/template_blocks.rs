@@ -2,10 +2,12 @@
 //!
 //! See [`Settings`] for palette streams, clipping, shape and liquid rules.
 
+pub(crate) mod archaeology;
 mod catalog;
 mod jigsaw;
 mod marine;
 mod placement;
+pub(crate) mod pool;
 mod shapes;
 #[cfg(test)]
 mod tests;

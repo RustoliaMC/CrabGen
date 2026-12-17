@@ -43,13 +43,25 @@ pub enum Error {
     Random(#[from] InvalidBound),
 }
 
+/// Initial vibration listener used by untriggered sensors and outpost allays.
+#[must_use]
+pub fn empty_listener() -> Tag {
+    Tag::Compound(Compound::from([
+        (
+            "selector".into(),
+            Tag::Compound(Compound::from([("tick".into(), Tag::Long(-1))])),
+        ),
+        ("event_delay".into(), Tag::Int(0)),
+    ]))
+}
+
 /// Materialize a block entity from the oriented state and local NBT of
 /// [`crate::template_blocks::Effect::BlockEntity`]. Use `None` to check
 /// for an implicit ocean ruin chest or fresh settlement defaults. The red
 /// bed has no block entity. Apply [`loot`] for subsequent chest markers.
 ///
 /// The result contains full metadata except the full-chunk packing flag.
-/// Handles stock igloo, shipwreck, ocean ruin, trial chamber, village and camp payloads.
+/// Handles stock igloo, shipwreck, ocean ruin and jigsaw template payloads.
 /// Keep the result through property changes and discard it on replacement.
 ///
 /// # Errors
@@ -71,7 +83,7 @@ pub fn block(
         | "minecraft:decorated_pot"
         | "minecraft:trial_spawner"
         | "minecraft:vault" => name,
-        "minecraft:suspicious_gravel" | "minecraft:suspicious_sand" => "minecraft:brushable_block",
+
         _ => settlement::id(name).ok_or(Error::State(state))?,
     };
     if let Some(value) = input.remove("id")

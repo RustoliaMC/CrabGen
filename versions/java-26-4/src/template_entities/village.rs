@@ -12,7 +12,7 @@ use std::collections::BTreeSet;
 #[cfg(test)]
 mod tests;
 
-/// An accepted village pool placement. Region draws have already been taken.
+/// An accepted village or outpost pool placement. Region draws have already been taken.
 /// A private zombie stream and UUID are supplied separately when saving.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Resident {
@@ -89,8 +89,10 @@ pub enum VillageProfile {
         /// Base jump strength.
         jump: f64,
     },
-    /// Retain the village iron golem payload.
+    /// Retain the village or outpost iron golem payload.
     IronGolem,
+    /// Initialize a caged outpost allay.
+    Allay,
     /// Initialize a bare desert camel.
     Camel,
     /// Keep the armor stand's equipment and pose without consuming draws.
@@ -117,7 +119,7 @@ impl VillageRules {
         })
     }
 
-    /// Finalize one village `PoolEntity` inside the placement callback.
+    /// Finalize one village or outpost `PoolEntity` inside the placement callback.
     /// Use the live region stream and biome at the actual entity position.
     /// Assumes normal initial difficulty, a full moon outside witch huts,
     /// no Halloween event and no accessible chickens. Handle camp cushions
@@ -147,6 +149,7 @@ impl VillageRules {
         let (id, profile) = match id {
             "minecraft:armor_stand" => ("minecraft:armor_stand", VillageProfile::ArmorStand),
             "minecraft:iron_golem" => ("minecraft:iron_golem", VillageProfile::IronGolem),
+            "minecraft:allay" => ("minecraft:allay", VillageProfile::Allay),
             "minecraft:camel" => ("minecraft:camel", VillageProfile::Camel),
             "minecraft:horse" => ("minecraft:horse", horse(region)?),
             "minecraft:cat" => {

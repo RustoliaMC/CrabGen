@@ -39,6 +39,7 @@ pub mod population;
 pub mod population_rules;
 pub mod portals;
 pub mod postprocess;
+pub mod relic_blocks;
 pub mod rooms;
 pub mod ruined_portal_blocks;
 pub mod settlement_blocks;

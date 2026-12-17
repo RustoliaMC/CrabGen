@@ -67,10 +67,26 @@ import net.minecraft.world.level.storage.LevelStorageSource;
 
 class SettlementBlockVectors {
     public static void main(String[] args) {
+        launch(args, (server, rows) -> {
+            sample(server, rows, 12345L, "villages", List.of(
+                    new ChunkPos(1007, 1045), new ChunkPos(-863687, 677179),
+                    new ChunkPos(-1477601, -530888), new ChunkPos(229725, -1279267),
+                    new ChunkPos(-252359, -398706), new ChunkPos(-937017, -360172)));
+            sample(server, rows, 12345L, "abandoned_camp", List.of(new ChunkPos(-784010, -95496)));
+            sample(server, rows, 0L, "abandoned_camp", List.of(new ChunkPos(11, -11), new ChunkPos(19, 11)));
+        });
+    }
+
+    @FunctionalInterface
+    interface Samples {
+        void collect(GameTestServer server, ListTag rows) throws Exception;
+    }
+
+    static void launch(String[] args, Samples samples) {
         // The stock game test runtime leaves non-daemon worker threads.
         // Close all local resources before ending this standalone JVM.
         try {
-            run(args);
+            run(args, samples);
         } catch (Exception | AssertionError failure) {
             failure.printStackTrace();
             System.exit(1);
@@ -78,7 +94,7 @@ class SettlementBlockVectors {
         System.exit(0);
     }
 
-    private static void run(String[] args) throws Exception {
+    private static void run(String[] args, Samples samples) throws Exception {
         if (args.length != 1) throw new IllegalArgumentException("Expected new output path");
         SharedConstants.tryDetectVersion();
         if (!"26.4".equals(SharedConstants.getCurrentVersion().id())) {
@@ -96,19 +112,15 @@ class SettlementBlockVectors {
             init.setAccessible(true);
             init.invoke(server);
             var rows = new ListTag();
-            sample(server, rows, 12345L, "villages", List.of(
-                    new ChunkPos(1007, 1045), new ChunkPos(-863687, 677179),
-                    new ChunkPos(-1477601, -530888), new ChunkPos(229725, -1279267),
-                    new ChunkPos(-252359, -398706), new ChunkPos(-937017, -360172)));
-            sample(server, rows, 12345L, "abandoned_camp", List.of(new ChunkPos(-784010, -95496)));
-            sample(server, rows, 0L, "abandoned_camp", List.of(new ChunkPos(11, -11), new ChunkPos(19, 11)));
+            samples.collect(server, rows);
             var root = new CompoundTag();
+            root.putLong("level_seed", server.overworld().getSeed());
             root.put("rows", rows);
             NbtIo.write(root, out);
         }
     }
 
-    private static void sample(GameTestServer server, ListTag rows, long seed, String setName,
+    static void sample(GameTestServer server, ListTag rows, long seed, String setName,
                                List<ChunkPos> owners) throws Exception {
         var registry = server.registryAccess();
         var templates = server.getStructureTemplateManager();
@@ -143,11 +155,12 @@ class SettlementBlockVectors {
                 if (other == structure) break;
                 if (other.step() == structure.step()) ++index;
             }
-            var capture = new Capture(server);
+            var capture = new Capture(server, setName.equals("ancient_cities"));
             var instrumented = capture.interceptFeatures(start, serialization);
             var box = start.getBoundingBox();
             var item = new CompoundTag();
             item.putLong("seed", seed);
+            item.putString("id", structures.getKey(structure).toString());
             item.putInt("x", owner.x());
             item.putInt("z", owner.z());
             var saved = start.createTag(serialization, owner);
@@ -186,7 +199,10 @@ class SettlementBlockVectors {
         ListTag mobs = new ListTag();
         ListTag features = new ListTag();
 
-        Capture(GameTestServer server) {
+        final boolean protect;
+
+        Capture(GameTestServer server, boolean protect) {
+            this.protect = protect;
             var registry = server.registryAccess();
             var biome = registry.lookupOrThrow(Registries.BIOME).getOrThrow(Biomes.PLAINS);
             level = (WorldGenLevel) Proxy.newProxyInstance(getClass().getClassLoader(),
@@ -203,7 +219,7 @@ class SettlementBlockVectors {
                         case "getCurrentDifficultyAt" -> server.overworld().getCurrentDifficultyAt((BlockPos) args[0]);
                         case "environmentAttributes" -> server.overworld().environmentAttributes();
                         case "isClientSide" -> false;
-                        case "playSound", "gameEvent" -> null;
+                        case "playSound", "gameEvent", "addParticle" -> null;
                         case "registryAccess" -> registry;
                         case "enabledFeatures" -> server.overworld().enabledFeatures();
                         case "getBlockTicks", "getFluidTicks" -> BlackholeTickAccess.emptyLevelList();
@@ -300,6 +316,7 @@ class SettlementBlockVectors {
                 case 0 -> Blocks.ICE.defaultBlockState();
                 case 1 -> Blocks.GRASS_BLOCK.defaultBlockState();
                 case 2, 3, 4 -> Blocks.WATER.defaultBlockState();
+                case 5 -> (protect ? Blocks.BEDROCK : p.getY() < 70 ? Blocks.DIRT : Blocks.AIR).defaultBlockState();
                 default -> (p.getY() < 70 ? Blocks.DIRT : Blocks.AIR).defaultBlockState();
             };
         }
