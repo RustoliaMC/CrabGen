@@ -5,6 +5,7 @@
 //! to repair or extend a pre-existing world through this API.
 
 pub mod batch;
+pub mod spool;
 mod storage;
 #[cfg(test)]
 mod tests;

@@ -33,6 +33,7 @@ crabgen-nbt = { path = "crates/crabgen-nbt" }
 crabgen-scheduler = { path = "crates/crabgen-scheduler" }
 crabgen-worldgen = { path = "crates/crabgen-worldgen" }
 eframe = { version = "0.38.1", optional = true, default-features = false, features = ["clipboard", "default_fonts", "glow", "wayland", "x11"] }
+flate2 = "1.1"
 getrandom = { version = "0.4", features = ["std"] }
 rfd = { version = "0.18", optional = true }
 sha2 = "0.11"
