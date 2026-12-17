@@ -92,37 +92,6 @@ fn temples_check_full_dimensions_across_chunk_edges() {
     }
 }
 
-#[test]
-fn first_occupied_heights_distinguish_fluids_from_solid() {
-    for fluid in [Substance::Lava, Substance::Water] {
-        let heights = classify_column(|y| {
-            Ok(match y {
-                62 => fluid,
-                -7 => Substance::Solid,
-                _ => Substance::Air,
-            })
-        })
-        .unwrap();
-        assert_eq!(
-            heights,
-            Heights {
-                surface: 62,
-                floor: -7
-            }
-        );
-    }
-    for (block, surface, floor) in [
-        (Substance::Air, -65, -65),
-        (Substance::Water, 319, -65),
-        (Substance::Solid, 319, 319),
-    ] {
-        assert_eq!(
-            classify_column(|_| Ok(block)).unwrap(),
-            Heights { surface, floor }
-        );
-    }
-}
-
 // The stock probe emits every placement candidate, including sets beyond the
 // scope of this first implementation. Reconstruct absence on the whole square,
 // so an unexpected success where vanilla had no candidate cannot go unnoticed.

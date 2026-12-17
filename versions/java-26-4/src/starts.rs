@@ -6,13 +6,16 @@ pub(crate) mod choice;
 mod tests;
 
 use crate::{
-    aquifer::{self, Aquifer, Substance},
+    aquifer,
     biomes::{BiomeId, Biomes},
     placement::{self, Placements, RandomSpread},
 };
 use choice::Choices;
 use crabgen_data::DataPack;
-use crabgen_worldgen::random::InvalidBound;
+use crabgen_worldgen::{
+    random::InvalidBound,
+    starts::{self, Heights},
+};
 use serde_json::Value;
 use std::collections::BTreeSet;
 
@@ -227,14 +230,7 @@ impl<'a> Starts<'a> {
 }
 
 pub(crate) fn base_heights(seed: i64, biomes: &Biomes, [x, z]: [i32; 2]) -> Result<Heights, Error> {
-    // NoiseBasedChunkGenerator.getBaseColumn uses a 1×384×1 density
-    // volume with no structure influence, carvers or surface materials.
-    let sampler = biomes.router().volume_sampler();
-    let mut fluids = Aquifer::new(seed, [x >> 4, z >> 4], &sampler)?;
-    classify_column(|y| {
-        let at = [x, y, z];
-        Ok(fluids.sample(at, sampler.density(at))?.0)
-    })
+    Ok(starts::base_heights(seed, biomes, [x, z])?)
 }
 
 impl Rule {
@@ -297,34 +293,4 @@ fn high_enough(
         }
     }
     Ok(true)
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) struct Heights {
-    pub(crate) surface: i32,
-    pub(crate) floor: i32,
-}
-
-fn classify_column(
-    mut sample: impl FnMut(i32) -> Result<Substance, Error>,
-) -> Result<Heights, Error> {
-    let mut surface = None;
-    for y in (-64..=319).rev() {
-        match sample(y)? {
-            Substance::Air => {}
-            Substance::Solid => {
-                return Ok(Heights {
-                    surface: surface.unwrap_or(y),
-                    floor: y,
-                });
-            }
-            Substance::Water | Substance::Lava => {
-                surface.get_or_insert(y);
-            }
-        }
-    }
-    Ok(Heights {
-        surface: surface.unwrap_or(-65),
-        floor: -65,
-    })
 }
