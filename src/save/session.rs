@@ -9,7 +9,7 @@
 mod lock;
 mod profile;
 mod records;
-pub(crate) use records::{parse_sidecar, read as read_slot};
+pub(crate) use records::{parse_sidecar, read as read_slot, slot_info};
 
 pub(crate) use lock::{Identity, check_file, identify as identify_file, present};
 

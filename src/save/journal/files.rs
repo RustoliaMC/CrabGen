@@ -265,6 +265,63 @@ impl Plan {
         }
         let world = world(&root, scope.dimension)?;
         let before = inventory(&root, &scope, stop, View::Preview)?;
+        Self::evaluate(&root, scope, world, before, stop, |_, _, _| false)
+    }
+
+    // A dimension-wide scan already enumerated the directory once. Avoid
+    // statting 3,072 missing sidecars again for each previewed coordinate.
+    // Applying the plan always performs an independent inventory under lock.
+    pub(in crate::save) fn scan(
+        root: &Path,
+        dimension: Dimension,
+        region: RegionPos,
+        world: [u8; 32],
+        catalog: &[(Store, Option<ChunkPos>)],
+        stop: &Cancellation,
+        mut select: impl FnMut(ChunkPos, &session::Status, Option<u64>) -> bool,
+    ) -> Result<Self, Error> {
+        let scope = Scope {
+            dimension,
+            region,
+            removed: [0; 32],
+        };
+        let mut before = Files::new();
+        for &(store, pos) in catalog {
+            cancelled(Some(stop))?;
+            let start = match store {
+                Store::Terrain => 0,
+                Store::Entities => WIDTH,
+                Store::Poi => 2 * WIDTH,
+            };
+            let slot = if let Some(chunk) = pos {
+                if chunk.region() != region {
+                    return Err(Error::Target(chunk));
+                }
+                u16::try_from(chunk.slot()).map_err(|_| Error::Target(chunk))?
+            } else {
+                MAIN
+            };
+            let key = Key(start + slot);
+            let path = key.path(root, &scope);
+            if key.main() {
+                idle(&path, region)?;
+            }
+            let stamp = Stamp::read(&path, key.limit(), false)?;
+            if before.insert(key, stamp).is_some() {
+                return Err(Error::Invalid(path));
+            }
+        }
+        Self::evaluate(root, scope, world, before, Some(stop), &mut select)
+    }
+
+    fn evaluate(
+        root: &Path,
+        mut scope: Scope,
+        world: [u8; 32],
+        before: Files,
+        stop: Option<&Cancellation>,
+        mut select: impl FnMut(ChunkPos, &session::Status, Option<u64>) -> bool,
+    ) -> Result<Self, Error> {
         if before.is_empty() {
             return Err(Error::Empty);
         }
@@ -274,16 +331,20 @@ impl Plan {
         };
         let mut terrain = [false; 1024];
         for &key in before.keys().filter(|k| k.main()) {
-            let path = key.path(&root, &scope);
+            let path = key.path(root, &scope);
             let mut region = Region::open(&path)?;
             summary.regions += 1;
             summary.after_bytes += 8192;
             for entry in region.entries().collect::<Vec<_>>() {
                 cancelled(stop)?;
                 let pos = entry.pos;
+                let (status, inhabited) =
+                    session::slot_info(&mut region, &path, pos, key.store(), scope.dimension)?;
+                if key.store() == Store::Terrain && select(pos, &status, inhabited) {
+                    let slot = pos.slot();
+                    scope.removed[slot / 32] |= 1 << (slot % 32);
+                }
                 let target = scope.removes(pos.slot());
-                let status =
-                    session::read_slot(&mut region, &path, pos, key.store(), scope.dimension)?;
                 if key.store() == Store::Terrain {
                     if target && status != session::Status::Full {
                         return Err(Error::Target(pos));
