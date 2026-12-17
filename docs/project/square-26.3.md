@@ -210,7 +210,7 @@ and compare the same five fields after each change.
 ## Tree callbacks
 
 [Rustolia 986ee498](https://github.com/RustoliaMC/Rustolia/commit/986ee4982a5566a52d1fc9b5ccb89dc8c850b3bb)
-visits both sides of exposed tree faces in the bound decorator. It
+visits [both sides of exposed tree faces](tree-edges-26.3.md) in the bound decorator. It
 records delay-zero requests on the target chunk. In a second 164-second
 capture, all 1,024 block summaries and quart results stayed unchanged.
 The same 473 chunks still carried the same number of pending marks.
