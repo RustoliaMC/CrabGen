@@ -52,6 +52,8 @@ in isolation and after the combined pass. Compare [initial lighting](light.md) a
 a fresh stock relight of identical block states and retain the separate
 comparison with the stored light arrays. Verify [fresh POI records](poi.md)
 against stock section encoding and the occupied and absent slots of stopped saves.
+Test [initial group selection, walking and retries](population.md) separately
+from species rules, UUID assignment and entity persistence.
 
 Use the [shared scheduler comparison](scheduler.md#evidence) to check
 one region and concurrent worlds against a serial in-memory reference.

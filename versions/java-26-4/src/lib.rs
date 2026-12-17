@@ -33,6 +33,7 @@ pub mod ores;
 pub mod pieces;
 pub mod placement;
 pub mod poi;
+pub mod population;
 pub mod portals;
 pub mod postprocess;
 pub mod rooms;
