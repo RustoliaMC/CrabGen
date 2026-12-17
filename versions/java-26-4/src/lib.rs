@@ -17,6 +17,7 @@ pub mod end_features;
 pub mod extensions;
 mod feature_values;
 pub mod flat;
+pub mod fortress;
 pub mod fossils;
 pub mod freeze;
 pub mod geode;
