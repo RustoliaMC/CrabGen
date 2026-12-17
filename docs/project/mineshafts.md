@@ -29,7 +29,7 @@ Every query keeps its own random state and intermediate geometry.
    before generating the room at local X and Z 2, Y 50. Build doorways
    in north, south, west and east order. Finish each recursive branch
    before continuing the current piece.
-3. The [network builder](../../versions/java-26-4/src/mineshaft/network.rs)
+3. The [network builder](../../crates/crabgen-worldgen/src/mineshaft/network.rs)
    uses three-dimensional inclusive collision checks. It can shorten
    corridors one five-block section at a time. A side branch advances
    an extra depth level. A connection more than 80 blocks from the
@@ -47,7 +47,7 @@ Every query keeps its own random state and intermediate geometry.
    the first biome check fails. Retain the successful network's shifted
    boxes, including the room entrance boxes.
 
-[Child tags](../../versions/java-26-4/src/mineshaft/nbt.rs) preserve
+[Child tags](../../crates/crabgen-worldgen/src/mineshaft/nbt.rs) preserve
 piece order, the mine type, depth, orientation, corridor section counts,
 rail and spider flags, two-floor crossings and the initial spawner flag.
 An isolated room has an empty `Entrances` list with element type End.

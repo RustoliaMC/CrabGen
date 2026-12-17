@@ -3,6 +3,7 @@
 //! the terrain pass reads the neighboring quart volumes.
 
 mod profile;
+pub mod structures;
 pub mod trial;
 
 use crabgen_data::DataPack;
