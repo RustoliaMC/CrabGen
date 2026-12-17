@@ -257,13 +257,10 @@ where
     fn visit(&mut self, pos: Pos) -> Result<(), Error> {
         let (id, state) = self.lookup(pos)?;
         self.trace.mark(pos);
-        if matches!(
-            state,
-            Cell::Source | Cell::Dragging | Cell::Lichen { wet: true, .. }
-        ) {
+        if state.contains_source() {
             for face in SPREAD {
                 let neighbor = self.neighbor(add(pos, face))?;
-                if !(neighbor.sturdy() || matches!(neighbor, Cell::Source | Cell::Dragging)) {
+                if !(neighbor.sturdy() || neighbor.contains_source()) {
                     return Err(Error::Deferred(pos));
                 }
             }
@@ -300,6 +297,18 @@ where
         for (index, face) in SHAPES.into_iter().enumerate() {
             let neighbor = self.neighbor(add(pos, face))?;
             match state {
+                Cell::Grass { snowy } if face == UP => {
+                    if neighbor == Cell::Other || snowy != (neighbor == Cell::Snow) {
+                        return Err(Error::Deferred(pos));
+                    }
+                }
+                Cell::Snow => {
+                    // The stock shape callback checks the block below on
+                    // all six faces. Only unchanged snowy grass is covered.
+                    if self.neighbor(add(pos, DOWN))? != (Cell::Grass { snowy: true }) {
+                        return Err(Error::Deferred(pos));
+                    }
+                }
                 Cell::Gravel => self.schedule(Kind::Gravel, pos),
                 Cell::Sand => self.schedule(Kind::Sand, pos),
                 Cell::Dragging => {

@@ -53,6 +53,22 @@ missing reports or an unknown profile fails before generation.
    lighting, population, activation or storage effects. A host still needs
    to supply these stages before delivery.
 
+## Selecting a biome for a block
+
+For feature filters, use the signed world seed and the same release as
+the bound world. Cache the resolver and pass it absolute block coordinates.
+Clamp the selected quart Y only when indexing the source volume. The
+[26.3 reference](terrain-26.3.md#biome-zoom-reference) includes a near tie
+where both the X and Y coordinates change with the distance sum order.
+
+```rust
+use crabgen_engine::BiomeZoom;
+
+let at = [172_568, 52, 292];
+assert_eq!(BiomeZoom::java_26_3(0).source(at), [43_141, 13, 73]);
+assert_eq!(BiomeZoom::new(0).source(at), [43_142, 12, 73]);
+```
+
 ## Generating with structure starts
 
 For a normal fresh Java 26.3 world with structures enabled, use

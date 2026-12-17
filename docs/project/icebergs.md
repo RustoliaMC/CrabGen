@@ -47,7 +47,7 @@ Only a strictly negative distance is inside. At seed 12345, chunk
 unit in the last place. An on-radius point at local (−4, −7, 0) was
 classified inside and altered all subsequent random draws.
 
-[The rotation helper](../../versions/java-26-4/src/icebergs/geometry/rotation.rs)
+[The shared rotation helper](../../crates/crabgen-worldgen/src/iceberg.rs)
 reduces the bounded angle to its nearest quadrant and uses compensated
 series arithmetic once per rotation. The pilot boundary now yields
 exactly zero. A separate check of the northern halo at (1033, 1007)
@@ -55,6 +55,12 @@ also resolved a one-bit cosine difference. The regression test fixes
 both angle inputs and stock component bits. This evidence covers the
 tested rotations. It does not establish bit identity to every JVM
 intrinsic for arbitrary angles.
+
+A host can call `crabgen_engine::iceberg_rotation(angle)` once for the
+body and once for the cutout. It returns cosine first, then sine. Keep
+the full precision of the angle draw and compute the rotated distance
+in double precision. Both callers must distinguish a zero result from
+a negative result before taking any further random draws.
 
 ## Stock comparison
 

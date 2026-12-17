@@ -272,7 +272,9 @@ See the [baseline and integrated requests](rustolia-26.3.md). Run the
 [packet and owner comparison](rustolia-26.3.md#compare-the-packet-and-owner-with-stock)
 with each recorded stock result. For pending work, use the
 [activation controls](activation-26.3.md) to separate full chunk creation
-from promotion to a ticking chunk.
+from promotion to a ticking chunk. Compare [nine owner snapshots](window-26.3.md)
+and [a frozen square](square-26.3.md) separately. Track exact matches to
+a single trial for each chunk alongside any observed per-cell variation.
 First run the [independent engine checks](engine.md#verification) and compare
 [stock terrain](terrain-26.3.md). For structures enabled, start with
 [the affected trial chamber controls](structures-26.3.md) and compare

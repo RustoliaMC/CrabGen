@@ -3,7 +3,7 @@
 
 use super::{InvalidBound, Random, RandomSource};
 
-mod rotation;
+use crabgen_worldgen::iceberg::iceberg_rotation;
 
 #[derive(Clone, Copy)]
 pub(super) struct Rotation {
@@ -13,7 +13,7 @@ pub(super) struct Rotation {
 
 impl Rotation {
     pub(super) fn new(angle: f64) -> Self {
-        let (cos, sin) = rotation::components(angle);
+        let (cos, sin) = iceberg_rotation(angle);
         Self { cos, sin }
     }
 
@@ -81,4 +81,10 @@ pub(super) fn submerged(y: i32, depth: i32, width: i32) -> i32 {
 pub(super) fn steep(depth: i32, total: i32, width: i32, random: &mut Random) -> i32 {
     let scale = 1.0 + random.next_float() / 2.0;
     ceil((1.0 - local(depth) / (local(total) * scale)) * local(width) / 2.0)
+}
+
+#[test]
+fn stock_pilot_excludes_the_boundary() {
+    let rotation = Rotation::new(f64::from_bits(0x3fe2_4f31_8d89_1e1c));
+    assert_eq!(rotation.distance(-4, 0, 4, 4).to_bits(), 0);
 }
