@@ -302,7 +302,10 @@ pieces followed by two trial chamber pieces. The test checks that changing
 the order changes the selected piece sequence while preserving the
 reference arrays. It uses the observed ID order for the density and terrain
 comparison. Neither experiment establishes a general rule for guessing
-future mixed traversals.
+future mixed traversals. The [engine check](engine.md#structure-stage-checks)
+can now admit both columns without a recorded order by verifying that
+every possible traversal gives the same density bits. An order-dependent
+column still needs a recorded traversal.
 
 ### Scattered structures and woodland controls
 

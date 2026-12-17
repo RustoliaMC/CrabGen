@@ -9,10 +9,11 @@ use crabgen_engine::{
     BiomeId, ChunkPos, DataPack, Error, Kind, References, StartChunk, Terrain, World, WorldId,
 };
 use crabgen_nbt::{Compound, Limits, Tag, decode};
-use std::{collections::HashMap, env, fs, path::PathBuf};
+use std::{collections::HashMap, env, fs, io::Read, path::PathBuf};
 
 const SEED: i64 = 12345;
 const TRIAL: ChunkPos = ChunkPos(1022, 1029);
+const VILLAGE: ChunkPos = ChunkPos(1004, 1041);
 const MIXED: ChunkPos = ChunkPos(-158_061, -136_669);
 
 #[test]
@@ -75,6 +76,10 @@ fn owner_and_reference_admission() {
         world.structure_references(TRIAL, &window[1..]),
         Err(Error::StartCount(288))
     ));
+    assert!(matches!(
+        world.structure_references_if_invariant(TRIAL, &window[1..]),
+        Err(Error::StartCount(288))
+    ));
     window.swap(0, 1);
     assert!(matches!(
         world.structure_references(TRIAL, &window),
@@ -90,6 +95,10 @@ fn owner_and_reference_admission() {
     window[144] = &replacement;
     assert!(matches!(
         world.structure_references(TRIAL, &window),
+        Err(Error::Binding(TRIAL))
+    ));
+    assert!(matches!(
+        world.structure_references_if_invariant(TRIAL, &window),
         Err(Error::Binding(TRIAL))
     ));
     let refs = world
@@ -163,17 +172,28 @@ fn check_starts(owner: &StartChunk, expected: &Compound) {
     }
 }
 
-fn resolve(world: &World, pos: ChunkPos, window: &[&StartChunk], target: &Compound) -> References {
+fn resolve(
+    world: &World,
+    pos: ChunkPos,
+    window: &[&StartChunk],
+    target: &Compound,
+) -> Vec<References> {
     let trial = "minecraft:trial_chambers";
-    let trail = "minecraft:trail_ruins";
-    // Read the order from this JVM invocation. A mineshaft is also linked
-    // at the negative target but contributes no density.
-    let order = rows(target, "traversal")
+    // Read the order from this JVM invocation. The mineshaft at the
+    // negative target is referenced but contributes no density.
+    let mut order = rows(target, "traversal")
         .map(|row| row["id"].as_str().unwrap())
-        .filter(|&key| key == trial || key == trail)
+        .filter(|&key| key != "minecraft:mineshaft")
         .collect::<Vec<_>>();
-    let refs = if pos == MIXED {
+    let mut variants = Vec::new();
+    if matches!(pos, MIXED | VILLAGE) {
+        let second = if pos == MIXED {
+            "minecraft:trail_ruins"
+        } else {
+            "minecraft:village_snowy"
+        };
         assert_eq!(order.len(), 2);
+        assert!(order.contains(&trial) && order.contains(&second));
         assert!(matches!(
             world.structure_references(pos, window),
             Err(Error::Structures(_))
@@ -188,13 +208,33 @@ fn resolve(world: &World, pos: ChunkPos, window: &[&StartChunk], target: &Compou
                 Err(Error::Structures(_))
             ));
         }
-        world
-            .structure_references_in_order(pos, window, &order)
-            .unwrap()
+        for _ in 0..2 {
+            variants.push(
+                world
+                    .structure_references_in_order(pos, window, &order)
+                    .unwrap(),
+            );
+            order.reverse();
+        }
     } else {
         assert_eq!(order, [trial]);
-        world.structure_references(pos, window).unwrap()
-    };
+        variants.push(world.structure_references(pos, window).unwrap());
+    }
+    // Both mixed controls are invariant. The village contributes nothing
+    // here. In the other control the chambers and trail ruins affect
+    // disjoint elevations, even where their horizontal bounds overlap.
+    variants.push(
+        world
+            .structure_references_if_invariant(pos, window)
+            .unwrap(),
+    );
+    for refs in &variants {
+        check_entries(pos, refs, target);
+    }
+    variants
+}
+
+fn check_entries(pos: ChunkPos, refs: &References, target: &Compound) {
     assert_eq!(refs.position(), pos);
     let entries: Compound = refs
         .entries()
@@ -206,7 +246,31 @@ fn resolve(world: &World, pos: ChunkPos, window: &[&StartChunk], target: &Compou
         child(child(target, "structures"), "References"),
         "{pos:?}"
     );
-    refs
+}
+
+// These controls all have nonempty beardifier inputs. Each frame carries
+// the seed and chunk coordinates, then f32 bits in X, Z, Y stride order.
+fn check_density(stream: &mut impl Read, pos: ChunkPos, variants: &[References]) {
+    let mut header = [0; 16];
+    stream.read_exact(&mut header).unwrap();
+    assert_eq!(header[..8], SEED.to_be_bytes());
+    assert_eq!(header[8..12], pos.0.to_be_bytes());
+    assert_eq!(header[12..], pos.1.to_be_bytes());
+    let mut bytes = vec![0; 16 * 16 * 384 * 4];
+    stream.read_exact(&mut bytes).unwrap();
+    let (samples, tail) = bytes.as_chunks::<4>();
+    assert_eq!(tail, &[] as &[u8]);
+    for (i, word) in samples.iter().enumerate() {
+        let i = i32::try_from(i).unwrap();
+        let at = [pos.0 * 16 + i % 16, i / 256 - 64, pos.1 * 16 + i / 16 % 16];
+        for (variant, refs) in variants.iter().enumerate() {
+            assert_eq!(
+                refs.density(at).to_bits(),
+                u32::from_be_bytes(*word),
+                "{pos:?}, {at:?}, variant {variant}"
+            );
+        }
+    }
 }
 
 fn check_terrain(
@@ -293,6 +357,7 @@ fn replay(variable: &str, case: &str, targets: &[ChunkPos]) {
     stock::check_blocks(&directory, world.blocks());
     let table = stock::biome_table(&directory, &pack, world.biomes());
     let mut streams = stock::Streams::open(&directory, case, i32::try_from(targets.len()).unwrap());
+    let mut density = fs::File::open(directory.join(format!("{case}.beard.bin"))).unwrap();
     let mut cache = HashMap::new();
     let mut worker = world.worker();
     for &pos in targets {
@@ -306,26 +371,30 @@ fn replay(variable: &str, case: &str, targets: &[ChunkPos]) {
             });
         }
         let window = positions.map(|key| &cache[&key]);
-        let refs = resolve(&world, pos, &window, saved[&pos]);
+        let variants = resolve(&world, pos, &window, saved[&pos]);
+        check_density(&mut density, pos, &variants);
         let expected = streams.next(SEED, [pos.0, pos.1]);
-        std::thread::scope(|scope| {
-            let pending = scope.spawn(|| {
-                world
-                    .worker()
-                    .fresh_terrain_with_references(pos, &refs)
-                    .unwrap()
+        let volumes = pos
+            .biome_window()
+            .unwrap()
+            .map(|p| worker.biomes(p).unwrap());
+        for refs in &variants {
+            std::thread::scope(|scope| {
+                let pending = scope.spawn(|| {
+                    world
+                        .worker()
+                        .fresh_terrain_with_references(pos, refs)
+                        .unwrap()
+                });
+                let supplied = worker
+                    .terrain_with_references(pos, volumes.each_ref(), refs)
+                    .unwrap();
+                check_terrain(&supplied, &expected, &table, pos);
+                check_terrain(&pending.join().unwrap(), &expected, &table, pos);
             });
-            let volumes = pos
-                .biome_window()
-                .unwrap()
-                .map(|p| worker.biomes(p).unwrap());
-            let supplied = worker
-                .terrain_with_references(pos, volumes.each_ref(), &refs)
-                .unwrap();
-            check_terrain(&supplied, &expected, &table, pos);
-            check_terrain(&pending.join().unwrap(), &expected, &table, pos);
-        });
+        }
     }
+    assert_eq!(density.read(&mut [0]).unwrap(), 0, "trailing density bytes");
     streams.finish();
 }
 
@@ -343,4 +412,10 @@ fn local_and_neighboring_trial_chambers() {
 #[ignore = "requires CRABGEN_DATA_263 and CRABGEN_MIXED_263 with mixed_pieces"]
 fn mixed_reference_order_comes_from_stock() {
     replay("CRABGEN_MIXED_263", "mixed_pieces", &[MIXED]);
+}
+
+#[test]
+#[ignore = "requires CRABGEN_DATA_263 and CRABGEN_MIXED_263 with mixed"]
+fn mixed_village_order_has_invariant_density() {
+    replay("CRABGEN_MIXED_263", "mixed", &[VILLAGE]);
 }
