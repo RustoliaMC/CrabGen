@@ -1,6 +1,50 @@
 //! Shared 26.4 mob finalization draws from the region stream.
 
+mod enchantments;
 use crabgen_worldgen::random::RandomSource;
+pub use enchantments::{Armor, Enchantments};
+
+/// World difficulty at generation, before any game or inhabited time.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Difficulty {
+    /// Skip hostile residents whose entity type rejects peaceful creation.
+    Peaceful,
+    /// The same initial equipment odds as normal.
+    Easy,
+    /// Ordinary initial spawn odds.
+    #[default]
+    Normal,
+    /// Enables rare armor, enchantment and zombie bonuses.
+    Hard,
+}
+
+impl Difficulty {
+    /// Fresh local special multiplier used by spawn finalization.
+    #[must_use]
+    pub const fn multiplier(self) -> f32 {
+        match self {
+            Self::Hard => 0.125,
+            _ => 0.0,
+        }
+    }
+
+    // Only the structure residents reachable in this provider are listed.
+    // In particular piglins and shulkers can be created on Peaceful.
+    pub(crate) fn allows(self, id: &str) -> bool {
+        self != Self::Peaceful
+            || !matches!(
+                id,
+                "minecraft:witch"
+                    | "minecraft:elder_guardian"
+                    | "minecraft:drowned"
+                    | "minecraft:evoker"
+                    | "minecraft:vindicator"
+                    | "minecraft:zombie_villager"
+                    | "minecraft:piglin_brute"
+                    | "minecraft:hoglin"
+            )
+    }
+}
 
 /// Results of `Mob.finalizeSpawn` for a new mob without an existing
 /// random spawn modifier. Other species-specific draws remain separate.

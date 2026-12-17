@@ -37,6 +37,7 @@ impl<'a> Nether<'a> {
         terrain: &'a nether::Terrain,
         structures: bool,
         grid: &Grid,
+        difficulty: crabgen_java_26_4::spawn_traits::Difficulty,
     ) -> Result<Self> {
         let mut starts = Vec::new();
         let placement = if structures {
@@ -52,7 +53,7 @@ impl<'a> Nether<'a> {
             }
             Some(Placement {
                 fortress: FortressBlocks::new(data, terrain.blocks())?,
-                bastion: BastionBlocks::new(data, terrain)?,
+                bastion: BastionBlocks::new(data, terrain)?.with_difficulty(difficulty),
                 ruins,
             })
         } else {

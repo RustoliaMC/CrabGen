@@ -19,7 +19,7 @@ use crabgen_data::DataPack;
 use crabgen_java_26_4::{
     bonus, flat, light,
     neighborhood::{self, DecorationChunk, Features, Pass, StructurePass},
-    pieces, placement, poi, population_rules, spawn, structures,
+    pieces, placement, poi, population_rules, spawn, spawn_traits, structures,
     terrain::{self, Terrain},
 };
 use crabgen_scheduler::{Cancellation, Job, Outcome, Pool};
@@ -371,10 +371,20 @@ impl Grid {
     }
 }
 
+fn resident_difficulty(value: fresh::Difficulty) -> spawn_traits::Difficulty {
+    match value {
+        fresh::Difficulty::Peaceful => spawn_traits::Difficulty::Peaceful,
+        fresh::Difficulty::Easy => spawn_traits::Difficulty::Easy,
+        fresh::Difficulty::Normal => spawn_traits::Difficulty::Normal,
+        fresh::Difficulty::Hard => spawn_traits::Difficulty::Hard,
+    }
+}
+
 fn structure_pass<'a>(
     data: &DataPack,
     source: &Terrain,
     tile: Option<&'a structures::Tile>,
+    difficulty: fresh::Difficulty,
 ) -> Result<Option<StructurePass<'a>>, Error> {
     let Some(tile) = tile else {
         return Ok(None);
@@ -383,7 +393,8 @@ fn structure_pass<'a>(
         StructurePass::new(data, source, tile)?
             .with_monuments(data, source)?
             .with_strongholds(data, source)?
-            .with_templates(data, source)?,
+            .with_templates(data, source)?
+            .with_difficulty(resident_difficulty(difficulty)),
     ))
 }
 
@@ -590,7 +601,7 @@ impl Trial {
         let (features, tile) = self.prepare(data, &source, &grid, flat)?;
         notify(Phase::Terrain);
         let mut chunks = grid.terrain(&source, &features, tile.as_ref(), flat, pool, stop)?;
-        let mut pass = structure_pass(data, &source, tile.as_ref())?;
+        let mut pass = structure_pass(data, &source, tile.as_ref(), options.difficulty)?;
         let slots = grid.decorate(&mut chunks, &features, pass.as_mut(), stop, &mut notify)?;
         let missing = pass.as_ref().map_or_default(|p| p.missing().clone());
         if search.is_some()

@@ -32,14 +32,13 @@ impl Entity<'static> {
                 ("Patrolling".into(), Tag::Byte(0)),
                 ("Wave".into(), Tag::Int(0)),
             ]);
-            if matches!(profile, Resident::Vindicator(_)) {
-                fields.insert(
-                    "equipment".into(),
-                    Tag::Compound(Compound::from([(
-                        "mainhand".into(),
-                        stack("minecraft:iron_axe"),
-                    )])),
-                );
+            if let Resident::Vindicator(_, enchantments) = profile {
+                let mut equipment =
+                    Compound::from([("mainhand".into(), stack("minecraft:iron_axe"))]);
+                enchantments
+                    .apply(&mut equipment)
+                    .ok_or(Error::Template("vindicator equipment"))?;
+                fields.insert("equipment".into(), Tag::Compound(equipment));
             } else {
                 fields.insert("SpellTicks".into(), Tag::Int(0));
             }

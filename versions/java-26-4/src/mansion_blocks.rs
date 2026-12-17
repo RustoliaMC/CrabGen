@@ -9,7 +9,7 @@ use crate::{
     decoration::{self, states},
     ores::OreWorld,
     pieces::Generated,
-    spawn_traits::SpawnTraits,
+    spawn_traits::{Difficulty, SpawnTraits},
     template_blocks::{Ignore, PaletteSource, Prepared, Settings, pool::text},
     templates::{Bounds, Mirror, Rotation, Transform},
 };
@@ -25,24 +25,45 @@ use std::collections::BTreeMap;
 type Pos = [i32; 3];
 type Random = WorldgenRandom<Xoroshiro>;
 
-/// A persistent resident created by a mansion marker at initial normal difficulty.
+/// A persistent resident created by a mansion marker.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Resident {
     /// A spellcaster before its first spell.
     Evoker(SpawnTraits),
     /// A guard with an iron axe.
-    Vindicator(SpawnTraits),
+    Vindicator(SpawnTraits, crate::spawn_traits::Enchantments),
     /// One member of a newly instantiated group.
     Allay(SpawnTraits),
 }
 
 impl Resident {
+    /// Draw the guard's common traits followed by the iron axe roll.
+    ///
+    /// # Errors
+    /// Fails on a disallowed difficulty or a rejected equipment draw.
+    pub fn vindicator(
+        difficulty: Difficulty,
+        region: &mut impl RandomSource,
+    ) -> Result<Self, Error> {
+        if !difficulty.allows("minecraft:vindicator") {
+            return Err(Error::Field("peaceful vindicator"));
+        }
+        let traits = SpawnTraits::draw(region);
+        let upgrades = crate::spawn_traits::Enchantments::draw(
+            difficulty,
+            Some("minecraft:iron_axe"),
+            None,
+            region,
+        )?;
+        Ok(Self::Vindicator(traits, upgrades))
+    }
+
     /// Registry key for the resident.
     #[must_use]
     pub fn id(self) -> &'static str {
         match self {
             Self::Evoker(_) => "minecraft:evoker",
-            Self::Vindicator(_) => "minecraft:vindicator",
+            Self::Vindicator(..) => "minecraft:vindicator",
             Self::Allay(_) => "minecraft:allay",
         }
     }
@@ -51,7 +72,7 @@ impl Resident {
     #[must_use]
     pub fn traits(self) -> SpawnTraits {
         match self {
-            Self::Evoker(traits) | Self::Vindicator(traits) | Self::Allay(traits) => traits,
+            Self::Evoker(traits) | Self::Vindicator(traits, _) | Self::Allay(traits) => traits,
         }
     }
 }
@@ -59,6 +80,7 @@ impl Resident {
 /// Compiled mansion templates and stock marker assignments.
 #[derive(Debug)]
 pub struct MansionBlocks {
+    pub(crate) difficulty: Difficulty,
     templates: BTreeMap<String, Resource>,
     ignore: Ignore,
     chest: [StateId; 4],
@@ -97,6 +119,7 @@ impl MansionBlocks {
                 .map_err(Error::from)
         };
         Ok(Self {
+            difficulty: Difficulty::default(),
             templates,
             ignore: Ignore::new(registry, "minecraft:block_ignore", &["structure_block"])?,
             chest: [

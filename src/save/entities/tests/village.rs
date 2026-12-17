@@ -34,6 +34,7 @@ fn private(saved: &Compound) -> DrownedAttributes {
     DrownedAttributes {
         reinforcements,
         knockback,
+        leader: None,
     }
 }
 

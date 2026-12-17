@@ -1,6 +1,7 @@
 //! Structure template dispatch for mutable decoration windows.
 
 use super::{DecorationChunk, Window, springs};
+use crate::spawn_traits::Difficulty;
 use crate::{
     decoration::PlacementContext,
     igloo_blocks::{self, IglooBlocks},
@@ -87,6 +88,12 @@ pub(super) struct Templates {
 }
 
 impl Templates {
+    pub(super) fn set_difficulty(&mut self, difficulty: Difficulty) {
+        self.marine.difficulty = difficulty;
+        self.mansions.difficulty = difficulty;
+        self.village.difficulty = difficulty;
+    }
+
     pub(super) fn new(data: &DataPack, source: &Terrain) -> Result<Self, Error> {
         let blocks = source.blocks();
         Ok(Self {
@@ -143,10 +150,17 @@ impl Templates {
         else {
             return effect(world, event);
         };
+        let id = nbt
+            .get("id")
+            .and_then(crabgen_nbt::Tag::as_str)
+            .ok_or(Error::Field("entity id"))?;
+        if !self.village.difficulty.allows(id) {
+            return Ok(());
+        }
         // A clipping anchor can differ from the floored entity position.
         let at = template_entities::placement_position(&nbt)?;
         let index = world.index(at[0], at[2]).ok_or(Error::Effect(at))?;
-        let mob = if nbt.get("id").and_then(crabgen_nbt::Tag::as_str) == Some("minecraft:cushion") {
+        let mob = if id == "minecraft:cushion" {
             TemplateMob::Cushion { anchor, nbt: *nbt }
         } else {
             let biome = world.biome(at).ok_or(Error::Effect(at))?.to_owned();
@@ -166,6 +180,7 @@ impl Templates {
         random: &mut WorldgenRandom<Xoroshiro>,
     ) -> Result<(), super::Error> {
         let chunk = world.center();
+        let difficulty = self.village.difficulty;
         match start.structure() {
             id if scattered(id) => world.features.scattered.place_with(
                 world,
@@ -173,19 +188,40 @@ impl Templates {
                 start,
                 &mut self.scattered_progress,
                 random,
-                scattered_effect,
+                |world, event| match event {
+                    scattered_blocks::Effect::Witch(_) if !difficulty.allows("minecraft:witch") => {
+                        Ok(())
+                    }
+                    _ => scattered_effect(world, event),
+                },
             ),
-            "minecraft:igloo" => {
-                self.huts
-                    .place_with(world, chunk, start, &mut self.hut_progress, random, effect)
-            }
+            "minecraft:igloo" => self.huts.place_with(
+                world,
+                chunk,
+                start,
+                &mut self.hut_progress,
+                random,
+                |world, event| {
+                    if let Effect::Entity { nbt, .. } = &event
+                        && let Some(id) = nbt.get("id").and_then(crabgen_nbt::Tag::as_str)
+                        && !difficulty.allows(id)
+                    {
+                        return Ok(());
+                    }
+                    effect(world, event)
+                },
+            ),
             "minecraft:shipwreck"
             | "minecraft:shipwreck_beached"
             | "minecraft:ocean_ruin_cold"
-            | "minecraft:ocean_ruin_warm" => {
-                self.marine
-                    .place_with(world, chunk, start, &mut self.sea_progress, random, effect)
-            }
+            | "minecraft:ocean_ruin_warm" => self.marine.place_with(
+                world,
+                chunk,
+                start,
+                &mut self.sea_progress,
+                random,
+                |world, event| apply_effect(world, event, difficulty),
+            ),
             "minecraft:mansion" => {
                 self.mansions
                     .place_with(world, chunk, start, random, |w| &mut w.region, effect)
@@ -285,6 +321,14 @@ fn feature(
 }
 
 pub(super) fn effect(world: &mut Window<'_>, effect: Effect) -> Result<(), Error> {
+    apply_effect(world, effect, Difficulty::default())
+}
+
+fn apply_effect(
+    world: &mut Window<'_>,
+    effect: Effect,
+    difficulty: Difficulty,
+) -> Result<(), Error> {
     let index =
         |world: &Window<'_>, at: [i32; 3]| world.index(at[0], at[2]).ok_or(Error::Effect(at));
     match effect {
@@ -330,7 +374,7 @@ pub(super) fn effect(world: &mut Window<'_>, effect: Effect) -> Result<(), Error
         }
         Effect::Drowned(at) => {
             let i = index(world, at)?;
-            let profile = Drowned::draw(&mut world.region)?;
+            let profile = Drowned::draw_at(&mut world.region, difficulty)?;
             world.chunks[i]
                 .pending
                 .residents

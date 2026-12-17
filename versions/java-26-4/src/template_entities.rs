@@ -9,7 +9,7 @@ mod village;
 pub(crate) use village::position as placement_position;
 pub use village::{Resident, VillageProfile, VillageRules};
 
-use crate::spawn_traits::SpawnTraits;
+use crate::spawn_traits::{Armor, Difficulty, Enchantments, SpawnTraits};
 use crabgen_data::blocks::{BlockRegistry, StateId};
 use crabgen_nbt::{Compound, Tag, TagType};
 use crabgen_worldgen::random::{InvalidBound, RandomSource};
@@ -241,7 +241,22 @@ pub enum Weapon {
     Trident,
 }
 
-/// Region-dependent part of a drowned spawn in a new normal world.
+/// Region-derived zombie attributes and equipment for newly placed residents.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct ZombieTraits {
+    /// The private entity stream can roll a leader bonus on hard difficulty.
+    pub difficulty: Difficulty,
+    /// May pick up equipment and items.
+    pub can_pick_up_loot: bool,
+    /// Can break doors before accounting for private leader bonuses.
+    pub can_break_doors: bool,
+    /// Zombie villagers can spawn in armor.
+    pub armor: Option<Armor>,
+    /// Upgrades for any equipped items.
+    pub enchantments: Enchantments,
+}
+
+/// Region-dependent part of a drowned spawn in a fresh world.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Drowned {
     /// Common mob follow-range bonus and hand preference.
@@ -252,6 +267,8 @@ pub struct Drowned {
     pub weapon: Option<Weapon>,
     /// Whether the off hand holds a guaranteed-drop nautilus shell.
     pub shell: bool,
+    /// Difficulty-dependent spawn settings.
+    pub zombie: ZombieTraits,
 }
 
 impl Drowned {
@@ -265,19 +282,34 @@ impl Drowned {
     /// Stop the placement on a rejected draw or an unsupported jockey.
     /// After a failure the stream must not be reused.
     pub fn draw(region: &mut impl RandomSource) -> Result<Self, Error> {
+        Self::draw_at(region, Difficulty::default())
+    }
+
+    /// Finalize a drowned accepted by the structure marker.
+    ///
+    /// # Errors
+    /// Rejects a disallowed difficulty, failed draws or unsupported mounts.
+    pub fn draw_at(region: &mut impl RandomSource, difficulty: Difficulty) -> Result<Self, Error> {
+        if !difficulty.allows("minecraft:drowned") {
+            return Err(Error::Field("peaceful drowned"));
+        }
         let traits = SpawnTraits::draw(region);
-        let baby = zombie_baby(region)?;
+        let (baby, mut zombie) = zombie_rolls(region, difficulty)?;
         let weapon = if f64::from(region.next_float()) > 0.9 {
             let item = if region.next_int_bound(16)? < 10 {
                 Weapon::Trident
             } else {
                 Weapon::FishingRod
             };
-            region.next_float(); // Enchantment chance is zero, but only drawn with an item.
             Some(item)
         } else {
             None
         };
+        let hand = weapon.map(|item| match item {
+            Weapon::Trident => "minecraft:trident",
+            Weapon::FishingRod => "minecraft:fishing_rod",
+        });
+        zombie.enchantments = Enchantments::draw(difficulty, hand, None, region)?;
         let shell = region.next_float() < 0.03;
         if weapon == Some(Weapon::Trident) && region.next_float() < 0.5 && !baby {
             return Err(Error::Vehicle("minecraft:zombie_nautilus"));
@@ -287,16 +319,28 @@ impl Drowned {
             baby,
             weapon,
             shell,
+            zombie,
         })
     }
 }
 
-fn zombie_baby(region: &mut impl RandomSource) -> Result<bool, Error> {
-    region.next_float(); // Pick-up chance is zero at this difficulty.
+fn zombie_rolls(
+    region: &mut impl RandomSource,
+    difficulty: Difficulty,
+) -> Result<(bool, ZombieTraits), Error> {
+    let can_pick_up_loot = region.next_float() < 0.55 * difficulty.multiplier();
     let baby = region.next_float() < 0.05;
     if baby && f64::from(region.next_float()) >= 0.05 && f64::from(region.next_float()) < 0.05 {
         return Err(Error::Vehicle("minecraft:chicken"));
     }
-    region.next_float(); // Door breaking is disabled.
-    Ok(baby)
+    let can_break_doors = region.next_float() < 0.1 * difficulty.multiplier();
+    Ok((
+        baby,
+        ZombieTraits {
+            difficulty,
+            can_pick_up_loot,
+            can_break_doors,
+            ..ZombieTraits::default()
+        },
+    ))
 }

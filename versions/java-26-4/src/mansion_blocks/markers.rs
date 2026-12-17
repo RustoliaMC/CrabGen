@@ -78,6 +78,12 @@ impl Marker {
                 },
             );
         }
+        if matches!(self, Self::Mage) && !house.difficulty.allows("minecraft:evoker")
+            || matches!(self, Self::Warrior) && !house.difficulty.allows("minecraft:vindicator")
+        {
+            // Creation returned no mob. Vanilla also skips the air write.
+            return Ok(());
+        }
         let count = if matches!(self, Self::Allays) {
             1 + region(world).next_int_bound(3)?
         } else {
@@ -85,16 +91,10 @@ impl Marker {
         };
         for _ in 0..count {
             let rng = region(world);
-            let traits = SpawnTraits::draw(rng);
             let profile = match self {
-                Self::Warrior => {
-                    // The iron axe consumes its enchantment chance draw even
-                    // when the first-day difficulty multiplier is zero.
-                    rng.next_float();
-                    Resident::Vindicator(traits)
-                }
-                Self::Mage => Resident::Evoker(traits),
-                Self::Allays => Resident::Allay(traits),
+                Self::Warrior => Resident::vindicator(house.difficulty, rng)?,
+                Self::Mage => Resident::Evoker(SpawnTraits::draw(rng)),
+                Self::Allays => Resident::Allay(SpawnTraits::draw(rng)),
                 Self::Chest(_) => return Err(Error::Field("resident marker")),
             };
             sink(world, Effect::Mansion { at, profile })?;

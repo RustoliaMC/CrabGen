@@ -247,8 +247,9 @@ any configured border must contain the spawn block.
 
 The initial creature planner checks the border where the stock spawn
 predicate requires it. The rule `spawn_mobs=false` skips initial creature
-groups. It does not remove structure inhabitants. Further checks are
-needed for difficulty-specific equipment and spawn restrictions.
+groups. It does not remove structure inhabitants. [Structure inhabitants](difficulty.md)
+use the selected difficulty before placement, including Peaceful eligibility
+and Hard equipment rolls. Each world in a batch uses its own setting.
 A dedicated server may override saved gameplay settings at startup.
 
 The following commands exercise the creative case

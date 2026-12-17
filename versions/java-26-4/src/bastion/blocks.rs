@@ -6,6 +6,7 @@ use crate::{
     nether_features::Window,
     ores::OreWorld,
     pieces::{self, Generated},
+    spawn_traits::Difficulty,
     template_blocks::{
         self, Effect, Ignore,
         pool::{self, Resource, text},
@@ -27,6 +28,7 @@ const ID: &str = "minecraft:bastion_remnant";
 /// Prepared bastion templates and transformation rules for one seeded Nether.
 #[derive(Debug)]
 pub struct BastionBlocks<'a> {
+    difficulty: Difficulty,
     seed: i64,
     registry: &'a BlockRegistry,
     templates: BTreeMap<String, Resource>,
@@ -78,12 +80,20 @@ impl<'a> BastionBlocks<'a> {
             }
         }
         Ok(Self {
+            difficulty: Difficulty::default(),
             seed: terrain.seed(),
             registry,
             templates,
             rules,
             ignore,
         })
+    }
+
+    /// Set the initial world difficulty for residents of linked bastions.
+    #[must_use]
+    pub fn with_difficulty(mut self, difficulty: Difficulty) -> Self {
+        self.difficulty = difficulty;
+        self
     }
 
     /// Run one bastion start in the target chunk. Preserve the decoration
@@ -189,7 +199,11 @@ impl<'a> BastionBlocks<'a> {
                         nbt,
                         finalize: true,
                         ..
-                    } => sink(Resident::finalize(&nbt, &mut region)?),
+                    } => {
+                        if self.difficulty.allows(text(&nbt, "id")?) {
+                            sink(Resident::finalize_at(&nbt, &mut region, self.difficulty)?);
+                        }
+                    }
                     _ => return Err(PlacementError::Field("bastion effect")),
                 }
                 Ok(())

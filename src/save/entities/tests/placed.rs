@@ -1,4 +1,5 @@
 //! Entity and block-entity NBT from actual 26.4 template placement.
+mod difficulty;
 use super::*;
 use crabgen_data::{
     DataPack,
@@ -223,6 +224,7 @@ fn drowned_shell_equipment_and_private_randomness() {
         baby: true,
         weapon: Some(Weapon::FishingRod),
         shell: true,
+        zombie: crabgen_java_26_4::template_entities::ZombieTraits::default(),
     };
     let build = |uuid| Entity::drowned(BLOCK, uuid, drowned).unwrap();
     let entity = build([7; 4]);
@@ -279,6 +281,7 @@ fn saved_drowned_private_attribute_boundary() {
                     }
                 };
                 let private = DrownedAttributes {
+                    leader: None,
                     reinforcements: number(&attr("minecraft:spawn_reinforcements")["base"]),
                     knockback: number(
                         &attr("minecraft:knockback_resistance")["modifiers"]

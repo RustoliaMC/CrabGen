@@ -1,4 +1,5 @@
-//! Structure-pool resident finalization at initial normal difficulty.
+//! Structure-pool resident finalization before game ticks.
+use crate::spawn_traits::{Armor, Difficulty, Enchantments};
 
 use super::{Compound, Error, RandomSource, SpawnTraits, Tag};
 use crate::{
@@ -68,6 +69,8 @@ pub enum VillageProfile {
         baby: bool,
         /// Optional equipped iron tool or weapon.
         main_hand: Option<&'static str>,
+        /// Fresh zombie equipment and difficulty-dependent flags.
+        zombie: super::ZombieTraits,
     },
     /// Overwrite the template's original cat variant.
     Cat {
@@ -102,11 +105,19 @@ pub enum VillageProfile {
 /// Biome data shared by village placements on a fresh first day.
 #[derive(Debug)]
 pub struct VillageRules {
+    pub(crate) difficulty: crate::spawn_traits::Difficulty,
     warm: BTreeSet<String>,
     cold: BTreeSet<String>,
 }
 
 impl VillageRules {
+    /// Set the initial world difficulty for a standalone resident pass.
+    #[must_use]
+    pub fn with_difficulty(mut self, difficulty: Difficulty) -> Self {
+        self.difficulty = difficulty;
+        self
+    }
+
     /// Read the farm-animal biome selectors from the verified cache.
     ///
     /// # Errors
@@ -114,6 +125,7 @@ impl VillageRules {
     /// Returns a typed error for missing or invalid biome tags.
     pub fn load(data: &DataPack) -> Result<Self, Error> {
         Ok(Self {
+            difficulty: crate::spawn_traits::Difficulty::default(),
             warm: placement::biomes(data, "#minecraft:spawns_warm_variant_farm_animals")?,
             cold: placement::biomes(data, "#minecraft:spawns_cold_variant_farm_animals")?,
         })
@@ -121,7 +133,7 @@ impl VillageRules {
 
     /// Finalize one village or outpost `PoolEntity` inside the placement callback.
     /// Use the live region stream and biome at the actual entity position.
-    /// Assumes normal initial difficulty, a full moon outside witch huts,
+    /// Assumes a full moon outside witch huts,
     /// no Halloween event and no accessible chickens. Handle camp cushions
     /// separately. Discard the stream after any error.
     ///
@@ -144,6 +156,9 @@ impl VillageRules {
         if finalize == (id == "minecraft:armor_stand") {
             return Err(Error::Field("finalize"));
         }
+        if !self.difficulty.allows(id) {
+            return Err(Error::Field("peaceful resident"));
+        }
         // Cats and zombies do the species-specific rolls after common finalization.
         let mut rolls = None;
         let (id, profile) = match id {
@@ -159,7 +174,10 @@ impl VillageRules {
             "minecraft:villager" => ("minecraft:villager", VillageProfile::Villager),
             "minecraft:zombie_villager" => {
                 rolls = Some(traits(&nbt, id, region)?);
-                ("minecraft:zombie_villager", zombie(region)?)
+                (
+                    "minecraft:zombie_villager",
+                    zombie(region, self.difficulty)?,
+                )
             }
             "minecraft:cow" => self.animal(Creature::Cow, biome, region)?,
             "minecraft:pig" => self.animal(Creature::Pig, biome, region)?,
@@ -294,19 +312,28 @@ fn horse(region: &mut impl RandomSource) -> Result<VillageProfile, Error> {
     })
 }
 
-fn zombie(region: &mut impl RandomSource) -> Result<VillageProfile, Error> {
-    let baby = super::zombie_baby(region)?;
-    region.next_float(); // Empty armor slots, initial difficulty.
-    let main_hand = if region.next_float() < 0.01 {
+fn zombie(region: &mut impl RandomSource, difficulty: Difficulty) -> Result<VillageProfile, Error> {
+    let (baby, mut zombie) = super::zombie_rolls(region, difficulty)?;
+    zombie.armor = Armor::draw(difficulty, region)?;
+    let probability = if difficulty == Difficulty::Hard {
+        0.05
+    } else {
+        0.01
+    };
+    let main_hand = if region.next_float() < probability {
         let item = match region.next_int_bound(6)? {
             0 => "minecraft:iron_sword",
             1 => "minecraft:iron_spear",
             _ => "minecraft:iron_shovel",
         };
-        region.next_float(); // Enchantment chance.
         Some(item)
     } else {
         None
     };
-    Ok(VillageProfile::Zombie { baby, main_hand })
+    zombie.enchantments = Enchantments::draw(difficulty, main_hand, zombie.armor, region)?;
+    Ok(VillageProfile::Zombie {
+        baby,
+        main_hand,
+        zombie,
+    })
 }

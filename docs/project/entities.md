@@ -10,6 +10,10 @@ the [terrain record](complete-records.md).
 
 ## Placement inputs
 
+Set [fresh difficulty](difficulty.md) on the structure pass before placing
+residents. Peaceful prevents some entity creation and hard can add
+equipment, enchantments and private zombie bonuses.
+
 - For a [mineshaft](mineshaft-blocks.md) pass `ChestMinecart` and a UUID
   to `Entity::minecart`. All three coordinates add half a block. The cart
   retains the abandoned mineshaft loot table. Zero loot seed omits

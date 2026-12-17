@@ -19,8 +19,14 @@ impl Entity<'static> {
     ///
     /// Rejects unrecognized or inconsistent template data.
     pub fn village(resident: &Resident, uuid: [i32; 4]) -> Result<Self, Error> {
-        let private = matches!(resident.profile(), VillageProfile::Zombie { .. })
-            .then(|| DrownedAttributes::stable_for(b"CrabGen/zombie_villager/v1\0", uuid));
+        let private = match resident.profile() {
+            VillageProfile::Zombie { zombie, .. } => Some(DrownedAttributes::stable_for(
+                b"CrabGen/zombie_villager/v1\0",
+                uuid,
+                zombie.difficulty,
+            )),
+            _ => None,
+        };
         village(resident, uuid, private)
     }
 }
@@ -40,8 +46,12 @@ pub(super) fn village(
     };
     match resident.profile() {
         VillageProfile::Villager => villager(&mut fields, &mut source)?,
-        VillageProfile::Zombie { baby, main_hand } => {
-            zombie(&mut fields, &mut source, baby, main_hand, private)?;
+        VillageProfile::Zombie {
+            baby,
+            main_hand,
+            zombie: flags,
+        } => {
+            zombie(&mut fields, &mut source, baby, main_hand, private, flags)?;
         }
         VillageProfile::IronGolem => {
             keep(&mut source, &mut fields, "PlayerCreated", TagType::Byte)?;
@@ -249,6 +259,7 @@ fn zombie(
     baby: bool,
     main_hand: Option<&str>,
     private: Option<DrownedAttributes>,
+    flags: crabgen_java_26_4::template_entities::ZombieTraits,
 ) -> Result<(), Error> {
     for (key, kind) in [
         ("Xp", TagType::Int),
@@ -260,25 +271,36 @@ fn zombie(
     for key in ["Age", "ForcedAge", "food_level", "lastRestock", "Inventory"] {
         source.remove(key);
     }
-    let Some(Tag::List(_, attributes)) = fields.get_mut("attributes") else {
-        return Err(Error::Template("attributes"));
-    };
-    zombie_attributes(
-        attributes,
-        private.ok_or(Error::Template("private zombie rolls"))?,
-    )?;
     fields.extend([
         ("VillagerDataFinalized".into(), Tag::Byte(1)),
-        ("CanPickUpLoot".into(), Tag::Byte(0)),
+        (
+            "CanPickUpLoot".into(),
+            Tag::Byte(i8::from(flags.can_pick_up_loot)),
+        ),
         ("IsBaby".into(), Tag::Byte(i8::from(baby))),
-        ("CanBreakDoors".into(), Tag::Byte(0)),
+        (
+            "CanBreakDoors".into(),
+            Tag::Byte(i8::from(flags.can_break_doors)),
+        ),
         ("ConversionTime".into(), Tag::Int(-1)),
     ]);
+    zombie_attributes(
+        fields,
+        private.ok_or(Error::Template("private zombie rolls"))?,
+    )?;
+    let mut equipment = Compound::new();
     if let Some(item) = main_hand {
-        fields.insert(
-            "equipment".into(),
-            Tag::Compound(Compound::from([("mainhand".into(), stack(item))])),
-        );
+        equipment.insert("mainhand".into(), stack(item));
+    }
+    if let Some(armor) = flags.armor {
+        armor.equip(&mut equipment);
+    }
+    flags
+        .enchantments
+        .apply(&mut equipment)
+        .ok_or(Error::Template("village equipment"))?;
+    if !equipment.is_empty() {
+        fields.insert("equipment".into(), Tag::Compound(equipment));
     }
     Ok(())
 }
