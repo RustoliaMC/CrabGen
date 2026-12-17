@@ -36,6 +36,11 @@ enum Command {
         after_help = "Partial vanilla parity. Maximum 32 chunks per axis including intersecting edges.\nThe parent must exist on a local filesystem with hard links. Unsupported placements abort.\nExample: crabgen create my-world 512 --data test/runs/data-dev/26.4 --seed 0 --threads 4"
     )]
     Create(Box<CreateArgs>),
+    /// Generate independent saves in one shared CPU pool.
+    #[command(
+        after_help = "Use -- followed by one or more complete create commands separated by --next.\nEach destination must be new. Estimate limits govern admission, not OS memory.\nExample: crabgen batch --threads 4 -- create a 64 --data cache --seed 0 --next create b 64 --data cache --seed 1"
+    )]
+    Batch(BatchArgs),
     /// Measure normal 26.4 Overworld terrain in memory. No save is created.
     #[command(
         after_help = "Excludes structures, decoration, lighting, entities and saving.\nExample: crabgen benchmark 512 16384 16384 --seed 12345 --data test/runs/data-dev/26.4 --threads 4"
@@ -149,6 +154,50 @@ struct CreateArgs {
 }
 
 #[derive(Debug, Args)]
+struct BatchArgs {
+    /// Shared worker limit, capped by available CPUs.
+    #[arg(long, default_value_t = create::batch::Budget::default().threads)]
+    threads: NonZeroUsize,
+    /// Maximum simultaneous worlds, also limited by workers and memory.
+    #[arg(long, default_value_t = create::batch::Budget::default().jobs)]
+    jobs: NonZeroUsize,
+    /// Estimated working sets admitted together in MiB.
+    #[arg(long, default_value_t = create::batch::Budget::default().memory_mib)]
+    memory_mib: NonZeroUsize,
+    /// Maximum simultaneous write and readback operations.
+    #[arg(long, default_value_t = create::batch::Budget::default().writers)]
+    writers: NonZeroUsize,
+    /// Create commands separated by --next.
+    #[arg(last=true, required=true, num_args=1..,value_name="CREATE")]
+    commands: Vec<std::ffi::OsString>,
+}
+
+impl BatchArgs {
+    fn request(&self) -> Result<Request, Box<dyn Error>> {
+        let mut worlds = Vec::new();
+        for tokens in self.commands.split(|s| s == "--next") {
+            if tokens.first().is_none_or(|s| s != "create") {
+                return Err("Each batch entry must begin with create".into());
+            }
+            let nested = Cli::try_parse_from(
+                std::iter::once(std::ffi::OsString::from("crabgen")).chain(tokens.iter().cloned()),
+            )?;
+            let Some(Request::Create(world)) = nested.request()? else {
+                return Err("Only create commands can be batched".into());
+            };
+            worlds.push(world);
+        }
+        let budget = create::batch::Budget {
+            threads: self.threads,
+            jobs: self.jobs,
+            memory_mib: self.memory_mib,
+            writers: self.writers,
+        };
+        Ok(Request::Batch(create::batch::Request { worlds, budget }))
+    }
+}
+
+#[derive(Debug, Args)]
 struct BenchmarkArgs {
     #[command(flatten)]
     square: Square,
@@ -190,6 +239,7 @@ impl Cli {
         };
         Ok(Some(match command {
             Command::Plan(args) => args.request()?,
+            Command::Batch(args) => args.request()?,
             Command::Create(args) => Request::Create(create::Request {
                 area: args.square.into(),
                 world: args.world,

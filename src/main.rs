@@ -7,10 +7,10 @@ use cli::Cli;
 use crabgen::action::{self, Cancellation, Progress, Request};
 use std::{error::Error, process::ExitCode, time::Duration};
 
-fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
+fn run(cli: Cli) -> Result<ExitCode, Box<dyn Error>> {
     let Some(request) = cli.request()? else {
         Cli::command().print_help()?;
-        return Ok(());
+        return Ok(ExitCode::SUCCESS);
     };
     if let Request::Benchmark { area, seeds, .. } = &request {
         eprintln!("Java 26.4 normal Overworld terrain and checksum only. No save will be written.");
@@ -26,10 +26,24 @@ fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
             job.preset, job.seed
         );
     }
+    if let Request::Batch(batch) = &request {
+        eprintln!("Experimental Java 26.4 saves. Partial vanilla parity.");
+        for (i, job) in batch.worlds.iter().enumerate() {
+            eprintln!(
+                "World {}    {}    Seed {}",
+                i + 1,
+                job.world.display(),
+                job.seed
+            );
+        }
+    }
     let mut next = Duration::from_secs(1);
     let report = request.run(&Cancellation::default(), |event| {
         if let Progress::Create(stage) = event {
             eprintln!("{stage}");
+        }
+        if let Progress::Batch(index, state) = event {
+            eprintln!("[{}] {state}", index + 1);
         }
         if let Progress::Benchmark(p) = event
             && p.elapsed >= next
@@ -44,7 +58,10 @@ fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
         }
     })?;
     println!("{report}");
-    Ok(())
+    Ok(match report {
+        action::Report::Batch(batch) if batch.saved() != batch.outcomes.len() => ExitCode::FAILURE,
+        _ => ExitCode::SUCCESS,
+    })
 }
 
 fn main() -> ExitCode {
@@ -63,7 +80,7 @@ fn main() -> ExitCode {
         }
     };
     match run(cli) {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(status) => status,
         Err(message) => {
             if message
                 .downcast_ref::<action::Error>()

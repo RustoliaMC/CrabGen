@@ -9,6 +9,7 @@ mod command;
 mod form;
 mod inputs;
 mod planning;
+mod queue;
 mod settings;
 #[cfg(test)]
 mod tests;
@@ -150,6 +151,9 @@ impl Desktop {
                     worker.cancel();
                 }
             } else {
+                if let Ok(Request::Create(world)) = &request {
+                    self.form.queue.enqueue(ui, world);
+                }
                 ui.add_enabled_ui(request.is_ok(), |ui| {
                     if ui
                         .add_sized(size, theme::primary(self.form.mode.submit()))
@@ -233,7 +237,13 @@ impl Desktop {
     fn details(&mut self, ui: &mut Ui) {
         self.coverage(ui);
         if let Some(worker) = &self.worker {
-            theme::card(ui, |ui| status(ui, worker));
+            theme::card(ui, |ui| {
+                if self.form.mode == Mode::Batch {
+                    self.form.queue.progress(ui, worker);
+                } else {
+                    status(ui, worker);
+                }
+            });
         }
         if let Some(result) = &self.result {
             theme::card(ui, |ui| {
@@ -294,7 +304,11 @@ impl Desktop {
                 }
             });
         }
-        if !self.form.mode.has_square() && self.result.is_none() && self.worker.is_none() {
+        if !self.form.mode.has_square()
+            && self.form.mode != Mode::Batch
+            && self.result.is_none()
+            && self.worker.is_none()
+        {
             theme::note(ui, "Read-only operation. No world files will be changed.");
         }
     }
@@ -302,6 +316,36 @@ impl Desktop {
 
 fn verify_action(ui: &mut Ui, form: &mut Form, report: &Report) {
     let settings = match report {
+        Report::Batch(batch) => {
+            let mut chosen = None;
+            for (i, job) in batch.outcomes.iter().enumerate() {
+                if let Ok(created) = &job.result {
+                    ui.push_id(i, |ui| {
+                        if ui
+                            .button(format!("Verify world {} · Overworld", i + 1))
+                            .clicked()
+                        {
+                            chosen = Some((i, created));
+                        }
+                    });
+                }
+            }
+            let Some((i, created)) = chosen else {
+                return;
+            };
+            let Some(input) = form.queue.worlds.get(i) else {
+                return;
+            };
+            let Some(path) = created.world.to_str() else {
+                return;
+            };
+            path.clone_into(&mut form.world);
+            form.side = input.area.side.to_string();
+            form.x = input.area.center[0].to_string();
+            form.z = input.area.center[1].to_string();
+            form.verify_dimension = crabgen::profile::Dimension::Overworld;
+            created.settings
+        }
         Report::Created(created) => {
             let Some(path) = created.world.to_str() else {
                 return;
@@ -360,6 +404,10 @@ fn grouped(value: u64) -> String {
 fn status(ui: &mut Ui, worker: &Worker) {
     theme::tag(ui, "PROGRESS");
     let (completed, total) = match worker.latest() {
+        Some(Progress::Batch(index, state)) => {
+            ui.label(format!("World {}    {state}", index + 1));
+            return;
+        }
         Some(Progress::Create(stage)) => {
             ui.horizontal_wrapped(|ui| {
                 ui.spinner();

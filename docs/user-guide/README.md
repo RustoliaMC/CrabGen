@@ -2,7 +2,7 @@
 
 CrabGen calculates how many Minecraft chunks intersect a square, measures
 terrain generation, creates experimental Java 26.4 saves and reads
-existing ones. Only **Create** writes a world. It requires a new folder.
+existing ones. **Create** and **Batch** each require a new folder per world.
 
 ## Build and run
 
@@ -149,6 +149,32 @@ has placement handlers for all stock roots. Individual combinations can still fa
 show differences in vegetation, creatures, lighting and pending updates. The
 [command reference](commands.md#create) explains limits, failures and
 which files may remain if the process stops unexpectedly.
+
+### Create several worlds together
+
+1. Choose **Create** and set up the first world. Select **Add to batch**.
+   This records the displayed seed, all world options and the destination.
+   **Create world** would run only the current form.
+2. Change the folder name and any settings for the next world, then
+   select **Add to batch** again. Open **Batch** to review the snapshots.
+   **Remove** drops one request. **Clear queue** removes all requests.
+   Neither deletes files. Closing the app discards the queue.
+3. Under **Shared resources**, adjust **CPU workers**, **Parallel worlds**,
+   **Memory budget (MiB)** and **Concurrent writers**. Leave the defaults
+   for a first small trial. Check the [estimates and limits](commands.md#batch).
+4. Select **Run batch**. Watch each world under **Progress**.
+   **Cancel world** requests cancellation for just that world. **Cancel**
+   requests it for the entire batch. Published worlds stay saved.
+   After completion select **Verify world … · Overworld** for another
+   read-only check. Remove finished jobs before retrying failed ones.
+
+**Copy command** on **Batch** includes the limits and every queued world.
+For an equivalent [CLI example](commands.md#batch), create the parent
+`test/runs/decorated-dev` and prepare the cache first.
+
+```sh
+crabgen batch --threads 3 --jobs 2 --writers 1 --memory-mib 6144 -- create test/runs/decorated-dev/cli-12-origin 256 --seed 12345 --nether 128 0 0 --end 128 0 0 --data test/runs/data-dev/26.4 --threads 2 --next create test/runs/decorated-dev/cli-12-village 192 240 32 --seed 0 --preset superflat --spawn-at-center --threads 2 --data test/runs/data-dev/26.4
+```
 
 ### Run a benchmark
 

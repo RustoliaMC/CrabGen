@@ -48,6 +48,8 @@ pub enum Request {
     },
     /// Create a new experimental save.
     Create(create::Request),
+    /// Create several independent saves within one worker and writer budget.
+    Batch(create::batch::Request),
     /// Measure carved terrain in a batch of normal Overworlds.
     Benchmark {
         /// Same requested block area for each world.
@@ -85,6 +87,8 @@ pub enum Request {
 pub enum Progress {
     /// Phase of the fresh-save workflow.
     Create(create::Progress),
+    /// Progress in one member of a batch, with its zero-based index.
+    Batch(usize, create::batch::State),
     /// Aggregate in-memory terrain progress.
     Benchmark(benchmark::Progress),
     /// Read-only verification of required terrain slots.
@@ -96,7 +100,7 @@ pub enum Progress {
     },
 }
 
-/// A completed action. Failed or cancelled jobs do not produce reports.
+/// A completed action. Batch reports retain failed and cancelled outcomes.
 #[derive(Debug, Clone)]
 pub enum Report {
     /// Resolved shape plan and optional existing terrain counts.
@@ -112,6 +116,8 @@ pub enum Report {
     },
     /// New world and verified coverage.
     Created(create::Report),
+    /// Batch outcomes, in submission order.
+    Batch(create::batch::Report),
     /// Combined throughput and per-seed diagnostics in submission order.
     Benchmark(Vec<i64>, benchmark::Report),
     /// Metadata of the stopped world.
@@ -137,6 +143,9 @@ pub enum Error {
     /// Fresh world creation failed.
     #[error(transparent)]
     Create(#[from] create::Error),
+    /// Batch-wide validation or launch failure.
+    #[error(transparent)]
+    Batch(#[from] create::batch::Error),
     /// Invalid or unreadable world.
     #[error(transparent)]
     Save(#[from] save::SaveError),
@@ -194,6 +203,12 @@ impl Request {
                 };
                 Report::Benchmark(request.seeds, report)
             }
+            Self::Batch(request) => {
+                let signals = vec![stop.clone(); request.worlds.len()];
+                return Ok(Report::Batch(
+                    request.run(&signals, |i, s| publish(Progress::Batch(i, s)))?,
+                ));
+            }
             Self::Create(request) => {
                 // Once publication succeeds, a late cancel cannot undo it.
                 return match request.run(stop, |p| publish(Progress::Create(p))) {
@@ -216,20 +231,7 @@ impl Request {
                     structures,
                     ..WorldSettings::normal(seed)
                 };
-                let plan = area.plan()?;
-                let total = plan.chunk_count();
-                let mut terrain = 0;
-                let counts = save::visit_dimension(&world, settings, dimension, &plan, |record| {
-                    if stop.cancelled() {
-                        return Err(Error::Cancelled);
-                    }
-                    if record.store == save::Store::Terrain {
-                        terrain += 1;
-                        publish(Progress::Verify { terrain, total });
-                    }
-                    Ok(())
-                })?;
-                Report::Verify(dimension, counts)
+                verify(&world, settings, dimension, area, stop, publish)?
             }
             Self::Versions => Report::Versions,
         };
@@ -238,6 +240,30 @@ impl Request {
         }
         Ok(result)
     }
+}
+
+fn verify(
+    world: &std::path::Path,
+    settings: WorldSettings,
+    dimension: Dimension,
+    area: Square,
+    stop: &Cancellation,
+    mut publish: impl FnMut(Progress),
+) -> Result<Report, Error> {
+    let plan = area.plan()?;
+    let total = plan.chunk_count();
+    let mut terrain = 0;
+    let counts = save::visit_dimension(world, settings, dimension, &plan, |record| {
+        if stop.cancelled() {
+            return Err(Error::Cancelled);
+        }
+        if record.store == save::Store::Terrain {
+            terrain += 1;
+            publish(Progress::Verify { terrain, total });
+        }
+        Ok(())
+    })?;
+    Ok(Report::Verify(dimension, counts))
 }
 
 impl fmt::Display for Report {
@@ -273,6 +299,7 @@ impl fmt::Display for Report {
             Self::Selection(report) => report.fmt(f)?,
             Self::Benchmark(seeds, report) => format_benchmark(f, seeds, report)?,
             Self::Created(report) => report.fmt(f)?,
+            Self::Batch(report) => report.fmt(f)?,
             Self::Inspect(settings) => {
                 writeln!(
                     f,

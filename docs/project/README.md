@@ -55,7 +55,7 @@ offline on **Windows and Linux x86-64**. Server-specific exports are
 |---|---|
 | [Rust library](../../src/lib.rs) | Validate square bounds, convert blocks to inclusive chunk ranges and count intersecting chunks. |
 | [Game profiles](../../src/profile.rs) | Bind coverage to a dimension, version and resolved vanilla seed and settings. |
-| [CLI](../user-guide/commands.md) and [egui](../../src/bin/crabgen-gui/main.rs) | Plan squares, create experimental saves, list game versions, benchmark terrain, inspect metadata and verify records. |
+| [CLI](../user-guide/commands.md) and [egui](../../src/bin/crabgen-gui/main.rs) | Plan nine shapes, create individual saves or [concurrent batches](scheduler.md#concurrent-world-creation), list versions, benchmark terrain, inspect metadata and verify records. |
 | [Save reader](../../src/save.rs) | Read stock save metadata, check sections and [decode palettes](../../src/palette.rs). |
 | [NBT](../../crates/crabgen-nbt/README.md) | Read and write bounded binary data and compressed world metadata. |
 | [Anvil](../../crates/crabgen-anvil/README.md) | Validate and create regions, read payloads, edit or compact individual regions and recover interrupted edits. |
@@ -70,17 +70,18 @@ offline on **Windows and Linux x86-64**. Server-specific exports are
 ## User interfaces
 
 The headless CLI and [optional desktop](../user-guide/README.md#desktop-app)
-call the same [application actions](../../src/action.rs). Plans, benchmarks,
+call the same [application actions](../../src/action.rs). Plans, creation, batches, benchmarks,
 inspection, verification and version listing use shared typed requests and
 reports. The desktop resolves a random seed once per field. Its
 [command formatter](../../src/bin/crabgen-gui/command.rs) emits the numeric
 value and quotes paths for the local shell. It never executes shell commands.
 
-The desktop runs one action at a time on a coordinator thread. The benchmark
-can run several seeds concurrently in one worker pool. A single shared
-progress snapshot bounds pending UI work. Cancellation is cooperative.
+The desktop runs one action at a time on a coordinator thread. A batch
+can generate several worlds concurrently in one worker pool. Each world
+has one progress snapshot and a cancellation signal. Cancellation is cooperative.
 Verification reports full terrain records read, then finishes checks on the
-optional stores. A cancelled action returns no completion report.
+optional stores. Batch reports retain the outcome of every job, including
+cancelled worlds.
 There is no persistent job owner or IPC yet. The HTML prototype is historical.
 
 The first release focuses on forms, job controls, status and diagnostics.

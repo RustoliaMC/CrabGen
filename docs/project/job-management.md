@@ -1,8 +1,10 @@
 # Jobs, sessions and local control
 
 **Design for 1.0.0.** The [current CLI](../user-guide/commands.md) offers
-planning and inspection. The [CPU pool](scheduler.md) handles submitted
-streams in memory. The following workflows and example schema guide development.
+planning, inspection, single-save creation and [in-process batches](scheduler.md#concurrent-world-creation).
+Each creation job currently covers one complete world with sequential
+dimensions. Persistent job IDs, control across processes and the TOML
+schema below remain planned.
 
 ## Submit work
 

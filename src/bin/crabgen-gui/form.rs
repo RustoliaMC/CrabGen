@@ -13,6 +13,7 @@ use std::{num::NonZeroUsize, path::PathBuf};
 pub(super) enum Mode {
     Plan,
     Create,
+    Batch,
     Benchmark,
     Inspect,
     Verify,
@@ -20,9 +21,10 @@ pub(super) enum Mode {
 }
 
 impl Mode {
-    pub(super) const ALL: [Self; 6] = [
+    pub(super) const ALL: [Self; 7] = [
         Self::Plan,
         Self::Create,
+        Self::Batch,
         Self::Benchmark,
         Self::Inspect,
         Self::Verify,
@@ -32,6 +34,7 @@ impl Mode {
         match self {
             Self::Plan => "Plan",
             Self::Create => "Create",
+            Self::Batch => "Batch",
             Self::Benchmark => "Benchmark",
             Self::Inspect => "Inspect",
             Self::Verify => "Verify",
@@ -50,6 +53,7 @@ impl Mode {
         match self {
             Self::Plan => "Calculate plan",
             Self::Create => "Create world",
+            Self::Batch => "Run batch",
             Self::Benchmark => "Run benchmark",
             Self::Inspect => "Inspect world",
             Self::Verify => "Verify chunks",
@@ -152,6 +156,7 @@ pub(super) struct Creation {
 #[derive(Debug)]
 pub(super) struct Form {
     pub mode: Mode,
+    pub queue: crate::queue::Queue,
     pub planning: crate::planning::Planning,
     pub side: String,
     pub x: String,
@@ -176,6 +181,7 @@ impl Default for Form {
     fn default() -> Self {
         Self {
             mode: Mode::Plan,
+            queue: crate::queue::Queue::default(),
             planning: crate::planning::Planning::default(),
             side: "512".into(),
             x: "0".into(),
@@ -285,6 +291,7 @@ impl Form {
                 },
             },
             Mode::Create => self.create()?,
+            Mode::Batch => self.queue.request()?,
             Mode::Benchmark => {
                 let area = self.area()?;
                 let (data, threads) = self.resources()?;

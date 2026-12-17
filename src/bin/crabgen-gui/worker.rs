@@ -1,6 +1,7 @@
 //! One coordinator per active desktop action. Coalesce progress at the producer.
 
 use crabgen::action::{Cancellation, Error, Progress, Report, Request};
+use crabgen::create::batch::State;
 use std::{
     io,
     sync::{Arc, Mutex},
@@ -11,6 +12,8 @@ use std::{
 pub(super) struct Worker {
     stop: Cancellation,
     latest: Arc<Mutex<Option<Progress>>>,
+    worlds: Vec<Cancellation>,
+    progress: Arc<Mutex<Vec<Option<State>>>>,
     thread: Option<JoinHandle<Result<Report, Error>>>,
 }
 
@@ -27,9 +30,27 @@ impl Worker {
         let latest = Arc::new(Mutex::new(None));
         let flag = stop.clone();
         let shared = Arc::clone(&latest);
+        let len = match &request {
+            Request::Batch(b) => b.worlds.len(),
+            _ => 0,
+        };
+        let worlds: Vec<_> = (0..len).map(|_| Cancellation::default()).collect();
+        let signals = worlds.clone();
+        let progress = Arc::new(Mutex::new(vec![None; len]));
+        let states = Arc::clone(&progress);
         let thread = thread::Builder::new()
             .name("crabgen-coordinator".into())
             .spawn(move || {
+                if let Request::Batch(batch) = request {
+                    return batch
+                        .run(&signals, |i, state| {
+                            if let Ok(mut values) = states.lock() {
+                                values[i] = Some(state);
+                            }
+                        })
+                        .map(Report::Batch)
+                        .map_err(Error::from);
+                }
                 request.run(&flag, |event| {
                     if let Ok(mut state) = shared.lock() {
                         *state = Some(event);
@@ -39,12 +60,33 @@ impl Worker {
         Ok(Self {
             stop,
             latest,
+            worlds,
+            progress,
             thread: Some(thread),
         })
     }
 
     pub(super) fn cancel(&self) {
         self.stop.cancel();
+        for signal in &self.worlds {
+            signal.cancel();
+        }
+    }
+
+    pub(super) fn cancel_world(&self, index: usize) {
+        if let Some(signal) = self.worlds.get(index) {
+            signal.cancel();
+        }
+    }
+
+    pub(super) fn stopping_world(&self, index: usize) -> bool {
+        self.worlds.get(index).is_some_and(Cancellation::cancelled)
+    }
+
+    pub(super) fn states(&self) -> Vec<Option<State>> {
+        self.progress
+            .lock()
+            .map_or_else(|_| Vec::new(), |s| s.clone())
     }
 
     pub(super) fn stopping(&self) -> bool {
