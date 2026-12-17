@@ -19,6 +19,7 @@ use super::{
 };
 use crate::{action::Cancellation, profile::Dimension};
 use crabgen_anvil::{ChunkPos, RegionPos};
+pub(super) use files::source_identity;
 use files::{Files, Key};
 use ledger::Ledger;
 use std::{

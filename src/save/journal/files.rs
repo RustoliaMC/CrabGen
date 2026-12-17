@@ -97,6 +97,15 @@ pub(super) struct Stamp {
 
 impl Stamp {
     pub(super) fn read(path: &Path, max: u64, linked: bool) -> Result<Self, Error> {
+        Self::read_cancellable(path, max, linked, None)
+    }
+
+    fn read_cancellable(
+        path: &Path,
+        max: u64,
+        linked: bool,
+        stop: Option<&Cancellation>,
+    ) -> Result<Self, Error> {
         if !session::present(path, false)? {
             return Err(Error::Changed(path.to_owned()));
         }
@@ -112,6 +121,7 @@ impl Stamp {
         let mut hash = Sha256::new();
         let mut buffer = [0; 8192];
         loop {
+            cancelled(stop)?;
             let n = input.read(&mut buffer).map_err(io_error(path))?;
             if n == 0 {
                 break;
@@ -134,6 +144,36 @@ impl Stamp {
 }
 
 pub(super) type Files = BTreeMap<Key, Stamp>;
+
+// Bind a read-only neighborhood to the same file identities used by
+// journal preflight, including absent primaries with unfinished scratch.
+pub(in crate::save) fn source_identity(
+    path: &Path,
+    primary: Option<RegionPos>,
+    stop: &Cancellation,
+) -> Result<Option<[u8; 32]>, Error> {
+    let max = if let Some(region) = primary {
+        idle(path, region)?;
+        MAX_REGION
+    } else {
+        Limits::default().max_stored as u64
+    };
+    if !session::present(path, false)? {
+        return Ok(None);
+    }
+    #[cfg(windows)]
+    if fs::canonicalize(path).map_err(io_error(path))?.file_name() != path.file_name() {
+        return Err(Error::Invalid(path.to_owned()));
+    }
+    let stamp = Stamp::read_cancellable(path, max, false, Some(stop))?;
+    let mut hash = Sha256::new();
+    for word in stamp.identity {
+        hash.update(word.to_be_bytes());
+    }
+    hash.update(stamp.len.to_be_bytes());
+    hash.update(stamp.hash);
+    Ok(Some(hash.finalize().into()))
+}
 
 pub(super) fn world(root: &Path, dimension: Dimension) -> Result<[u8; 32], Error> {
     let mut hash = Sha256::new();
@@ -261,7 +301,7 @@ pub(super) fn inventory(
             if session::present(&file, false)? {
                 files.insert(
                     key,
-                    Stamp::read(&file, key.limit(), view == View::Rollback)?,
+                    Stamp::read_cancellable(&file, key.limit(), view == View::Rollback, stop)?,
                 );
             }
         }

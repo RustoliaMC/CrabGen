@@ -7,8 +7,10 @@
 //! This module never writes world metadata or chunk data.
 
 mod lock;
+mod neighborhood;
 mod profile;
 mod records;
+pub use neighborhood::Neighborhood;
 pub(crate) use records::{parse_sidecar, read as read_slot, record_info, slot_info};
 
 pub(crate) use lock::{Identity, check_file, identify as identify_file, present};
