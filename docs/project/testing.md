@@ -1,8 +1,8 @@
 # Testing CrabGen against vanilla
 
 The priority is [live generation in Rustolia](#live-generation-in-rustolia).
-The [first 26.3 comparison](roadmap.md#first-263-comparison) needs fresh stock
-26.3 inputs. Keep the existing [test tools](../../test/README.md) and examples
+The [first 26.3 comparison](roadmap.md#first-263-comparison) uses [stock 26.3
+inputs](reference-26.3.md). Keep the existing [test tools](../../test/README.md) and examples
 below as 26.4 controls. The comparator can inspect completed experiments
 without starting Java. For current Rust checks see [density and saved
 biomes](density-26.4.md), [terrain with carving](terrain-26.4.md),

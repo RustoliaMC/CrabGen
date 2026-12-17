@@ -150,3 +150,21 @@ fn stock_carving_masks() {
     assert_eq!(errors, 0);
     assert_eq!((chunks, empty, carved), (1120, 46, 1_420_379));
 }
+
+#[test]
+fn signed_phase_is_truncated_before_wrapping_on_26_3() {
+    // Raw float bits from 26.3 Mth.sin and Mth.cos. The two small angles
+    // have equal sine magnitude but land on different cosine entries.
+    let table = geometry::Angles::Truncated;
+    for (angle, sine, cosine) in [
+        (0.002, 0x3afb_53c7, 0x3f7f_ffe1),
+        (-0.002, 0xbafb_53c7, 0x3f7f_ffde),
+        (1.0, 0x3f57_695c, 0x3f0a_5341),
+        (-1.0, 0xbf57_695c, 0x3f0a_4df7),
+        (std::f32::consts::PI, 0x250d_3132, 0xbf80_0000),
+        (-2.35, 0xbf36_24d6, 0xbf33_e344),
+    ] {
+        assert_eq!(table.sin(angle).to_bits(), sine);
+        assert_eq!(table.cos(angle).to_bits(), cosine);
+    }
+}

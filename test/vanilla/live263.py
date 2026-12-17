@@ -14,7 +14,7 @@ from prepare_data import JAVA_26_3, load_inner
 from vanilla import ROOT
 
 BASE = ROOT.parent / "runs/live263"
-SOURCES = ("LiveStatus.java", "LiveTerrain.java")
+SOURCES = ("LiveStatus.java", "LiveTerrain.java", "LiveDensity.java")
 
 
 def unpack(bundle, work):
@@ -47,6 +47,7 @@ def generate(folder, cases, jar):
         graph = subprocess.check_output([*java, "LiveStatus"], cwd=work, text=True)
         require(graph.startswith("pyramid\tstatus\t"), "Expected the vanilla dependency table")
         (folder / "graph.tsv").write_bytes(graph.encode("utf-8"))
+        subprocess.run([*java, "LiveDensity", folder / "density.bin"], cwd=work, check=True)
         for case in cases:
             path = folder / (case + ".txt")
             path.write_text("".join(f"{seed} {x} {z}\n" for seed, x, z in requests(case)),
@@ -55,7 +56,14 @@ def generate(folder, cases, jar):
 
 
 def metadata(folder, cases, data):
+    # Captures made before the density audit still carry a valid terrain summary.
+    density = folder / "density.bin"
+    extra = {}
+    if density.exists():
+        require(density.stat().st_size == 4 * (16 + 2 * 4 * (98304 + 3072)), "Density layout")
+        extra["density_sha256"] = digest(density)
     return {
+        **extra,
         "version": JAVA_26_3.version,
         "data_version": JAVA_26_3.data_version,
         "server_sha256": JAVA_26_3.server,

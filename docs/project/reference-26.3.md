@@ -123,3 +123,28 @@ agreed at every column. The larger squares each cover 512 × 512 blocks.
 The pilot contains 1,440 deep frozen ocean and 96 frozen ocean quart
 samples. On-demand lookup gives 89,602 and 8,702 blocks respectively.
 All eleven pilot marks point at water.
+
+## Density rounding
+
+The same capture runs [LiveDensity](../../test/vanilla/LiveDensity.java).
+It saves `density.bin` with four complete volumes at chunk (1024, 1024)
+and (1018, 1011) for seed 12345 and (−1, −1) and (−8, 7) for seed zero.
+For both final density and chunk surface level it checks all 98,304 volume
+values per chunk and samples 3,072 scalar positions. Every comparison uses
+the raw single-precision bit pattern. Reproducing the measurements takes
+a fresh capture with the command above and this [Rust check](../../crates/crabgen-worldgen/tests/live_density.rs).
+
+```powershell
+$env:CRABGEN_DATA_263 = (Resolve-Path test/runs/data-dev/26.3).Path
+$env:CRABGEN_DENSITY_263 = (Resolve-Path test/runs/live263/terrain/density.bin).Path
+cargo test --locked --release -p crabgen-worldgen --test live_density -- --ignored
+```
+
+Java 26.3's interpolated volumes blend Z before X, then accumulate the
+Y step with a float addition per block. Individual scalar queries use
+X, Y, Z order. Applying the 26.4 upscaling operation to the same inputs
+gave 93,898 differing final volume densities and 1,817 scalar differences.
+After selecting the 26.3 operator at graph compilation, all 811,008 values
+matched. Two captures produced SHA-256
+`633453837331a929fd7897218959559db7960e29263024258ed4b9a3d63ee766`.
+See the [terrain comparison](terrain-26.3.md) for effects beyond density.

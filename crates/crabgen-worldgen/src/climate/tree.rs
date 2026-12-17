@@ -1,4 +1,4 @@
-//! Stable bulk loading for the 26.4 climate R-tree.
+//! Stable bulk loading for the Java climate R-tree.
 
 use super::Parameters;
 
@@ -84,18 +84,18 @@ impl Node {
         }
     }
 
-    pub(super) fn search(&self, point: &[i64; AXES], best: &mut (i64, usize)) {
+    pub(super) fn search<const MAX_BIAS: i64>(&self, point: &[i64; AXES], best: &mut (i64, usize)) {
         match &self.children {
-            Children::Row(index) => *best = (self.bounds.distance(point), *index),
+            Children::Row(index) => *best = (self.bounds.distance::<MAX_BIAS>(point), *index),
             Children::Branch(children) => {
                 for child in children {
-                    let distance = child.bounds.distance(point);
+                    let distance = child.bounds.distance::<MAX_BIAS>(point);
                     // Strict comparison preserves both historical and in-tree ties.
                     if distance < best.0 {
                         if let Children::Row(index) = child.children {
                             *best = (distance, index);
                         } else {
-                            child.search(point, best);
+                            child.search::<MAX_BIAS>(point, best);
                         }
                     }
                 }

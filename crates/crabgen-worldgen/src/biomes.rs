@@ -94,12 +94,17 @@ impl Biomes {
             };
             rows.push(id);
         }
+        let (resolver, zoom) = match data.version() {
+            "26.3" => (Resolver::for_26_3(params)?, BiomeZoom::java_26_3(seed)),
+            "26.4" => (Resolver::new(params)?, BiomeZoom::new(seed)),
+            _ => return Err(Error::Report),
+        };
         Ok(Self {
             router: Router::with_preset(data, seed, preset)?,
-            resolver: Resolver::new(params)?,
+            resolver,
             names,
             rows,
-            zoom: BiomeZoom::new(seed),
+            zoom,
         })
     }
 

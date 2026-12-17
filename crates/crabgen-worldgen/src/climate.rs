@@ -1,4 +1,4 @@
-//! Java Edition 26.4 multi-noise biome lookup.
+//! Java Edition 26.3 and 26.4 multi-noise biome lookup.
 //!
 //! Use the report's original row order. Both parameters and samples use
 //! temperature, humidity, continentalness, erosion, depth and weirdness,
@@ -59,10 +59,10 @@ struct Interval {
 }
 
 impl Interval {
-    fn distance(self, point: i64) -> i64 {
-        // The upper endpoint contributes one even for a zero-width interval.
-        // This also applies to the seventh (offset) axis in the indexed search.
-        let above = point.wrapping_sub(self.max).wrapping_add(1);
+    fn distance<const MAX_BIAS: i64>(self, point: i64) -> i64 {
+        // In 26.3 the upper endpoint is inclusive. In 26.4 it contributes
+        // one even for a zero-width interval, including the offset axis.
+        let above = point.wrapping_sub(self.max).wrapping_add(MAX_BIAS);
         if above > 0 {
             above
         } else {
@@ -76,7 +76,7 @@ impl Interval {
 pub struct Parameters([Interval; 7]);
 
 impl Parameters {
-    /// Quantize a row of the Java 26.4 biome parameter report.
+    /// Quantize a row of the Java biome parameter report.
     /// Expand a scalar `v` to `[v, v]` and keep the offset separate.
     ///
     /// # Errors
@@ -104,12 +104,12 @@ impl Parameters {
         Ok(Self(result))
     }
 
-    fn distance(&self, point: &[i64; 7]) -> i64 {
+    fn distance<const MAX_BIAS: i64>(&self, point: &[i64; 7]) -> i64 {
         self.0
             .iter()
             .zip(point)
             .fold(0_i64, |sum, (interval, &coordinate)| {
-                let delta = interval.distance(coordinate);
+                let delta = interval.distance::<MAX_BIAS>(coordinate);
                 sum.wrapping_add(delta.wrapping_mul(delta))
             })
     }
@@ -120,6 +120,13 @@ impl Parameters {
 pub struct Resolver {
     rows: Vec<Parameters>,
     root: Node,
+    upper: Upper,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Upper {
+    Inclusive,
+    Exclusive,
 }
 
 impl Resolver {
@@ -129,11 +136,19 @@ impl Resolver {
     ///
     /// Returns [`Error::Empty`] for an empty table.
     pub fn new(rows: Vec<Parameters>) -> Result<Self, Error> {
+        Self::build(rows, Upper::Exclusive)
+    }
+
+    pub(crate) fn for_26_3(rows: Vec<Parameters>) -> Result<Self, Error> {
+        Self::build(rows, Upper::Inclusive)
+    }
+
+    fn build(rows: Vec<Parameters>, upper: Upper) -> Result<Self, Error> {
         if rows.is_empty() {
             return Err(Error::Empty);
         }
         let root = Node::build(&rows);
-        Ok(Self { rows, root })
+        Ok(Self { rows, root, upper })
     }
 
     /// Return the original row index for a single independent sample.
@@ -166,12 +181,24 @@ pub struct Cursor<'a> {
 impl Cursor<'_> {
     /// Return the nearest original row index and remember it for the next sample.
     pub fn sample(&mut self, sample: [f32; 6]) -> usize {
+        match self.resolver.upper {
+            Upper::Inclusive => self.search::<0>(sample),
+            Upper::Exclusive => self.search::<1>(sample),
+        }
+    }
+
+    // Keep the release dispatch outside the nearest-neighbor search. Both
+    // the previous match and every bounding box use the same interval rule.
+    fn search<const MAX_BIAS: i64>(&mut self, sample: [f32; 6]) -> usize {
         let mut point = [0; 7];
         point[..6].copy_from_slice(&sample.map(quantize));
         let mut best = self.previous.map_or((i64::MAX, 0), |index| {
-            (self.resolver.rows[index].distance(&point), index)
+            (
+                self.resolver.rows[index].distance::<MAX_BIAS>(&point),
+                index,
+            )
         });
-        self.resolver.root.search(&point, &mut best);
+        self.resolver.root.search::<MAX_BIAS>(&point, &mut best);
         self.previous = Some(best.1);
         best.1
     }
@@ -179,5 +206,25 @@ impl Cursor<'_> {
     /// Forget the previous match before starting an unrelated sequence.
     pub fn reset(&mut self) {
         self.previous = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shared_endpoint_tie_depends_on_release() {
+        let left = Parameters::new([[-1.0, 0.0]; 6], 0.0).unwrap();
+        let right = Parameters::new([[0.0, 1.0]; 6], 0.0).unwrap();
+        let old = Resolver::for_26_3(vec![left, right]).unwrap();
+        let new = Resolver::new(vec![left, right]).unwrap();
+        for (resolver, expected) in [(&old, 0), (&new, 1)] {
+            let mut cursor = resolver.cursor();
+            assert_eq!(cursor.sample([-0.5; 6]), 0);
+            assert_eq!(cursor.sample([0.0; 6]), expected);
+            assert_eq!(cursor.sample([0.5; 6]), 1);
+            assert_eq!(cursor.sample([0.0; 6]), 1);
+        }
     }
 }

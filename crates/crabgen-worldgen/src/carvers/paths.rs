@@ -4,7 +4,7 @@
 use super::{
     CarvingMask,
     config::{Canyon, Cave, Entry, Shape},
-    cos, sin,
+    geometry::Angles,
 };
 use crate::random::{InvalidBound, LegacyRandom, RandomSource, WorldgenRandom};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
@@ -72,15 +72,16 @@ impl Heading {
     fn advance(
         &mut self,
         random: &mut LegacyRandom,
+        angles: Angles,
         pitch_decay: f32,
         turn: f32,
         pitch_memory: f32,
         yaw_memory: f32,
     ) {
-        let horizontal = cos(self.pitch);
-        self.position[0] += f64::from(cos(self.yaw) * horizontal);
-        self.position[1] += f64::from(sin(self.pitch));
-        self.position[2] += f64::from(sin(self.yaw) * horizontal);
+        let horizontal = angles.cos(self.pitch);
+        self.position[0] += f64::from(angles.cos(self.yaw) * horizontal);
+        self.position[1] += f64::from(angles.sin(self.pitch));
+        self.position[2] += f64::from(angles.sin(self.yaw) * horizontal);
         self.pitch = self.pitch * pitch_decay + self.pitch_delta * turn;
         self.yaw += self.yaw_delta * turn;
         let mut drift = || (random.next_float() - random.next_float()) * random.next_float();
@@ -93,9 +94,9 @@ impl Heading {
     clippy::cast_precision_loss,
     reason = "step and length are at most 112"
 )]
-fn radius(step: i32, length: i32, thickness: f32) -> f64 {
+fn radius(angles: Angles, step: i32, length: i32, thickness: f32) -> f64 {
     let angle = PI * step as f32 / length as f32;
-    1.5 + f64::from(sin(angle) * thickness)
+    1.5 + f64::from(angles.sin(angle) * thickness)
 }
 
 impl Cave {
@@ -174,8 +175,8 @@ impl Tunnel {
             0.7
         };
         for step in start..length {
-            let width = radius(step, length, thickness);
-            heading.advance(&mut random, pitch_decay, 0.1, 0.9, 0.75);
+            let width = radius(mask.angles, step, length, thickness);
+            heading.advance(&mut random, mask.angles, pitch_decay, 0.1, 0.9, 0.75);
             if step == split && thickness > 1.0 {
                 // Child thickness is at most one, so children cannot split again.
                 for yaw in [heading.yaw - FRAC_PI_2, heading.yaw + FRAC_PI_2] {
@@ -224,14 +225,14 @@ impl Canyon {
         let mut random = LegacyRandom::new(rng.next_long());
         let widths = self.widths(&mut random)?;
         for step in 0..length {
-            let width = radius(step, length, thickness);
+            let width = radius(mask.angles, step, length, thickness);
             let horizontal = width * f64::from(self.horizontal.sample(&mut random));
             let progress = 1.0 - (0.5 - step as f32 / length as f32).abs() * 2.0;
             let scale = self.default_factor + self.center_factor * progress;
             let vertical = f64::from(scale)
                 * (width * f64::from(self.scale))
                 * f64::from(random.next_float() * 0.25 + 0.75);
-            heading.advance(&mut random, 0.7, 0.05, 0.8, 0.5);
+            heading.advance(&mut random, mask.angles, 0.7, 0.05, 0.8, 0.5);
             if random.next_int_bound(4)? == 0 {
                 continue;
             }

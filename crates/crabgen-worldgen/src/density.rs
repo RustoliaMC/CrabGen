@@ -236,6 +236,7 @@ enum Node {
     ShiftB(NormalNoise),
     Blended(Box<BlendedNoise>),
     Upscale(Grid, Id),
+    Interpolated(Grid, Id),
     Surface {
         density: Id,
         upper: Id,
