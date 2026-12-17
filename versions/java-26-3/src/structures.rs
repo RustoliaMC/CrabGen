@@ -21,6 +21,7 @@ use crabgen_data::DataPack;
 use crabgen_nbt::{Compound, Tag, TagType};
 use crabgen_worldgen::{
     beardifier::{Inputs, InvalidBox},
+    density::NoisePreset,
     jigsaw, mansions as mansion, mineshaft as mine, monument, ocean_ruin,
     placement::{self, Grid, Spread},
     portals as portal,
@@ -57,7 +58,7 @@ pub const SUPPORTED_SETS: [&str; 18] = [
 /// Failed to resolve or link 26.3 structure families.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// Cache, release or block registry identities are inconsistent.
+    /// Cache, release, terrain preset or block registry does not match.
     #[error("expected matching normal Java 26.3 terrain and cache")]
     Profile,
     /// Required registry data was missing.
@@ -117,27 +118,31 @@ pub enum Error {
 }
 
 /// Preloaded rules and template connectors for one normal Overworld seed.
+/// This owns its resources, sharing the immutable biome graph with the
+/// terrain generator. A single instance may serve concurrent workers.
 #[derive(Debug)]
-pub struct Structures<'a> {
+pub struct Structures {
     seed: i64,
-    mines: Mineshafts<'a>,
-    ruins: OceanRuins<'a>,
-    jigsaws: jigsaws::Jigsaws<'a>,
-    strongholds: strongholds::Strongholds<'a>,
-    monuments: monuments::Monuments<'a>,
-    portals: portals::Portals<'a>,
-    scattered: scattered::Scattered<'a>,
-    mansions: mansions::Mansions<'a>,
+    mines: Mineshafts,
+    ruins: OceanRuins,
+    jigsaws: jigsaws::Jigsaws,
+    strongholds: strongholds::Strongholds,
+    monuments: monuments::Monuments,
+    portals: portals::Portals,
+    scattered: scattered::Scattered,
+    mansions: mansions::Mansions,
 }
 
-impl<'a> Structures<'a> {
+impl Structures {
     /// Bind supported families to one verified terrain source.
     ///
     /// # Errors
-    /// Returns an error on incompatible caches or unsupported resources.
-    pub fn new(data: &DataPack, terrain: &'a Terrain) -> Result<Self, Error> {
+    /// Returns an error on incompatible caches, non-normal noise presets
+    /// or unsupported resources.
+    pub fn new(data: &DataPack, terrain: &Terrain) -> Result<Self, Error> {
         if data.version() != PROFILE.release
             || data.data_version() != PROFILE.data_version
+            || terrain.biomes().router().preset() != NoisePreset::Normal
             || !terrain.blocks().is_for(data)
         {
             return Err(Error::Profile);

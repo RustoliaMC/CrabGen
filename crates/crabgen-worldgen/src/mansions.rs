@@ -56,14 +56,14 @@ type Pos = [i32; 3];
 
 /// Mansion dimensions and start rules for a seeded world.
 #[derive(Debug)]
-pub struct Mansions<'a> {
+pub struct Mansions {
     seed: i64,
-    biomes: &'a Biomes,
+    biomes: Biomes,
     allowed: BTreeSet<BiomeId>,
     sizes: BTreeMap<String, Pos>,
 }
 
-impl<'a> Mansions<'a> {
+impl Mansions {
     /// Prepare the stock biome filter and a compact template size index.
     ///
     /// # Errors
@@ -73,7 +73,7 @@ impl<'a> Mansions<'a> {
         data: &DataPack,
         registry: &BlockRegistry,
         seed: i64,
-        biomes: &'a Biomes,
+        biomes: &Biomes,
     ) -> Result<Self, Error> {
         let rule = data.worldgen("structure", ID)?;
         if rule["type"] != "minecraft:woodland_mansion" || rule.get("terrain_adaptation").is_some()
@@ -98,7 +98,7 @@ impl<'a> Mansions<'a> {
         }
         Ok(Self {
             seed,
-            biomes,
+            biomes: biomes.clone(),
             allowed,
             sizes,
         })
@@ -133,7 +133,7 @@ impl<'a> Mansions<'a> {
         let [dx, _, dz] = rotate([5, 0, 5], turn);
         let mut y = 319;
         for at in [[x, z], [x, z + dz], [x + dx, z], [x + dx, z + dz]] {
-            y = y.min(starts::base_heights(self.seed, self.biomes, at)?.surface);
+            y = y.min(starts::base_heights(self.seed, &self.biomes, at)?.surface);
         }
         if y < 60 || !allowed(y) {
             return Ok(None);

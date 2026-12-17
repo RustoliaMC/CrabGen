@@ -9,8 +9,18 @@ complete neighborhoods and resolve mixed traversal order.
 
 ## Queries
 
-Bind `Structures::new(&data, &terrain)` to a verified 26.3 pack and a
-matching terrain instance. Call `in_chunk([cx, cz])` once per owner
+Bind `Structures::new(&data, &terrain)` once to a verified 26.3 pack and
+a matching normal Overworld terrain instance. The constructor rejects
+Large Biomes and Amplified inputs even with a matching registry.
+The resulting `Structures` owns the loaded
+tables and is `Send + Sync + 'static`. A world can hold both objects as
+fields and share the prepared structures between workers. Cloning the
+immutable [biome handle](../../crates/crabgen-worldgen/src/biomes.rs)
+shares its router, resolver and tables by reference count. Samplers and
+noise cursors borrow those tables directly. Queries never reopen the
+cache and keep their random streams and tie cursors local.
+
+Call `in_chunk([cx, cz])` once per owner
 and retain each returned `Start`. A given chunk may own several starts.
 For each target, `linked(target, &starts)` needs the complete square of
 owners within eight chunks. It accepts a larger tile and rejects mixed
@@ -317,10 +327,10 @@ their owner halos, 18 mansion links, terrain fields and 424 marks.
 
 ### Combined result
 
-With the five capture directories set above, run all ten checks together.
+With the five capture directories set above, run all thirteen checks together.
 
 ```powershell
-cargo test --locked --release -p crabgen-java-26-3 --test structures -- --ignored --nocapture
+cargo test --locked --release -p crabgen-java-26-3 --test structures -- --include-ignored --nocapture
 ```
 
 Across 42 target chunks, the comparison covered 14,820 owner positions
@@ -332,3 +342,8 @@ counted per target. The test compares the complete stock owner and
 reference maps. All 18 normal Overworld sets appear in the captures.
 The sampled variants do not exhaust the registry. Later block placement
 and live status advancement require separate comparisons.
+
+The ownership tests check the thread-safety bounds and exercise concurrent
+readers after dropping both the cache and terrain bindings. The readers
+start with a shared ring search and then query a village, trial chambers
+and mineshaft in opposite order. They must produce identical owner tags.

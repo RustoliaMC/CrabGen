@@ -9,13 +9,13 @@ use crabgen_worldgen::{
 };
 
 #[derive(Debug)]
-pub(super) struct Mineshafts<'a> {
+pub(super) struct Mineshafts {
     seed: i64,
-    candidates: Candidates<'a>,
+    candidates: Candidates,
 }
 
-impl<'a> Mineshafts<'a> {
-    pub(super) fn new(data: &DataPack, terrain: &'a Terrain) -> Result<Self, Error> {
+impl Mineshafts {
+    pub(super) fn new(data: &DataPack, terrain: &Terrain) -> Result<Self, Error> {
         let descriptor = data.worldgen("structure_set", SET)?;
         let rule = &descriptor["placement"];
         if rule["type"] != "minecraft:random_spread"

@@ -21,9 +21,9 @@ pub(super) const SETS: [&str; 6] = [
 ];
 
 #[derive(Debug)]
-pub(super) struct Scattered<'a> {
+pub(super) struct Scattered {
     seed: i64,
-    biomes: &'a Biomes,
+    biomes: Biomes,
     sets: Vec<Set>,
     sizes: BTreeMap<String, [i32; 3]>,
 }
@@ -106,12 +106,12 @@ impl Set {
     }
 }
 
-impl<'a> Scattered<'a> {
-    pub(super) fn new(data: &DataPack, terrain: &'a Terrain) -> Result<Self, Error> {
+impl Scattered {
+    pub(super) fn new(data: &DataPack, terrain: &Terrain) -> Result<Self, Error> {
         let biomes = terrain.biomes();
         Ok(Self {
             seed: terrain.seed(),
-            biomes,
+            biomes: biomes.clone(),
             sets: SETS
                 .into_iter()
                 .map(|id| Set::new(data, biomes, id))
@@ -142,12 +142,12 @@ impl<'a> Scattered<'a> {
                         };
                         if let Some((width, depth)) = dimensions
                             && !scattered::high_enough(chunk, width, depth, |at| {
-                                starts::base_heights(self.seed, self.biomes, at).map(|h| h.surface)
+                                starts::base_heights(self.seed, &self.biomes, at).map(|h| h.surface)
                             })?
                         {
                             return Ok(None);
                         }
-                        let column = starts::base_heights(self.seed, self.biomes, [x, z])?;
+                        let column = starts::base_heights(self.seed, &self.biomes, [x, z])?;
                         let y = match variant.kind {
                             Kind::Treasure | Kind::Ship => column.floor,
                             _ => column.surface,

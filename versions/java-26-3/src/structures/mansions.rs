@@ -8,14 +8,14 @@ use crabgen_worldgen::{
 };
 
 #[derive(Debug)]
-pub(super) struct Mansions<'a> {
+pub(super) struct Mansions {
     seed: i64,
     grid: Grid,
-    layouts: mansions::Mansions<'a>,
+    layouts: mansions::Mansions,
 }
 
-impl<'a> Mansions<'a> {
-    pub(super) fn new(data: &DataPack, terrain: &'a Terrain) -> Result<Self, Error> {
+impl Mansions {
+    pub(super) fn new(data: &DataPack, terrain: &Terrain) -> Result<Self, Error> {
         let descriptor = data.worldgen("structure_set", mansions::SET)?;
         if descriptor["structures"]
             .as_array()

@@ -62,7 +62,7 @@ impl From<portals::Error> for Error {
 pub struct Portals<'a> {
     seed: i64,
     placement: &'a RandomSpread,
-    layouts: portals::Portals<'a>,
+    layouts: portals::Portals,
 }
 
 impl<'a> Portals<'a> {

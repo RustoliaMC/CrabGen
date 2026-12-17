@@ -97,9 +97,9 @@ impl Kind {
 
 /// Immutable, seeded rules for the normal Overworld's two mineshaft variants.
 #[derive(Debug)]
-pub struct Candidates<'a> {
+pub struct Candidates {
     seed: i64,
-    biomes: &'a Biomes,
+    biomes: Biomes,
     choices: Choices<Variant>,
 }
 
@@ -115,14 +115,14 @@ enum Kind {
     Mesa,
 }
 
-impl<'a> Candidates<'a> {
+impl Candidates {
     /// Load the variant settings using the biome table from this cache and seed.
     ///
     /// # Errors
     ///
     /// Rejects missing entries, unknown types, invalid weights and
     /// unresolved biome data.
-    pub fn new(data: &DataPack, seed: i64, biomes: &'a Biomes) -> Result<Self, Error> {
+    pub fn new(data: &DataPack, seed: i64, biomes: &Biomes) -> Result<Self, Error> {
         let set = data.worldgen("structure_set", SET)?;
         let mut entries = Vec::new();
         for row in set["structures"]
@@ -155,7 +155,7 @@ impl<'a> Candidates<'a> {
         }
         Ok(Self {
             seed,
-            biomes,
+            biomes: biomes.clone(),
             choices: Choices::new(entries)?,
         })
     }
@@ -180,7 +180,7 @@ impl<'a> Candidates<'a> {
             self.choices
                 .try_select(self.seed, chunk, |variant| -> Result<_, Error> {
                     let shift = network.offset(variant.kind, |at| {
-                        Ok(base_heights(self.seed, self.biomes, at)?.surface + 1)
+                        Ok(base_heights(self.seed, &self.biomes, at)?.surface + 1)
                     })?;
                     // The generation point lies on the north edge, halfway across X.
                     let point = [chunk[0] * 16 + 8, 50 + shift, chunk[1] * 16];

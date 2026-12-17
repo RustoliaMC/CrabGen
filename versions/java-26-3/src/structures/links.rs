@@ -14,7 +14,7 @@ pub struct Linked {
     pub inputs: Inputs,
 }
 
-impl Structures<'_> {
+impl Structures {
     /// Link all accepted owners in a target's radius-eight neighborhood.
     /// Extra distant starts are harmless. This entry point can infer the
     /// terrain traversal only for zero or one terrain-affecting ID.
