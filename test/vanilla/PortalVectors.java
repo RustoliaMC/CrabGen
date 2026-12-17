@@ -73,7 +73,7 @@ class PortalVectors {
         }
     }
 
-    private static void sample(RegistryAccess.Frozen registry, StructureTemplateManager templates,
+    static void sample(RegistryAccess.Frozen registry, StructureTemplateManager templates,
                                ListTag rows, long seed, int low) {
         var noises = registry.lookupOrThrow(Registries.NOISE);
         var settings = registry.lookupOrThrow(Registries.NOISE_SETTINGS)

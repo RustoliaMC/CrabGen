@@ -518,3 +518,60 @@ fn compare_square(path: &str, pass: Pass, seed: i64, mines: bool, totals: (i32, 
     assert_eq!(input.read(&mut [0]).unwrap(), 0);
     assert_eq!((slots, successes, draws), totals);
 }
+
+#[test]
+#[ignore = "requires the verified 26.4 cache with reports"]
+fn overworld_dispatch_inventory() {
+    let pack = DataPack::open(std::env::var_os("CRABGEN_DATA").unwrap()).unwrap();
+    let source = Terrain::overworld(&pack, 0).unwrap();
+    let features = Features::new(&pack, &source).unwrap();
+    let biomes: Vec<_> = pack
+        .paths()
+        .filter_map(|p| {
+            p.strip_prefix("data/minecraft/worldgen/biome/")?
+                .strip_suffix(".json")
+        })
+        .map(|name| format!("minecraft:{name}"))
+        .collect();
+    let plan = features
+        .modifiers
+        .schedule()
+        .plan(0, [0, 0], biomes.iter().map(String::as_str), false)
+        .unwrap();
+    let mut roots = std::collections::BTreeSet::new();
+    let mut missing = std::collections::BTreeSet::new();
+    let mut count = 0;
+    for entry in plan.entries() {
+        let id = features.modifiers.configured_id(entry.id).unwrap();
+        assert!(features.modifiers.supports(entry.id), "{}", entry.id);
+        count += 1;
+        roots.insert(id);
+        if features.handler(id, Pass::AllFeatures).is_none() {
+            missing.insert(id);
+        }
+    }
+    println!(
+        "{count} placements, {} roots, {} pending {missing:?}",
+        roots.len(),
+        missing.len()
+    );
+    assert_eq!((count, roots.len()), (197, 148));
+    assert_eq!(
+        missing,
+        std::collections::BTreeSet::from([
+            "minecraft:bamboo_no_podzol",
+            "minecraft:bamboo_some_podzol",
+            "minecraft:cherry_bees_005",
+            "minecraft:desert_well",
+            "minecraft:forest_rock",
+            "minecraft:fossil_coal",
+            "minecraft:fossil_diamonds",
+            "minecraft:ice_spike",
+            "minecraft:mangrove_vegetation",
+            "minecraft:pale_garden_vegetation",
+            "minecraft:sculk_patch_deep_dark",
+            "minecraft:trees_dappled_forest",
+            "minecraft:warm_ocean_vegetation",
+        ])
+    );
+}

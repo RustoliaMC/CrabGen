@@ -27,6 +27,7 @@ use crabgen_java_26_4::{
 use crabgen_nbt::{Compound, Tag, TagType};
 use std::collections::BTreeMap;
 
+mod profiles;
 #[cfg(test)]
 mod tests;
 
@@ -78,19 +79,21 @@ fn living(resident: &Resident) -> Result<Compound, Error> {
         Creature::PolarBear => (30., 20.),
         Creature::Rabbit => (3., 16.),
         Creature::Sheep | Creature::Wolf => (8., 16.),
-        _ => return Err(Error::Mob("creature type")),
+        _ => (profiles::health(kind, resident.appearance)?, 16.0),
     };
     let mut fields = Mob {
         health,
         follow_range,
         traits: resident.traits,
         persistent: false,
-        can_pick_up_loot: kind == Creature::Fox,
+        can_pick_up_loot: matches!(kind, Creature::Fox | Creature::Panda),
     }
     .fields()?;
-    fields.insert("Age".into(), Tag::Int(resident.age));
-    fields.insert("AgeLocked".into(), Tag::Byte(0));
-    fields.insert("ForcedAge".into(), Tag::Int(0));
+    if !matches!(kind, Creature::Frog | Creature::Parrot) {
+        fields.insert("Age".into(), Tag::Int(resident.age));
+        fields.insert("AgeLocked".into(), Tag::Byte(0));
+        fields.insert("ForcedAge".into(), Tag::Int(0));
+    }
     fields.insert("InLove".into(), Tag::Int(0));
     Ok(fields)
 }
@@ -154,7 +157,7 @@ fn fields(resident: &Resident, uuid: [i32; 4]) -> Result<Compound, Error> {
             fields.insert("MoreCarrotTicks".into(), Tag::Int(0));
             attribute(&mut fields, "minecraft:attack_damage", 3.)?;
         }
-        _ => return Err(Error::Mob("creature appearance")),
+        _ => profiles::fields(resident, &mut fields)?,
     }
     Ok(fields)
 }

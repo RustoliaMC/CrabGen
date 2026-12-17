@@ -21,6 +21,7 @@
 //! ```
 
 mod blocks;
+mod profiles;
 mod species;
 #[cfg(test)]
 mod tests;
@@ -39,12 +40,13 @@ use crate::{
 use blocks::Cell;
 use crabgen_data::{DataPack, blocks::StateId};
 use crabgen_worldgen::random::Xoroshiro;
-pub use species::Appearance;
-use species::Variants;
+pub use profiles::{Gene, Horn, Horse};
+pub(crate) use species::farm_profile;
+pub use species::{Appearance, SpeciesRules};
 
 type Pos = [i32; 3];
 
-/// An invalid profile, a missing live input or an unimplemented species.
+/// An invalid profile, a missing live input or inconsistent group order.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
@@ -66,9 +68,9 @@ pub enum Error {
     /// Required registry content was missing or malformed.
     #[error("invalid population registry data for {0}")]
     Registry(&'static str),
-    /// Species finalization has not been implemented.
-    #[error("unsupported population species {0:?}")]
-    Unsupported(Creature),
+    /// The preceding member did not match the current accepted population count.
+    #[error("invalid initial population group order for {0:?}")]
+    Group(Creature),
 }
 
 /// An accepted creature before UUID assignment and entity serialization.
@@ -99,7 +101,7 @@ pub struct Rules {
     population: Population,
     cells: Box<[Cell]>,
     void_air: StateId,
-    variants: Variants,
+    variants: SpeciesRules,
 }
 
 impl Rules {
@@ -116,7 +118,7 @@ impl Rules {
                 .blocks()
                 .default_state("minecraft:void_air")
                 .ok_or(Error::Registry("void air"))?,
-            variants: Variants::load(data)?,
+            variants: SpeciesRules::load(data)?,
         })
     }
 
@@ -125,7 +127,7 @@ impl Rules {
     ///
     /// # Errors
     ///
-    /// Returns an error on missing inputs, coordinate overflow or unsupported
+    /// Returns an error on missing inputs, coordinate overflow or failed
     /// finalization. No entities are submitted if a plan fails.
     pub fn plan(
         &self,
@@ -166,7 +168,14 @@ struct Live<'a> {
     failure: Option<Error>,
 }
 
-impl Live<'_> {
+impl<'a> Live<'a> {
+    fn spawn_biome(&self, [x, y, z]: Pos) -> Option<&'a str> {
+        let index = self.index([x, y.clamp(-64, 319), z])?;
+        self.terrain
+            .biomes()
+            .name(*self.chunk.terrain().biomes.get(index)?)
+    }
+
     fn index(&self, [x, y, z]: Pos) -> Option<usize> {
         if [x >> 4, z >> 4] != self.chunk.terrain().position || !(-64..320).contains(&y) {
             return None;
@@ -236,11 +245,8 @@ impl Live<'_> {
 }
 
 impl PlacementContext for Live<'_> {
-    fn biome(&self, [x, y, z]: Pos) -> Option<&str> {
-        let index = self.index([x, y.clamp(-64, 319), z])?;
-        self.terrain
-            .biomes()
-            .name(*self.chunk.terrain().biomes.get(index)?)
+    fn biome(&self, at: Pos) -> Option<&str> {
+        self.spawn_biome(at)
     }
 
     fn height(&self, source: HeightSource, [x, z]: [i32; 2]) -> Option<i32> {
@@ -291,15 +297,14 @@ impl PopulationWorld for Live<'_> {
             return Ok(false);
         }
         let biome = self
-            .biome(c.rule_block)
+            .spawn_biome(c.rule_block)
             .ok_or(population::Error::Biome(c.rule_block))?;
-        let habitat = self.rules.variants.habitat(biome);
-        let previous = self
-            .inhabitants
-            .last()
-            .filter(|_| c.accepted != 0)
-            .map(|r| r.appearance);
-        match species::finalize(request, habitat, previous, &mut self.region) {
+        let previous = self.inhabitants.last().filter(|_| c.accepted != 0);
+        match self
+            .rules
+            .variants
+            .finalize(request, biome, previous, &mut self.region)
+        {
             Ok(resident) => {
                 self.inhabitants.push(resident);
                 Ok(true)

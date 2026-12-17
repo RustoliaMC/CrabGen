@@ -7,7 +7,8 @@ import unittest
 from nbtlib import Long
 
 import compare
-from check_decorated import DIM, compare_entities, counter, witness
+from check_decorated import DIM, compare_entities, counter, planned_area, witness
+from vanilla import SHA256
 from test_roundtrip import terrain, write_slot
 
 
@@ -50,6 +51,15 @@ class DecoratedTests(unittest.TestCase):
         self.assertEqual(totals["unequal"], 1)
         with self.assertRaises(ValueError):
             compare_entities(totals, [a, a], [])
+
+    def test_offline_plan_recomputes_both_axes_and_checks_seed(self):
+        plan = dict(version="26.4", sha256=SHA256, seed=-7, data_version=5136,
+                    side=32, center=[-1, 16], area=[[-2, 0], [0, 1]])
+        self.assertEqual(planned_area(plan, -7), [[-2, 0], [0, 1]])
+        for change in [dict(seed=0), dict(area=[[0, 1], [-2, 0]]), dict(sha256="bad"),
+                       dict(side=512, area=[[-17, 15], [-15, 16]])]:
+            with self.assertRaises(ValueError):
+                planned_area(plan | change, -7)
 
     def test_distinct_counters_across_four_regions(self):
         self.assertEqual({counter(x, z, -16) for z in range(-16, 16) for x in range(-16, 16)},

@@ -19,6 +19,7 @@ fn stable_uuid_has_a_fixed_hash_encoding() {
 mod placed;
 mod reference;
 mod settlement;
+mod village;
 
 const POSITION: [i32; 2] = [-1, 0];
 const BLOCK: [i32; 3] = [-1, 50, 0];

@@ -3,26 +3,36 @@
 use super::{BlockRegistry, DataPack, Error, StateId, heightmaps};
 use crate::{decoration::states, feature_values::replace};
 
-const VALID: u8 = 1;
-const LOG: u8 = 2;
-const SOIL: u8 = 4;
-const LEAF: u8 = 8;
-const SOLID: u8 = 16;
-const PERSISTENT: u8 = 32;
-const VINE: u8 = 64;
-const FALLING_SEDIMENT: u8 = 128;
-const TAGS: [(&str, u8); 5] = [
+const VALID: u16 = 1;
+const LOG: u16 = 2;
+const SOIL: u16 = 4;
+const LEAF: u16 = 8;
+const SOLID: u16 = 16;
+const PERSISTENT: u16 = 32;
+const VINE: u16 = 64;
+const FALLING_SEDIMENT: u16 = 128;
+const MUSHROOM: u16 = 256;
+const RED_FLOOR: u16 = 512;
+const BROWN_FLOOR: u16 = 1024;
+const PODZOL: u16 = 2048;
+const TAGS: [(&str, u16); 9] = [
+    ("beneath_tree_podzol_replaceable", PODZOL),
     ("air", VALID),
     ("replaceable_by_trees", VALID),
     ("logs", LOG),
     ("cannot_replace_below_tree_trunk", SOIL),
     ("leaves", LEAF),
+    ("replaceable_by_mushrooms", MUSHROOM),
+    ("huge_red_mushroom_can_place_on", RED_FLOOR),
+    ("huge_brown_mushroom_can_place_on", BROWN_FLOOR),
 ];
 
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Cell {
     pub(super) info: states::Info,
-    flags: u8,
+    flags: u16,
+    pub(super) attachment: u8,
+    pub(super) vine_mask: u8,
     pub(super) distance: u8,
     // Nonzero only on two-block flowers and ferns, pointing at the other half.
     pub(super) partner_y: i8,
@@ -54,6 +64,15 @@ impl Cell {
     pub(super) fn leaf(self) -> bool {
         self.flags & LEAF != 0
     }
+    pub(super) fn podzol_space(self) -> bool {
+        self.flags & PODZOL != 0
+    }
+    pub(super) fn mushroom_space(self) -> bool {
+        self.air() || self.flags & MUSHROOM != 0
+    }
+    pub(super) fn mushroom_floor(self, red: bool) -> bool {
+        self.flags & (if red { RED_FLOOR } else { BROWN_FLOOR }) != 0
+    }
     pub(super) fn falling_sediment(self) -> bool {
         self.flags & FALLING_SEDIMENT != 0
     }
@@ -68,7 +87,27 @@ pub(super) struct Rules {
     pub(super) air: StateId,
     pub(super) water: StateId,
     pub(super) vine: StateId,
+    pub(super) vines: [StateId; 32],
     cells: Box<[Cell]>,
+}
+
+fn partner_y(state: crabgen_data::blocks::BlockState<'_>) -> i8 {
+    if !matches!(
+        state.name(),
+        "minecraft:tall_grass"
+            | "minecraft:large_fern"
+            | "minecraft:lilac"
+            | "minecraft:peony"
+            | "minecraft:sunflower"
+            | "minecraft:rose_bush"
+    ) {
+        return 0;
+    }
+    if state.properties().any(|p| p == ("half", "lower")) {
+        1
+    } else {
+        -1
+    }
 }
 
 impl Rules {
@@ -79,6 +118,7 @@ impl Rules {
             .map(|(tag, flag)| Ok((heightmaps::tag(data, blocks, tag)?, flag)))
             .collect::<Result<Vec<_>, Error>>()?;
         let mut cells = Vec::with_capacity(blocks.state_count());
+        let mut vines = [None; 32];
         for n in (0..=u16::MAX).take(blocks.state_count()) {
             let id = StateId::new(n);
             let state = blocks.state(id).ok_or(Error::Field("state"))?;
@@ -89,8 +129,11 @@ impl Rules {
             ) {
                 flags |= FALLING_SEDIMENT;
             }
+            let mut vine_mask = 0;
             if state.name() == "minecraft:vine" {
                 flags |= VINE;
+                vine_mask = super::vines::mask(state);
+                vines[usize::from(vine_mask)] = Some(id);
             }
             let info = states.get(id)?;
             if states::solid_render(state.name().trim_start_matches("minecraft:"), info) {
@@ -120,32 +163,23 @@ impl Rules {
             } else {
                 7
             };
-            let partner_y = if matches!(
-                state.name(),
-                "minecraft:tall_grass"
-                    | "minecraft:large_fern"
-                    | "minecraft:lilac"
-                    | "minecraft:peony"
-                    | "minecraft:sunflower"
-                    | "minecraft:rose_bush"
-            ) {
-                if state.properties().any(|p| p == ("half", "lower")) {
-                    1
-                } else {
-                    -1
-                }
-            } else {
-                0
-            };
             cells.push(Cell {
                 info,
                 flags,
+                attachment: crate::multiface::support::masks(state, info).0,
+                vine_mask,
                 distance,
-                partner_y,
+                partner_y: partner_y(state),
                 variants,
             });
         }
         Ok(Self {
+            vines: vines
+                .into_iter()
+                .collect::<Option<Vec<_>>>()
+                .ok_or(Error::Field("vine faces"))?
+                .try_into()
+                .map_err(|_| Error::Field("vine state count"))?,
             air: blocks.default_state("air").ok_or(Error::Field("air"))?,
             dirt: blocks.default_state("dirt").ok_or(Error::Field("dirt"))?,
             water: blocks.default_state("water").ok_or(Error::Field("water"))?,

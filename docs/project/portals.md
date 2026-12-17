@@ -12,7 +12,7 @@ The provider covers the standard, desert, jungle, swamp, mountain and ocean vari
 4. At each Y above −49, check the four corner columns from fresh base terrain. Stop when at least three corners support the same level. Ocean-floor placement requires solids. Other placements also count fluids. The sampler evaluates only the needed rows and includes aquifers.
 5. Resolve biome eligibility at the resulting generation point. Cold-enabled setups use that biome's temperature and modifier at the actual block height. The child records the transformed box, template origin, rotation, mirror, vertical placement and typed property compound.
 
-This stage stops before the template processors, portal blocks, loot and surrounding netherrack or vegetation.
+The subsequent [portal placement stage](ruined-portal-blocks.md) runs the template processors and places portal blocks, loot, surrounding netherrack and vegetation.
 
 ## Local evidence
 

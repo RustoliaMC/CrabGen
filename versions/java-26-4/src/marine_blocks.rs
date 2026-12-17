@@ -1,4 +1,4 @@
-//! Java 26.4 shipwreck and cold ocean ruin placement.
+//! Java 26.4 shipwreck and cold and warm ocean ruin placement.
 //!
 //! The mutable [`Progress`] captures per-owner height and bounding box
 //! changes. Share [`MarineBlocks`] across workers, preserving the calling
@@ -37,6 +37,7 @@ enum Family {
     Ship,
     Beached,
     Cold,
+    Warm,
 }
 
 impl Family {
@@ -45,7 +46,16 @@ impl Family {
             "minecraft:shipwreck" => Ok(Self::Ship),
             "minecraft:shipwreck_beached" => Ok(Self::Beached),
             "minecraft:ocean_ruin_cold" => Ok(Self::Cold),
+            "minecraft:ocean_ruin_warm" => Ok(Self::Warm),
             _ => Err(Error::Field("marine structure")),
+        }
+    }
+
+    fn biome(self) -> Option<&'static str> {
+        match self {
+            Self::Cold => Some("COLD"),
+            Self::Warm => Some("WARM"),
+            Self::Ship | Self::Beached => None,
         }
     }
 }
@@ -73,7 +83,7 @@ impl Progress {
                         Tag::IntArray([bounds.min, bounds.max].concat()),
                     );
                     piece.insert("TPY".into(), Tag::Int(bounds.min[1]));
-                    if family != Family::Cold {
+                    if family.biome().is_none() {
                         piece.insert("height_adjusted".into(), Tag::Byte(1));
                     }
                 }
@@ -86,15 +96,22 @@ impl Progress {
 /// Precomputed templates, marker positions, and material rules for one world.
 #[derive(Debug)]
 pub struct MarineBlocks {
-    seed: i64,
     templates: BTreeMap<String, Resource>,
     ignore: Ignore,
     ice: BTreeSet<StateId>,
-    gravel: StateId,
-    suspicious: StateId,
+    cold: Archaeology,
+    warm: Archaeology,
     air: StateId,
     water: StateId,
     chest: [StateId; 2],
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Archaeology {
+    seed: i64,
+    source: StateId,
+    replacement: StateId,
+    table: &'static str,
 }
 
 #[derive(Debug)]
@@ -120,7 +137,7 @@ struct Segment<'a> {
 }
 
 impl MarineBlocks {
-    /// Bind all stock hulls and cold ruin overlays to one registry and seed.
+    /// Bind all stock hulls and ocean ruins to one registry and seed.
     ///
     /// # Errors
     /// Rejects missing resources, invalid palettes, markers or block tags.
@@ -131,10 +148,7 @@ impl MarineBlocks {
                 path.strip_prefix("data/minecraft/structure/")?
                     .strip_suffix(".nbt")
             })
-            .filter(|id| {
-                id.starts_with("shipwreck/")
-                    || (id.starts_with("underwater_ruin/") && !id.contains("warm"))
-            })
+            .filter(|id| id.starts_with("shipwreck/") || id.starts_with("underwater_ruin/"))
             .collect();
         let prepared = Prepared::load_many(data, registry, &ids)?;
         let ignore = Ignore::new(
@@ -143,11 +157,23 @@ impl MarineBlocks {
             &["structure_block", "air"],
         )?;
         let state = |name| registry.default_state(name).ok_or(Error::Field(name));
-        let suspicious = state("suspicious_gravel")?;
+        let cold = Archaeology {
+            seed,
+            source: state("gravel")?,
+            replacement: state("suspicious_gravel")?,
+            table: "minecraft:archaeology/ocean_ruin_cold",
+        };
+        let warm = Archaeology {
+            seed,
+            source: state("sand")?,
+            replacement: state("suspicious_sand")?,
+            table: "minecraft:archaeology/ocean_ruin_warm",
+        };
         let mut templates = BTreeMap::new();
         for (id, mut template) in ids.into_iter().zip(prepared) {
             if id.starts_with("underwater_ruin/") {
-                template.bind(registry, suspicious)?;
+                let rule = if id.contains("warm") { warm } else { cold };
+                template.bind(registry, rule.replacement)?;
             }
             templates.insert(format!("minecraft:{id}"), Resource::new(template)?);
         }
@@ -157,12 +183,11 @@ impl MarineBlocks {
             .map(|name| registry.default_state(&name).ok_or(Error::Field("ice")))
             .collect::<Result<_, _>>()?;
         Ok(Self {
-            seed,
             templates,
             ignore,
             ice,
-            gravel: state("gravel")?,
-            suspicious,
+            cold,
+            warm,
             air: state("air")?,
             water: state("water")?,
             chest: [
@@ -237,7 +262,7 @@ impl MarineBlocks {
                 continue;
             }
             segment.transform.origin[1] = match family {
-                Family::Cold => segment.ruin_height(world, &self.ice)?,
+                Family::Cold | Family::Warm => segment.ruin_height(world, &self.ice)?,
                 _ if previous.is_some() || segment.adjusted => bounds.min[1],
                 _ => segment.ship_height(world, random)?,
             };
@@ -252,8 +277,13 @@ impl MarineBlocks {
             };
             let template = &segment.resource.prepared;
             let mut ignore = &self.ignore;
-            let placed = if family == Family::Cold {
-                let mut decay = Decay::new(self, segment.integrity);
+            let placed = if family.biome().is_some() {
+                let rule = if family == Family::Warm {
+                    self.warm
+                } else {
+                    self.cold
+                };
+                let mut decay = Decay::new(rule, segment.integrity);
                 template.place(
                     world,
                     settings,
@@ -291,9 +321,12 @@ impl MarineBlocks {
             Some(1) => Ok(true),
             _ => Err(Error::Field(key)),
         };
-        let (pivot, large, integrity, adjusted) = if family == Family::Cold {
-            if text("BiomeType")? != "COLD" || text("id")? != "minecraft:orp" {
-                return Err(Error::Field("cold ruin"));
+        let (pivot, large, integrity, adjusted) = if let Some(biome) = family.biome() {
+            if text("BiomeType")? != biome
+                || text("id")? != "minecraft:orp"
+                || id.contains("warm") != (family == Family::Warm)
+            {
+                return Err(Error::Field("ocean ruin"));
             }
             let Some(&Tag::Float(value)) = tag.get("Integrity") else {
                 return Err(Error::Field("Integrity"));

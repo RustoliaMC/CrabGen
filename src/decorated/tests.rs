@@ -130,3 +130,50 @@ fn climate_search_uses_live_negative_chunk_across_worker_counts() {
         ));
     }
 }
+
+#[test]
+#[ignore = "requires the verified 26.4 cache with reports"]
+fn snowy_village_includes_all_template_residents() {
+    use crabgen_nbt::{Limits, Tag, decode};
+    let pack = DataPack::open(std::env::var_os("CRABGEN_DATA").unwrap()).unwrap();
+    let mut pool = Pool::new(3, 1, 24 << 20).unwrap();
+    let trial = Trial {
+        seed: 12_345,
+        plan: ChunkPlan::square(224, 16_112, 16_720).unwrap(),
+        structures: true,
+    };
+    let (report, spawn) = trial
+        .with_spawn(
+            &pack,
+            &mut pool,
+            &Cancellation::default(),
+            SpawnSearch::Near([16_112, 16_720]),
+            |_| (),
+        )
+        .unwrap();
+    assert_eq!(spawn.block, [16_112, 63, 16_720]);
+    assert_eq!(
+        report.records.iter().map(|r| r.residents).sum::<usize>(),
+        21
+    );
+    let mut counts = std::collections::BTreeMap::new();
+    for payload in report
+        .records
+        .iter()
+        .filter_map(|record| record.entities.as_ref())
+    {
+        let doc = decode(payload, Limits::default()).unwrap();
+        for mob in doc.root["Entities"]
+            .as_list()
+            .unwrap()
+            .iter()
+            .filter_map(Tag::as_compound)
+        {
+            let name = mob["id"].as_str().unwrap().to_owned();
+            *counts.entry(name).or_insert(0) += 1;
+        }
+    }
+    assert_eq!(counts["minecraft:villager"], 11);
+    assert_eq!(counts["minecraft:iron_golem"], 1);
+    assert_eq!(counts["minecraft:cat"], 3);
+}

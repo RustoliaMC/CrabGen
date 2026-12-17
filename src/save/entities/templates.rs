@@ -35,8 +35,12 @@ impl DrownedAttributes {
     }
 
     fn stable(uuid: [i32; 4]) -> Self {
+        Self::stable_for(b"CrabGen/drowned/v1\0", uuid)
+    }
+
+    pub(super) fn stable_for(namespace: &[u8], uuid: [i32; 4]) -> Self {
         let mut hash = Sha256::new();
-        hash.update(b"CrabGen/drowned/v1\0");
+        hash.update(namespace);
         for word in uuid {
             hash.update(word.to_be_bytes());
         }
@@ -199,18 +203,21 @@ impl Entity<'static> {
     }
 }
 
-fn stack(id: &str) -> Tag {
+pub(super) fn stack(id: &str) -> Tag {
     Tag::Compound(Compound::from([
         ("count".into(), Tag::Int(1)),
         ("id".into(), Tag::String(id.into())),
     ]))
 }
 
-fn zombie_attributes(entries: &mut Vec<Tag>, private: DrownedAttributes) -> Result<(), Error> {
+pub(super) fn zombie_attributes(
+    entries: &mut Vec<Tag>,
+    private: DrownedAttributes,
+) -> Result<(), Error> {
     if !(0.0..f64::from(0.1_f32)).contains(&private.reinforcements)
         || !(0.0..f64::from(0.05_f32)).contains(&private.knockback)
     {
-        return Err(Error::Mob("drowned attributes"));
+        return Err(Error::Mob("zombie attributes"));
     }
     let base = |id: &str, amount| {
         Compound::from([
@@ -280,10 +287,20 @@ fn villager(fields: &mut Compound, nbt: &mut Compound) -> Result<(), Error> {
     Ok(())
 }
 
-/// The two igloo residents retain their template motion and ground flags.
+/// Igloo and village residents retain their template motion and ground flags.
 pub(super) fn base(id: &str, fields: &mut Compound) -> Result<[Tag; 3], Error> {
-    if !matches!(id, "minecraft:villager" | "minecraft:zombie_villager")
-        || !fields.contains_key("Motion")
+    if !matches!(
+        id,
+        "minecraft:villager"
+            | "minecraft:zombie_villager"
+            | "minecraft:cat"
+            | "minecraft:horse"
+            | "minecraft:sheep"
+            | "minecraft:cow"
+            | "minecraft:pig"
+            | "minecraft:iron_golem"
+            | "minecraft:armor_stand"
+    ) || !fields.contains_key("Motion")
     {
         return Ok([
             Tag::List(TagType::Double, vec![Tag::Double(0.0); 3]),

@@ -164,6 +164,11 @@ impl TreeWorld for Region<'_> {
     }
 }
 
+fn transcript(file: &str) -> String {
+    let path = std::path::PathBuf::from(std::env::var_os("CRABGEN_TREES").unwrap());
+    std::fs::read_to_string(path.join(file)).unwrap()
+}
+
 fn replay(file: &str) -> ([usize; 7], usize) {
     let data = DataPack::open(std::env::var_os("CRABGEN_DATA").unwrap()).unwrap();
     let blocks = BlockRegistry::load(&data).unwrap();
@@ -175,8 +180,7 @@ fn replay(file: &str) -> ([usize; 7], usize) {
         graph
     };
     let trees = Trees::load(&data, &blocks, &graph).unwrap();
-    let path = std::path::PathBuf::from(std::env::var_os("CRABGEN_TREES").unwrap());
-    let text = std::fs::read_to_string(path.join(file)).unwrap();
+    let text = transcript(file);
     let mut rows = text.lines();
     let mut counts = [0; 7];
     let mut covered = BTreeSet::new();
@@ -217,6 +221,27 @@ fn stock_settlement_birch() {
 }
 
 #[test]
+#[ignore = "requires CRABGEN_DATA and CRABGEN_TREES from TreeVectors.java dark"]
+fn stock_dark_oak_and_mushrooms() {
+    assert_eq!(replay("dark.txt"), ([384, 247, 46146, 21043, 83, 0, 0], 3));
+}
+
+#[test]
+#[ignore = "requires CRABGEN_DATA and CRABGEN_TREES from TreeVectors.java tropical"]
+fn stock_tropical() {
+    assert_eq!(
+        replay("tropical.txt"),
+        ([384, 306, 56673, 30635, 970, 0, 0], 3)
+    );
+}
+
+#[test]
+#[ignore = "requires CRABGEN_DATA and CRABGEN_TREES from TreeVectors.java wet"]
+fn stock_wet_chains() {
+    assert_eq!(chains("wet.txt", 2), ([128, 124, 52693, 28462, 0, 0, 0], 2));
+}
+
+#[test]
 #[ignore = "requires CRABGEN_DATA and CRABGEN_TREES from TreeVectors.java"]
 fn stock_related_trees() {
     assert_eq!(
@@ -243,14 +268,57 @@ fn stock_pilot_trees() {
 #[test]
 #[ignore = "requires CRABGEN_DATA and CRABGEN_TREES from TreeVectors.java"]
 fn stock_chains() {
+    assert_eq!(
+        chains("chains.txt", 7),
+        ([448, 267, 273_028, 330_708, 0, 2, 6], 7)
+    );
+}
+
+#[test]
+#[ignore = "requires CRABGEN_DATA and CRABGEN_TREES from TreeVectors.java forest"]
+fn stock_forest_chains() {
+    assert_eq!(
+        chains("forest.txt", 10),
+        ([640, 392, 478_585, 503_758, 0, 10, 18], 8)
+    );
+}
+
+#[test]
+#[ignore = "requires CRABGEN_DATA and CRABGEN_TREES from TreeVectors.java giant"]
+fn stock_giant() {
+    assert_eq!(
+        replay("giant.txt"),
+        ([384, 273, 262_773, 109_014, 2383, 0, 0], 3)
+    );
+}
+
+#[test]
+#[ignore = "requires CRABGEN_DATA and CRABGEN_TREES from TreeVectors.java tall"]
+fn stock_tall_chains() {
+    assert_eq!(
+        chains("tall.txt", 3),
+        ([192, 192, 559_762, 600_441, 0, 0, 13], 3)
+    );
+}
+
+#[test]
+#[ignore = "requires CRABGEN_DATA and CRABGEN_TREES from TreeVectors.java bamboo"]
+fn stock_bamboo_chains() {
+    assert_eq!(
+        chains("bamboo.txt", 1),
+        ([64, 64, 227_842, 122_719, 0, 0, 0], 1)
+    );
+}
+
+fn chains(file: &str, slots: usize) -> ([usize; 7], usize) {
     type ProbeResult = Result<bool, Box<dyn std::error::Error>>;
     let data = DataPack::open(std::env::var_os("CRABGEN_DATA").unwrap()).unwrap();
     let blocks = BlockRegistry::load(&data).unwrap();
     let modifiers = decoration::Modifiers::with_blocks(&data, &blocks).unwrap();
     let graph = Branches::load(&data, &blocks, &modifiers).unwrap();
     let trees = Trees::load(&data, &blocks, &graph).unwrap();
-    let path = std::path::PathBuf::from(std::env::var_os("CRABGEN_TREES").unwrap());
-    let text = std::fs::read_to_string(path.join("chains.txt")).unwrap();
+    let simple = simple_blocks::SimpleBlocks::load(&data, &blocks, &graph).unwrap();
+    let text = transcript(file);
     let names = data
         .json("data/minecraft/tags/worldgen/biome/is_overworld.json")
         .unwrap();
@@ -276,7 +344,7 @@ fn stock_chains() {
             .plan(seed, chunk, names.clone(), false)
             .unwrap();
         let mut entries = plan.entries();
-        for _ in 0..7 {
+        for _ in 0..slots {
             let row = rows.next().unwrap();
             let mut fields = row.split_ascii_whitespace();
             assert_eq!(fields.next(), Some("slot"));
@@ -298,6 +366,9 @@ fn stock_chains() {
                             at,
                             rng,
                             |world, leaf, point, rng| -> ProbeResult {
+                                if simple.supports(leaf.id) {
+                                    return Ok(simple.place(world, leaf.id, point, rng)?);
+                                }
                                 Ok(trees.place(world, leaf.id, point, rng)?)
                             },
                         )
@@ -319,6 +390,5 @@ fn stock_chains() {
             );
         }
     }
-    assert_eq!(counts, [448, 267, 273_028, 330_708, 0, 2, 6]);
-    assert_eq!(covered.len(), 7);
+    (counts, covered.len())
 }

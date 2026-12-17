@@ -11,6 +11,7 @@ import java.util.Optional;
 
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestServer;
 import net.minecraft.nbt.CompoundTag;
@@ -90,6 +91,16 @@ final class SettlementEntityVectors {
                 }
             }
             root.put("rows", rows);
+            var controls = new ListTag();
+            var zombie = Identifier.withDefaultNamespace("village/snowy/zombie/villagers/unemployed");
+            for (long seed : new long[]{0, 8, 191, 264, 688, 817, 1767}) {
+                controls.add(capture(server, zombie, Rotation.NONE, seed));
+            }
+            var cat = Identifier.withDefaultNamespace("village/common/animals/cat_black");
+            for (long seed = 0; seed < 64; seed++) {
+                controls.add(capture(server, cat, Rotation.NONE, seed));
+            }
+            root.put("controls", controls);
             NbtIo.write(root, out);
         }
     }
@@ -154,7 +165,13 @@ final class SettlementEntityVectors {
                     }
                     case "addFreshEntityWithPassengers" -> {
                         var placed = (Entity) args[0];
-                        if (placed.isPassenger()) throw new AssertionError("unsupported passenger " + id);
+                        if (placed.isPassenger()) {
+                            var record = new CompoundTag();
+                            record.putString("vehicle", BuiltInRegistries.ENTITY_TYPE
+                                    .getKey(placed.getVehicle().getType()).toString());
+                            mobs.add(record);
+                            yield null;
+                        }
                         var original = save(server, placed);
                         var input = TagValueInput.create(ProblemReporter.DISCARDING, registry, original);
                         var restored = EntityType.create(input, server.overworld(),

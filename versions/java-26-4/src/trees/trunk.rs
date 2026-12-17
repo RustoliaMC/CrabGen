@@ -8,6 +8,8 @@ use crate::feature_values::replace;
 #[derive(Debug, Clone, Copy)]
 pub(super) enum Trunk {
     Straight,
+    DarkOak,
+    Giant { jungle: bool },
     Forked,
     Fancy,
     Bending { first: i32, length: Size },
@@ -39,7 +41,22 @@ impl Logs {
     }
 }
 
-pub(super) type Attachment = (Pos, i32);
+#[derive(Clone, Copy)]
+pub(super) struct Attachment {
+    pub(super) center: Pos,
+    pub(super) extra: i32,
+    pub(super) double: bool,
+}
+
+impl Attachment {
+    pub(super) fn single(center: Pos, extra: i32) -> Self {
+        Self {
+            center,
+            extra,
+            double: false,
+        }
+    }
+}
 
 pub(super) const SIDES: [[i32; 2]; 4] = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 
@@ -61,8 +78,10 @@ impl<W: TreeWorld> Attempt<'_, W> {
                 for dy in 0..height {
                     self.log(up(at, dy), log)?;
                 }
-                Ok(vec![(up(at, height), 0)])
+                Ok(vec![Attachment::single(up(at, height), 0)])
             }
+            Trunk::DarkOak => self.dark_oak(at, height, log),
+            Trunk::Giant { jungle } => self.giant(at, height, log, jungle),
             Trunk::Forked => self.forked(at, height, log),
             Trunk::Fancy => self.fancy(at, height + 2, tree.logs),
             Trunk::Bending { first, length } => self.bending(at, height, log, first, length),
@@ -86,7 +105,7 @@ impl<W: TreeWorld> Attempt<'_, W> {
             }
             self.log(at, log)?;
             if layer >= first {
-                crowns.push((at, 0));
+                crowns.push(Attachment::single(at, 0));
             }
             at[1] += 1;
         }
@@ -94,7 +113,7 @@ impl<W: TreeWorld> Attempt<'_, W> {
         // attachment gets its own spread attempts even when a log failed.
         for _ in 0..=length.sample(self.random)? {
             self.log(at, log)?;
-            crowns.push((at, 0));
+            crowns.push(Attachment::single(at, 0));
             at[0] += dx;
             at[2] += dz;
         }
@@ -123,7 +142,7 @@ impl<W: TreeWorld> Attempt<'_, W> {
             }
         }
         if let Some(level) = top {
-            crowns.push(([px, level, pz], 1));
+            crowns.push(Attachment::single([px, level, pz], 1));
         }
         let other = direction(self.random)?;
         if other != [dx, dz] {
@@ -140,7 +159,7 @@ impl<W: TreeWorld> Attempt<'_, W> {
                 }
             }
             if let Some(level) = top {
-                crowns.push(([pos[0], level, pos[2]], 0));
+                crowns.push(Attachment::single([pos[0], level, pos[2]], 0));
             }
         }
         Ok(crowns)
@@ -183,7 +202,7 @@ impl<W: TreeWorld> Attempt<'_, W> {
             if root != point {
                 self.limb(root, point, Some(logs))?;
             }
-            crowns.push((point, 0));
+            crowns.push(Attachment::single(point, 0));
         }
         Ok(crowns)
     }

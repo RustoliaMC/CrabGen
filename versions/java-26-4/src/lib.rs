@@ -40,6 +40,7 @@ pub mod population_rules;
 pub mod portals;
 pub mod postprocess;
 pub mod rooms;
+pub mod ruined_portal_blocks;
 pub mod settlement_blocks;
 pub mod simple_blocks;
 pub mod spawn;

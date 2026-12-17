@@ -4,6 +4,9 @@ mod settlement;
 #[cfg(test)]
 mod tests;
 mod trial;
+mod village;
+pub(crate) use village::position as placement_position;
+pub use village::{Resident, VillageProfile, VillageRules};
 
 use crate::spawn_traits::SpawnTraits;
 use crabgen_data::blocks::{BlockRegistry, StateId};
@@ -21,10 +24,19 @@ pub enum Error {
     #[error("unsupported template block entity state {0:?}")]
     State(StateId),
     /// Unexpected template content.
-    #[error("invalid template block entity field {0}")]
+    #[error("invalid template entity field {0}")]
     Field(&'static str),
-    /// The drowned needs a separate vehicle with a passenger record.
-    #[error("unsupported drowned vehicle {0}")]
+    /// A village biome tag failed to resolve.
+    #[error(transparent)]
+    Biome(#[from] crate::placement::Error),
+    /// Shared animal appearance selection failed.
+    #[error(transparent)]
+    Appearance(#[from] crate::population::Error),
+    /// Unsupported village pool species.
+    #[error("unsupported village resident {0}")]
+    Species(String),
+    /// A vehicle and passenger record are required.
+    #[error("unsupported zombie vehicle {0}")]
     Vehicle(&'static str),
     /// The random source did not accept the equipment bound.
     #[error(transparent)]
@@ -37,7 +49,7 @@ pub enum Error {
 /// bed has no block entity. Apply [`loot`] for subsequent chest markers.
 ///
 /// The result contains full metadata except the full-chunk packing flag.
-/// Handles stock igloo, shipwreck, cold ruin, trial chamber, village and camp payloads.
+/// Handles stock igloo, shipwreck, ocean ruin, trial chamber, village and camp payloads.
 /// Keep the result through property changes and discard it on replacement.
 ///
 /// # Errors
@@ -59,7 +71,7 @@ pub fn block(
         | "minecraft:decorated_pot"
         | "minecraft:trial_spawner"
         | "minecraft:vault" => name,
-        "minecraft:suspicious_gravel" => "minecraft:brushable_block",
+        "minecraft:suspicious_gravel" | "minecraft:suspicious_sand" => "minecraft:brushable_block",
         _ => settlement::id(name).ok_or(Error::State(state))?,
     };
     if let Some(value) = input.remove("id")
@@ -223,7 +235,7 @@ pub struct Drowned {
 }
 
 impl Drowned {
-    /// Consume the live region stream at a cold ocean ruin marker. Assumes
+    /// Consume the live region stream at an ocean ruin marker. Assumes
     /// initial normal difficulty (special multiplier zero), ordinary dates
     /// and no accessible pre-existing chickens during world generation.
     /// Private entity attributes are independent of this region stream.
@@ -234,12 +246,7 @@ impl Drowned {
     /// After a failure the stream must not be reused.
     pub fn draw(region: &mut impl RandomSource) -> Result<Self, Error> {
         let traits = SpawnTraits::draw(region);
-        region.next_float(); // Pick-up chance is zero at this difficulty.
-        let baby = region.next_float() < 0.05;
-        if baby && f64::from(region.next_float()) >= 0.05 && f64::from(region.next_float()) < 0.05 {
-            return Err(Error::Vehicle("minecraft:chicken"));
-        }
-        region.next_float(); // Door breaking is disabled.
+        let baby = zombie_baby(region)?;
         let weapon = if f64::from(region.next_float()) > 0.9 {
             let item = if region.next_int_bound(16)? < 10 {
                 Weapon::Trident
@@ -262,4 +269,14 @@ impl Drowned {
             shell,
         })
     }
+}
+
+fn zombie_baby(region: &mut impl RandomSource) -> Result<bool, Error> {
+    region.next_float(); // Pick-up chance is zero at this difficulty.
+    let baby = region.next_float() < 0.05;
+    if baby && f64::from(region.next_float()) >= 0.05 && f64::from(region.next_float()) < 0.05 {
+        return Err(Error::Vehicle("minecraft:chicken"));
+    }
+    region.next_float(); // Door breaking is disabled.
+    Ok(baby)
 }

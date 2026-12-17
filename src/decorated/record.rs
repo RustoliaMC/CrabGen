@@ -79,6 +79,9 @@ fn inhabitants(
                 };
                 Entity::igloo(nbt.clone(), uuid(*anchor, id)?)?
             }
+            TemplateMob::Village(resident) => {
+                Entity::village(resident, uuid(resident.at(), resident.id())?)?
+            }
             TemplateMob::Cushion { anchor, nbt } => {
                 Entity::cushion(nbt.clone(), uuid(*anchor, entities::CUSHION)?)?
             }

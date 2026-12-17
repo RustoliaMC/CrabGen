@@ -1,4 +1,4 @@
-# Java 26.4 settlement block entities and cushions
+# Java 26.4 settlement entities
 
 [Template payloads](template-entities.md) also cover the stock village and
 abandoned camp catalogs. Use `template_entities::block` for the oriented
@@ -22,8 +22,44 @@ Use `Entity::cushion(*nbt, uuid)` with a transformed pool effect and a
 and dye color survive loading. Yaw takes the signed remainder by 360,
 including normalization of negative zero. The entity consumes no region
 random numbers. Unexpected fields, dye names or a position in a different
-block fail explicitly. Village living entities require separate spawn
-finalization.
+block fail explicitly.
+
+## Village residents
+
+Load `template_entities::VillageRules` once from the prepared cache. Inside
+each village pool placement call
+`rules.resident(*nbt, finalize, biome, region)` with the live region stream.
+Use the actual spawn biome for farm animals. Retain accepted residents
+in placement order. Their `id()` and `at()` supply the type and floored
+position for stable identities and entity store ownership. Some anchors,
+especially the desert camel's, differ from that block. At record assembly
+call `Entity::village(&resident, uuid)`.
+
+Each template animal finalizes independently. A stored random follow
+range bonus prevents two new double draws. The hand preference draw
+still occurs. Cats draw coat and sound after common mob finalization.
+Cows, pigs and sheep draw appearance before it, using the same biome and
+sound rules as [initial population](population-rules.md). Horses roll new
+coat, markings, maximum health, speed and jump strength. Reload clamps
+health to that maximum. Armor stands keep their poses and equipment and
+consume no mob rolls. Villagers retain their template profession, subtype
+and age, including the actual negative age of a baby.
+
+Zombie villagers use UUID-derived private reinforcement and knockback
+values as described for [drowned](template-entities.md), with the hash
+domain `CrabGen/zombie_villager/v1` followed by one zero byte. Region
+draws still determine babies, handedness, follow range and equipment.
+A chicken mount returns `Error::Vehicle`. Stop on that error before
+publishing a chunk. Unknown profiles and extra template fields are also
+rejected.
+
+These records model a full chunk immediately after loading. They assume
+normal initial difficulty, no existing chickens, no Halloween event and a
+day-zero full moon outside witch huts. Earlier protochunk saves can differ.
+The stock placement probe saw cushion yaw of −450° become −90° at reload
+and one horse's health fall from 24 to its new maximum of 18. Establish
+the exact protochunk boundary against saved vanilla records before using
+these values as a pre-load comparison.
 
 ## Verification
 
@@ -37,6 +73,16 @@ after a stock reload. The Rust checks matched all 2,436 defaults, all
 changes to rotation. The cushion check starts with the placement-time
 record and supplies its reference UUID. The placement transform is
 tested separately.
+
+The village replay starts with the actual cached template inputs. All 54
+residents from the 483 village templates matched after reload. An extra
+64 cat cases covered all 11 variants. Six supported zombie villager
+controls matched, including juveniles and each iron weapon. One additional
+chicken jockey was rejected explicitly. Supported cases matched the next
+region long at the end of each placement. The comparison supplies the
+reference UUID and the two private zombie bonuses, sorts attribute entries
+by ID and checks all other fields and list order. The world proxy uses
+snowy plains for each template, including those from other village climates.
 
 Use the [prepared data](version-data.md) and pinned server JAR. Run from
 the repository root with a JDK configured in `JAVA_HOME`.
@@ -62,7 +108,7 @@ try {
 $env:CRABGEN_DATA = (Resolve-Path test/runs/data-dev/26.4).Path
 $env:CRABGEN_SETTLEMENT_ENTITIES = Join-Path $run.FullName entities.nbt
 cargo test --locked -j 3 -p crabgen-java-26-4 --lib -- defaults_and_assignments_across_the_complete_stock_catalog --ignored
-cargo test --locked -j 3 -p crabgen --lib -- save::entities::tests::settlement --include-ignored
+cargo test --locked -j 3 -p crabgen --lib -- save::entities::tests::settlement save::entities::tests::village --include-ignored
 ```
 
 For the independent nine-start placement replay, set

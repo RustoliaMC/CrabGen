@@ -18,14 +18,18 @@
 //! ```
 
 mod config;
+mod dark_oak;
 mod decorators;
 mod fallen;
 mod foliage;
+mod giant;
+mod mushroom;
 mod shape;
 mod states;
 #[cfg(test)]
 mod tests;
 mod trunk;
+mod vines;
 
 use crate::feature_values::Weighted;
 use crate::{
@@ -101,7 +105,7 @@ pub enum Error {
 /// Live block writes, pending updates and block entities needed during growth.
 pub trait TreeWorld: SimpleWorld + DepositWorld {
     /// Write one state with its original flags. Known-shape writes use 19,
-    /// fallen logs use 3 and changes from edge updates use 2.
+    /// fallen logs and giant mushrooms use 3 and edge updates use 2.
     ///
     /// # Errors
     ///
@@ -137,6 +141,7 @@ struct Clearance {
     ignore_vines: bool,
     limit: i32,
     lower: i32,
+    middle: Option<(i32, i32)>,
     upper: i32,
     clip: Option<i32>,
 }
@@ -163,6 +168,7 @@ struct Tree {
 enum Profile {
     Standing(Tree),
     Fallen(Fallen),
+    Mushroom(mushroom::Mushroom),
 }
 
 /// Compiled configured tree terminals and block rules shared across workers.
@@ -227,6 +233,7 @@ impl Trees {
         match profile {
             Profile::Standing(tree) => attempt.grow(tree, at),
             Profile::Fallen(tree) => attempt.fallen(tree, at),
+            Profile::Mushroom(mushroom) => attempt.mushroom(mushroom, at),
         }
     }
 }
@@ -254,6 +261,10 @@ impl<W: TreeWorld> Attempt<'_, W> {
         for dy in 0..=height + 1 {
             let radius = if dy < space.limit {
                 space.lower
+            } else if let Some((upper_limit, middle)) = space.middle
+                && dy < height - upper_limit
+            {
+                middle
             } else {
                 space.upper
             };
@@ -296,14 +307,21 @@ impl<W: TreeWorld> Attempt<'_, W> {
         if height < wanted && tree.clearance.clip.is_none_or(|min| height < min) {
             return Ok(false);
         }
-        let below = up(at, -1);
-        if let Some(ground) = tree.ground {
-            self.trunk_block(below, ground)?;
-        } else if !self.read(below)?.protect_soil() {
-            self.trunk_block(below, self.rules.dirt)?;
+        let below = dark_oak::square(up(at, -1));
+        let count = if matches!(tree.trunk, Trunk::DarkOak | Trunk::Giant { .. }) {
+            4
+        } else {
+            1
+        };
+        for pos in below.into_iter().take(count) {
+            if let Some(ground) = tree.ground {
+                self.trunk_block(pos, ground)?;
+            } else if !self.read(pos)?.protect_soil() {
+                self.trunk_block(pos, self.rules.dirt)?;
+            }
         }
-        for (center, extra) in self.trunk(tree, at, height)? {
-            self.canopy(tree, center, extra, canopy)?;
+        for crown in self.trunk(tree, at, height)? {
+            self.canopy(tree, crown, canopy)?;
         }
         if self.logs.is_empty() && self.foliage.is_empty() {
             return Ok(false);

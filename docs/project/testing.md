@@ -35,7 +35,18 @@ Compare [mineshaft child tags and packed references](mineshafts.md) before
 interpreting spawner changes in stopped saves. Replay the
 [mineshaft writes and effects](mineshaft-blocks.md) on clipped targets.
 Test [ocean monument rooms and water updates](monument-blocks.md).
-Check [shipwreck and cold ruin rotations, archaeology and markers](marine-blocks.md).
+Check [shipwreck and ocean ruin rotations, archaeology and markers](marine-blocks.md).
+Test [ruined portal spread](ruined-portal-blocks.md) before the
+[off-center village and ruin comparisons](decorated.md#snowy-village-and-warm-ocean-ruin).
+Set `CRABGEN_DATA` to a verified cache with reports and run
+
+```sh
+cargo test --release --locked -p crabgen-java-26-4 --lib overworld_dispatch_inventory -- --ignored --nocapture
+cargo test --release --locked -p crabgen --lib snowy_village_includes_all_template_residents -- --ignored
+```
+
+The inventory checks dispatch on 197 top-level placements resolving to
+148 distinct configured features. It does not imply complete nested behavior.
 Replay [trial chamber templates](trial-blocks.md) and verify [saved template
 payloads](template-entities.md) separately from block transformations.
 Replay [template placement](template-blocks.md) across every sulfur spring rotation

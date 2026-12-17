@@ -1,4 +1,4 @@
-// Unmodified Java Edition 26.4 shipwreck and cold ruin placement into a controlled level.
+// Unmodified Java Edition 26.4 shipwreck and ocean ruin placement into a controlled level.
 // Usage: MarineBlockVectors NEW_OUTPUT_FILE
 import java.io.DataOutputStream;
 import java.lang.reflect.InvocationHandler;
@@ -57,6 +57,7 @@ import net.minecraft.world.level.levelgen.densityfunction.SamplerContext;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
+import net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement;
 import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceSerializationContext;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.ticks.BlackholeTickAccess;
@@ -133,11 +134,31 @@ class MarineBlockVectors {
             cases.add(new Case("ocean_ruin_cold", 1026, 1006, true));
         } else {
             cases.add(new Case("shipwreck_beached", 14, 8, true));
+            // Find one naturally accepted warm ruin and one cluster.
+            var ruins = sets.getOrThrow(ResourceKey.create(Registries.STRUCTURE_SET,
+                    Identifier.parse("ocean_ruins"))).value();
+            var grid = (RandomSpreadStructurePlacement) ruins.placement();
+            var probe = new java.util.Random(3114L);
+            var coverage = new HashSet<Boolean>();
+            for (int i = 0; i < 3000 && coverage.size() < 2; ++i) {
+                var pos = grid.getPotentialStructureChunk(seed,
+                        probe.nextInt(3000000) - 1500000, probe.nextInt(3000000) - 1500000);
+                if (!grid.isStructureChunk(context, pos.x(), pos.z())) continue;
+                var climate = state.createClimateSampler(SamplerContext.builder().enableCaches().build());
+                var start = ruins.tryGenerateStartInChunk(generator, registry, context, pos,
+                        height, templates, Level.OVERWORLD, climate);
+                if (start != null && structures.getKey(start.getStructure()).equals(Identifier.parse("ocean_ruin_warm"))
+                        && coverage.add(start.getPieces().size() == 1)) {
+                    cases.add(new Case("ocean_ruin_warm", pos.x(), pos.z(), true));
+                }
+            }
+            if (coverage.size() != 2) throw new AssertionError("missing natural warm ruin coverage");
             for (int x = -6; x <= 5; ++x) {
                 for (int z = -6; z <= 5; ++z) {
                     cases.add(new Case("shipwreck", x, z, false));
                     cases.add(new Case("shipwreck_beached", x, z, false));
                     if (x < -5) cases.add(new Case("ocean_ruin_cold", x, z, false));
+                    cases.add(new Case("ocean_ruin_warm", x, z, false));
                 }
             }
         }
@@ -147,7 +168,7 @@ class MarineBlockVectors {
             var climate = state.createClimateSampler(SamplerContext.builder().enableCaches().build());
             var structure = structures.getOrThrow(ResourceKey.create(Registries.STRUCTURE,
                     Identifier.parse("minecraft:" + trial.name())));
-            var key = trial.name().equals("ocean_ruin_cold") ? "ocean_ruins" : "shipwrecks";
+            var key = trial.name().startsWith("ocean_ruin_") ? "ocean_ruins" : "shipwrecks";
             var set = sets.getOrThrow(ResourceKey.create(Registries.STRUCTURE_SET, Identifier.parse(key))).value();
             if (trial.natural() && !set.placement().isStructureChunk(context, owner.x(), owner.z())) {
                 throw new AssertionError(trial);
@@ -158,7 +179,7 @@ class MarineBlockVectors {
                             climate, state, templates, seed, owner, height, ignored -> true);
             if (start == null || start.getStructure() != structure.value()) throw new AssertionError(trial);
             var first = start.getPieces().getFirst().createTag(serialization);
-            if (!trial.natural() && trial.name().startsWith("shipwreck") &&
+            if (!trial.natural() && !trial.name().equals("ocean_ruin_cold") &&
                     !seen.add(trial.name() + first.getStringOr("Template", ""))) continue;
             var box = start.getBoundingBox();
             var item = new CompoundTag();

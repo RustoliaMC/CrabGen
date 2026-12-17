@@ -47,6 +47,17 @@ class TreeVectors {
     private static final List<String> SLOTS = List.of("trees_snowy", "trees_taiga", "trees_water",
             "trees_birch", "trees_birch_and_oak_leaf_litter", "trees_plains", "trees_savanna");
     private static final List<String> CORE = List.of("spruce", "pine", "oak");
+    private static final List<String> DARK = List.of("dark_oak_leaf_litter",
+            "huge_brown_mushroom", "huge_red_mushroom");
+    private static final List<String> TROPICAL = List.of("swamp_oak", "jungle_tree", "jungle_bush");
+    private static final List<String> WET = List.of("trees_swamp", "trees_sparse_jungle");
+    private static final List<String> GIANT = List.of("mega_jungle_tree", "mega_pine", "mega_spruce");
+    private static final List<String> TALL = List.of("trees_jungle", "trees_old_growth_pine_taiga",
+            "trees_old_growth_spruce_taiga");
+    private static final List<String> FOREST = List.of("dark_forest_vegetation",
+            "mushroom_island_vegetation", "birch_tall", "trees_badlands",
+            "trees_flower_forest", "trees_grove", "trees_meadow", "trees_windswept_forest",
+            "trees_windswept_hills", "trees_windswept_savanna");
     private static final List<String> RELATED = List.of("birch_bees_002", "birch_leaf_litter",
             "fallen_jungle_tree", "fallen_super_birch_tree", "fancy_oak_bees", "fancy_oak_bees_002",
             "fancy_oak_leaf_litter", "oak_bees_002", "oak_leaf_litter", "super_birch_bees", "super_birch_bees_0002");
@@ -162,10 +173,13 @@ class TreeVectors {
     private void direct(BufferedWriter out, NoiseBasedChunkGenerator generator, Feature tree, String id)
             throws IOException {
         boolean azalea = id.equals("minecraft:azalea_tree");
-        int count = azalea ? 64 : id.endsWith("_005") ? 192 : 36;
+        String name = id.substring("minecraft:".length());
+        boolean extensive = DARK.contains(name) || TROPICAL.contains(name) || GIANT.contains(name);
+        int count = extensive ? 128 : azalea ? 64 : id.endsWith("_005") ? 192 : 36;
         for (int i=0; i<count; i++) {
             profile = i >= 36 ? 0 : i % 12;
             if (azalea && i >= 36) profile = 12 + i % 2;
+            if (extensive && i >= 36) profile = i % 14;
             int x = i%2 == 0 ? -17 : 16, z = i%3 == 0 ? 29999967 : -1;
             int y = switch (i) {
                 case 12 -> -64;
@@ -189,7 +203,8 @@ class TreeVectors {
         }
     }
 
-    private void chains(BufferedWriter out, RegistryAccess.Frozen registry, NoiseBasedChunkGenerator generator)
+    private void chains(BufferedWriter out, RegistryAccess.Frozen registry, NoiseBasedChunkGenerator generator,
+                        List<String> slots)
             throws IOException {
         var order = List.copyOf(generator.getBiomeSource().possibleBiomes());
         var table = FeatureSorter.buildFeaturesPerStep(order,
@@ -210,7 +225,7 @@ class TreeVectors {
                     var group = table.get(step);
                     for (var slot : group.features()) {
                         var key = placed.getKey(slot);
-                        if (!SLOTS.contains(key.getPath())) continue;
+                        if (!slots.contains(key.getPath())) continue;
                         biome = order.stream().filter(b -> b.value().getGenerationSettings()
                                 .hasFeature(slot)).findFirst().orElseThrow();
                         out.write("slot " + key + " " + biome.unwrapKey().orElseThrow().identifier() + "\n");
@@ -228,7 +243,8 @@ class TreeVectors {
     }
 
     public static void main(String[] args) throws Exception {
-        if (args.length != 2) throw new IllegalArgumentException("Expected NEW_OUTPUT_FILE core|pilot|related|azalea|birch|chains");
+        if (args.length != 2) throw new IllegalArgumentException(
+                "Expected NEW_OUTPUT_FILE core|pilot|related|azalea|birch|chains|dark|forest|tropical|wet|giant|tall|bamboo");
         SharedConstants.tryDetectVersion();
         if (!"26.4".equals(SharedConstants.getCurrentVersion().id())) {
             throw new IllegalArgumentException("Expected vanilla 26.4");
@@ -250,11 +266,18 @@ class TreeVectors {
             case "related" -> RELATED;
             case "azalea" -> List.of("azalea_tree");
             case "birch" -> List.of("birch");
-            case "chains" -> List.<String>of();
+            case "dark" -> DARK;
+            case "tropical" -> TROPICAL;
+            case "giant" -> GIANT;
+            case "chains", "forest", "wet", "tall", "bamboo" -> List.<String>of();
             default -> throw new IllegalArgumentException("Unknown group");
         };
         try (var out = Files.newBufferedWriter(Path.of(args[0]), StandardOpenOption.CREATE_NEW)) {
-            if (args[1].equals("chains")) probe.chains(out,registry,generator);
+            if (args[1].equals("chains")) probe.chains(out,registry,generator,SLOTS);
+            if (args[1].equals("forest")) probe.chains(out,registry,generator,FOREST);
+            if (args[1].equals("wet")) probe.chains(out,registry,generator,WET);
+            if (args[1].equals("tall")) probe.chains(out,registry,generator,TALL);
+            if (args[1].equals("bamboo")) probe.chains(out,registry,generator,List.of("bamboo_vegetation"));
             for (String id : ids) {
                 String key = "minecraft:" + id;
                 probe.direct(out,generator,nodes.get(key),key);

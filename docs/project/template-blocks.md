@@ -1,6 +1,6 @@
 # Template placement and igloos in Java Edition 26.4
 
-The [template reader](templates.md) preserves raw palette and block records. [Template placement](../../versions/java-26-4/src/template_blocks.rs) prepares them for live writes. Supported paths include stock Overworld igloos, sulfur spring templates, [shipwrecks and cold ocean ruins](marine-blocks.md) and [trial chambers](trial-blocks.md).
+The [template reader](templates.md) preserves raw palette and block records. [Template placement](../../versions/java-26-4/src/template_blocks.rs) prepares them for live writes. Supported paths include stock Overworld igloos, sulfur spring templates, [shipwrecks and ocean ruins](marine-blocks.md) and [trial chambers](trial-blocks.md).
 
 ## Preparing templates
 

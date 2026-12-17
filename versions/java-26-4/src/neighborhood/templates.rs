@@ -2,9 +2,11 @@
 
 use super::{DecorationChunk, Window, springs};
 use crate::{
+    decoration::PlacementContext,
     igloo_blocks::{self, IglooBlocks},
     marine_blocks::{self, MarineBlocks},
     pieces::Generated,
+    ruined_portal_blocks::RuinedPortalBlocks,
     settlement_blocks::SettlementBlocks,
     template_blocks::{Effect, Error},
     template_entities::{self, Drowned},
@@ -26,6 +28,8 @@ pub enum TemplateMob {
         /// Transformed template payload, without the source UUID.
         nbt: Compound,
     },
+    /// A village template occupant with completed region-stream finalization.
+    Village(Box<template_entities::Resident>),
     /// A placed cushion from an abandoned camp.
     Cushion {
         /// Transformed clipping anchor.
@@ -58,6 +62,8 @@ pub(super) struct Templates {
     sea_progress: marine_blocks::Progress,
     trials: TrialBlocks,
     settlements: SettlementBlocks,
+    village: template_entities::VillageRules,
+    portals: RuinedPortalBlocks,
 }
 
 impl Templates {
@@ -70,6 +76,8 @@ impl Templates {
             sea_progress: marine_blocks::Progress::default(),
             trials: TrialBlocks::overworld(data, blocks)?,
             settlements: SettlementBlocks::overworld(data, blocks)?,
+            village: template_entities::VillageRules::load(data)?,
+            portals: RuinedPortalBlocks::overworld(data, blocks)?,
         })
     }
 
@@ -80,18 +88,46 @@ impl Templates {
                 | "minecraft:shipwreck"
                 | "minecraft:shipwreck_beached"
                 | "minecraft:ocean_ruin_cold"
+                | "minecraft:ocean_ruin_warm"
                 | "minecraft:trial_chambers"
         ) || is_settlement(id)
+            || id.starts_with("minecraft:ruined_portal")
     }
 
     pub(super) fn tag(&self, start: &Generated) -> Option<Compound> {
         match start.structure() {
             "minecraft:igloo" => Some(self.hut_progress.apply(start)),
-            "minecraft:shipwreck" | "minecraft:shipwreck_beached" | "minecraft:ocean_ruin_cold" => {
-                Some(self.sea_progress.apply(start))
-            }
+            "minecraft:shipwreck"
+            | "minecraft:shipwreck_beached"
+            | "minecraft:ocean_ruin_cold"
+            | "minecraft:ocean_ruin_warm" => Some(self.sea_progress.apply(start)),
             _ => None,
         }
+    }
+
+    fn settlement_effect(&self, world: &mut Window<'_>, event: Effect) -> Result<(), Error> {
+        let Effect::PoolEntity {
+            anchor,
+            nbt,
+            finalize,
+        } = event
+        else {
+            return effect(world, event);
+        };
+        // A clipping anchor can differ from the floored entity position.
+        let at = template_entities::placement_position(&nbt)?;
+        let index = world.index(at[0], at[2]).ok_or(Error::Effect(at))?;
+        let mob = if nbt.get("id").and_then(crabgen_nbt::Tag::as_str) == Some("minecraft:cushion") {
+            TemplateMob::Cushion { anchor, nbt: *nbt }
+        } else {
+            let biome = world.biome(at).ok_or(Error::Effect(at))?.to_owned();
+            let resident = self
+                .village
+                .resident(*nbt, finalize, &biome, &mut world.region)?;
+            TemplateMob::Village(Box::new(resident))
+        };
+        world.chunks[index].pending.residents.push(mob);
+        Ok(())
     }
 
     pub(super) fn place(
@@ -106,17 +142,28 @@ impl Templates {
                 self.huts
                     .place_with(world, chunk, start, &mut self.hut_progress, random, effect)
             }
-            "minecraft:shipwreck" | "minecraft:shipwreck_beached" | "minecraft:ocean_ruin_cold" => {
+            "minecraft:shipwreck"
+            | "minecraft:shipwreck_beached"
+            | "minecraft:ocean_ruin_cold"
+            | "minecraft:ocean_ruin_warm" => {
                 self.marine
                     .place_with(world, chunk, start, &mut self.sea_progress, random, effect)
             }
             "minecraft:trial_chambers" => {
                 self.trials.place_with(world, chunk, start, random, effect)
             }
+            id if id.starts_with("minecraft:ruined_portal") => {
+                self.portals.place_with(world, chunk, start, random, effect)
+            }
             id if is_settlement(id) => {
-                return self
-                    .settlements
-                    .place_with(world, chunk, start, random, effect, feature);
+                return self.settlements.place_with(
+                    world,
+                    chunk,
+                    start,
+                    random,
+                    |world, event| self.settlement_effect(world, event),
+                    feature,
+                );
             }
             _ => Err(Error::Field("structure template family")),
         }?;
@@ -176,16 +223,6 @@ fn effect(world: &mut Window<'_>, effect: Effect) -> Result<(), Error> {
                 at,
                 template_entities::loot(at, template_entities::IGLOO_LOOT, loot_seed),
             );
-        }
-        Effect::PoolEntity { anchor, nbt, .. } => {
-            if nbt.get("id").and_then(crabgen_nbt::Tag::as_str) != Some("minecraft:cushion") {
-                return Err(Error::Field("settlement resident"));
-            }
-            let i = index(world, anchor)?;
-            world.chunks[i]
-                .pending
-                .residents
-                .push(TemplateMob::Cushion { anchor, nbt: *nbt });
         }
         Effect::Entity { anchor, nbt } => {
             let i = index(world, anchor)?;

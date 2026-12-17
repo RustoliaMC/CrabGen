@@ -81,7 +81,7 @@ impl Entity<'static> {
     }
 }
 
-fn placement(nbt: &mut Compound) -> Result<([f64; 3], [f32; 2]), Error> {
+pub(super) fn placement(nbt: &mut Compound) -> Result<([f64; 3], [f32; 2]), Error> {
     let Some(Tag::List(TagType::Double, pos)) = nbt.remove("Pos") else {
         return Err(Error::Template("Pos"));
     };

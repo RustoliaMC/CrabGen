@@ -103,7 +103,7 @@ impl<'a> StructurePass<'a> {
         Ok(self)
     }
 
-    /// Add villages, camps, igloos, shipwrecks, cold ruins and trial chambers to the current schedule.
+    /// Add settlements, igloos, shipwrecks, ocean ruins, ruined portals and trial chambers.
     ///
     /// # Errors
     ///
