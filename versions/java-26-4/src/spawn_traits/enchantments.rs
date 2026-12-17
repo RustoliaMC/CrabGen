@@ -1,4 +1,4 @@
-//! Fresh mob equipment. The hard first-day multiplier limits costs to 1..=23.
+//! Mob equipment for new chunks at the saved local difficulty.
 mod choices;
 #[cfg(test)]
 mod tests;
@@ -66,9 +66,13 @@ impl Armor {
             _ => Tier::Diamond,
         };
         let mut slots = [true, false, false, false];
-        // At zero inhabited time only the hard profile can reach this branch.
+        let stop = if difficulty.base() == Difficulty::Hard {
+            0.1
+        } else {
+            0.25
+        };
         for slot in slots.iter_mut().skip(1) {
-            if random.next_float() < 0.1 {
+            if random.next_float() < stop {
                 break;
             }
             *slot = true;
@@ -104,17 +108,27 @@ struct Upgrade {
 }
 
 impl Upgrade {
-    fn roll(kind: Kind, value: i32, random: &mut impl RandomSource) -> Result<Self, InvalidBound> {
-        // by_cost_with_difficulty, 5 + floor(17 * 0.125) inclusive.
-        let mut cost = 5 + random.next_int_bound(3)?;
+    fn roll(
+        kind: Kind,
+        value: i32,
+        difficulty: Difficulty,
+        random: &mut impl RandomSource,
+    ) -> Result<Self, InvalidBound> {
+        // by_cost_with_difficulty uses an inclusive draw even at zero span.
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "Stock truncates the nonnegative cost span in 0..=14"
+        )]
+        let span = (17.0 * difficulty.multiplier()) as i32;
+        let mut cost = 5 + random.next_int_bound(span + 1)?;
         let bound = value / 4 + 1;
         cost += 1 + random.next_int_bound(bound)? + random.next_int_bound(bound)?;
         let spread = (random.next_float() + random.next_float() - 1.) * 0.15;
-        #[expect(clippy::cast_precision_loss, reason = "stock base costs are in 6..=20")]
+        #[expect(clippy::cast_precision_loss, reason = "stock base costs are in 6..=32")]
         let base = cost as f32;
         #[expect(
             clippy::cast_possible_truncation,
-            reason = "positive stock cost cannot exceed 23"
+            reason = "positive stock cost cannot exceed 37"
         )]
         let mut cost = (base + base * spread).round() as i32;
         let mut levels = [0; 8];
@@ -133,7 +147,7 @@ impl Upgrade {
             if selected.compatibility == 0 {
                 choices.retain(|choice| choice.index != selected.index);
             } else {
-                choices.retain(|choice| choice.compatibility != selected.compatibility);
+                choices.retain(|choice| choice.compatibility & selected.compatibility == 0);
             }
             if !first {
                 cost /= 2;
@@ -181,7 +195,7 @@ impl Enchantments {
         if let Some((kind, value)) = hand.and_then(Kind::tool)
             && random.next_float() < 0.25 * multiplier
         {
-            result.hand = Some(Upgrade::roll(kind, value, random)?);
+            result.hand = Some(Upgrade::roll(kind, value, difficulty, random)?);
         }
         if let Some(armor) = armor {
             // EquipmentSlot.VALUES visits armor in reverse of the population order.
@@ -194,7 +208,7 @@ impl Enchantments {
                 .rev()
             {
                 if worn && random.next_float() < 0.5 * multiplier {
-                    *output = Some(Upgrade::roll(kind, value, random)?);
+                    *output = Some(Upgrade::roll(kind, value, difficulty, random)?);
                 }
             }
         }

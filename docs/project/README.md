@@ -58,6 +58,7 @@ offline on **Windows and Linux x86-64**. Server-specific exports are
 | [Game profiles](../../src/profile.rs) | Bind coverage to a dimension, version and resolved vanilla seed and settings. |
 | [CLI](../user-guide/commands.md) and [egui](../../src/bin/crabgen-gui/main.rs) | Plan nine shapes, create individual saves or [concurrent batches](scheduler.md#concurrent-world-creation), list versions, benchmark terrain, inspect metadata and verify records. |
 | [Chunk dependencies](chunk-dependencies.md) | Inspect stages and saved records for a direct full request and a forced ticket. |
+| [Inherited settings](inheritance.md) | Read and fingerprint saved options and the active dimension’s clock-adjusted difficulty. |
 | [Missing region slots](append.md) | Validate and publish one group of new terrain, entity and POI records while retaining existing full chunks. |
 | [Stopped-world maintenance](maintenance.md) | Preview, approve and recover a trim or compaction. Check retained streams on a stock copy. |
 | [Group transactions](journal.md) | Coordinate recoverable edits to one region across terrain, entities, POIs and sidecars. |

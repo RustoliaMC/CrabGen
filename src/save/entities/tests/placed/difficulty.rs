@@ -1,6 +1,6 @@
 //! Controlled private and region streams for the four variable resident types.
 use super::*;
-use crate::save::entities::village::village;
+use crate::save::entities::{templates::ZombieBonuses, village::village};
 use crabgen_java_26_4::{
     bastion, mansion_blocks, spawn_traits::Difficulty, template_entities::VillageRules,
     templates::Template,
@@ -73,8 +73,8 @@ fn compare_fields(mob: &str, seed: i64, fields: &Compound, saved: &Compound) {
     }
 }
 
-fn rows() -> Compound {
-    let bytes = fs::read(env::var_os("CRABGEN_DIFFICULTY").unwrap()).unwrap();
+fn rows(variable: &str) -> Compound {
+    let bytes = fs::read(env::var_os(variable).unwrap()).unwrap();
     crabgen_nbt::decode(
         &bytes,
         Limits {
@@ -100,12 +100,46 @@ fn hard_drowned_leader_with_controlled_streams() {
     assert_eq!(entity.fields.get("equipment"), None);
 }
 
-fn profiles(data: &DataPack) -> [(&'static str, Difficulty, VillageRules); 4] {
+#[test]
+fn aged_drowned_has_both_follow_range_modifiers() {
+    let hard = Difficulty::Hard.with_multiplier(0.875).unwrap();
+    let mut random = Xoroshiro::new(4);
+    let profile = Drowned::draw_at(&mut random, hard).unwrap();
+    assert_eq!(random.next_long(), 8_320_842_687_537_710_241);
+    let private = ZombieBonuses::draw_at(&mut LegacyRandom::new(4), hard);
+    let entity = Entity::drowned_profile([0, 64, 0], [0; 4], profile, private).unwrap();
+    let follow = entity.fields["attributes"]
+        .as_list()
+        .unwrap()
+        .iter()
+        .filter_map(Tag::as_compound)
+        .find(|entry| entry["id"].as_str() == Some("minecraft:follow_range"))
+        .unwrap();
+    let modifiers = follow["modifiers"].as_list().unwrap();
+    assert_eq!(modifiers.len(), 2);
+    let extra = modifiers[1].as_compound().unwrap();
+    assert_eq!(
+        extra["id"].as_str(),
+        Some("minecraft:zombie_random_spawn_bonus")
+    );
+    assert_eq!(extra["operation"].as_str(), Some("add_multiplied_total"));
+    assert_eq!(extra["amount"], Tag::Double(1.205_671_843_675_511_4));
+}
+
+fn profiles(data: &DataPack) -> [(&'static str, Difficulty, VillageRules); 7] {
     [
         ("HARD", Difficulty::Hard),
         ("NORMAL", Difficulty::Normal),
         ("EASY", Difficulty::Easy),
         ("PEACEFUL", Difficulty::Peaceful),
+        (
+            "NORMAL",
+            Difficulty::Normal
+                .with_multiplier(f32::from_bits(0x3b88_8800))
+                .unwrap(),
+        ),
+        ("NORMAL", Difficulty::Normal.with_multiplier(0.25).unwrap()),
+        ("HARD", Difficulty::Hard.with_multiplier(0.875).unwrap()),
     ]
     .map(|(name, level)| {
         (
@@ -119,18 +153,33 @@ fn profiles(data: &DataPack) -> [(&'static str, Difficulty, VillageRules); 4] {
 #[test]
 #[ignore = "requires CRABGEN_DATA and CRABGEN_DIFFICULTY from DifficultyVectors.java"]
 fn controlled_residents() {
+    check_residents("CRABGEN_DIFFICULTY", [96, 22, 4202, 10, 0]);
+}
+
+#[test]
+#[ignore = "requires CRABGEN_DATA and CRABGEN_AGED_DIFFICULTY from DifficultyVectors.java --aged"]
+fn controlled_aged_residents() {
+    check_residents("CRABGEN_AGED_DIFFICULTY", [0, 36, 5724, 44, 182]);
+}
+
+fn check_residents(variable: &str, expected: [usize; 5]) {
     let data = DataPack::open(env::var_os("CRABGEN_DATA").unwrap()).unwrap();
     let source = source(&data);
     let profiles = profiles(&data);
-    let mut totals = [0; 4];
-    for row in rows()["rows"].as_list().unwrap() {
+    let mut totals = [0; 5];
+    for row in rows(variable)["rows"].as_list().unwrap() {
         let row = row.as_compound().unwrap();
         let Some(mob) = row.get("mob").and_then(Tag::as_str) else {
             continue;
         };
         let &(_, level, ref rules) = profiles
             .iter()
-            .find(|(key, _, _)| row["difficulty"].as_str() == Some(key))
+            .find(|(key, level, _)| {
+                row["difficulty"].as_str() == Some(key)
+                    && row
+                        .get("multiplier")
+                        .is_none_or(|v| v == &Tag::Float(level.multiplier()))
+            })
             .unwrap();
         let seed = row["seed"].as_long().unwrap();
         let mut region = Xoroshiro::new(seed);
@@ -151,7 +200,7 @@ fn controlled_residents() {
             totals[0] += 1;
             continue;
         }
-        let private = || DrownedAttributes::draw_at(&mut LegacyRandom::new(seed), level);
+        let private = || ZombieBonuses::draw_at(&mut LegacyRandom::new(seed), level);
         let slot = [0, 64, 0];
         let result = match mob {
             "piglin_sword" | "piglin_bow" => Ok(piglin(mob == "piglin_bow", level, &mut region)),
@@ -160,7 +209,7 @@ fn controlled_residents() {
                 Ok(Entity::mansion(slot, profile, [0; 4]).unwrap())
             }
             "drowned" => Drowned::draw_at(&mut region, level)
-                .map(|profile| Entity::drowned_with(slot, [0; 4], profile, private()).unwrap()),
+                .map(|profile| Entity::drowned_profile(slot, [0; 4], profile, private()).unwrap()),
             "zombie_villager" => rules
                 .resident(source.clone(), true, "minecraft:plains", &mut region)
                 .map(|resident| village(&resident, [0; 4], Some(private())).unwrap()),
@@ -188,9 +237,10 @@ fn controlled_residents() {
             row["saved"].as_compound().unwrap(),
         );
         totals[2] += 1;
-        if matches!(mob, "drowned" | "zombie_villager") && private().leader.is_some() {
-            totals[3] += 1;
+        if matches!(mob, "drowned" | "zombie_villager") {
+            totals[3] += usize::from(private().attributes.leader.is_some());
+            totals[4] += usize::from(private().follow_range.is_some());
         }
     }
-    assert_eq!(totals, [96, 22, 4202, 10]);
+    assert_eq!(totals, expected);
 }

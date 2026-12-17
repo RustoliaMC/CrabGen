@@ -1,5 +1,5 @@
-// Initial structure-resident rolls on a Java Edition 26.4 GameTest level.
-// Usage: DifficultyVectors NEW_OUTPUT_FILE
+// Structure-resident rolls on a Java Edition 26.4 GameTest level.
+// Usage: DifficultyVectors NEW_OUTPUT_FILE [--aged]
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -32,11 +32,22 @@ import net.minecraft.world.level.storage.TagValueOutput;
 
 class DifficultyVectors {
     public static void main(String[] args) {
-        SettlementBlockVectors.launch(args, (server, rows) -> {
+        boolean aged = args.length == 2 && args[1].equals("--aged");
+        SettlementBlockVectors.launch(aged ? new String[]{args[0]} : args, (server, rows) -> {
             var fixture = new DifficultyVectors(server);
-            fixture.peaceful(rows);
-            fixture.equipment(rows);
-            fixture.residents(rows);
+            if (aged) {
+                // Nonzero normal with a zero cost span, then saturated age on a full moon.
+                fixture.sample(rows, Difficulty.NORMAL, 816000L, 0.5f);
+                fixture.sample(rows, Difficulty.NORMAL, 1536000L, 1f);
+                fixture.sample(rows, Difficulty.HARD, 1536000L, 1f);
+            } else {
+                fixture.peaceful(rows);
+                fixture.equipment(rows, new DifficultyInstance(Difficulty.HARD,0L,0L,0f), 23);
+                for (var difficulty : Difficulty.values()) {
+                    fixture.residents(rows, difficulty, new DifficultyInstance(difficulty,0L,0L,0f),
+                            difficulty == Difficulty.HARD ? 768 : 32);
+                }
+            }
         });
     }
 
@@ -81,18 +92,25 @@ class DifficultyVectors {
         rows.add(result);
     }
 
-    private void equipment(ListTag rows) {
+    private void sample(ListTag rows, Difficulty difficulty, long ticks, float moon) {
+        var instance = new DifficultyInstance(difficulty, ticks, 0L, moon);
+        equipment(rows, instance, 37);
+        residents(rows, difficulty, instance, 384);
+    }
+
+    private void equipment(ListTag rows, DifficultyInstance instance, int maxCost) {
         var items = new ArrayList<>(List.of(Items.GOLDEN_SWORD, Items.CROSSBOW, Items.IRON_AXE,
                 Items.IRON_SWORD, Items.IRON_SPEAR, Items.IRON_SHOVEL, Items.TRIDENT, Items.FISHING_ROD));
         for (var slot : List.of(EquipmentSlot.HEAD,EquipmentSlot.CHEST,EquipmentSlot.LEGS,EquipmentSlot.FEET)) {
             for (int i = 0; i < 6; ++i) items.add(Mob.getEquipmentForSlot(slot,i));
         }
-        local = new DifficultyInstance(Difficulty.HARD,0L,0L,0f);
+        local = instance;
         for (Item item : items) {
             var row = new CompoundTag();
             row.putString("item",BuiltInRegistries.ITEM.getKey(item).toString());
             row.putInt("value",new ItemStack(item).get(DataComponents.ENCHANTABLE).value());
-            row.put("choices",choices(item));
+            row.put("choices",choices(item, maxCost));
+            row.putFloat("multiplier", local.getSpecialMultiplier());
             var rolls = new ListTag();
             for (int i = 0; i < 192; ++i) {
                 region.setSeed(i);
@@ -113,11 +131,11 @@ class DifficultyVectors {
         }
     }
 
-    private ListTag choices(Item item) {
+    private ListTag choices(Item item, int maxCost) {
         var choices = new ListTag();
         var stock = server.registryAccess().lookupOrThrow(Registries.ENCHANTMENT)
                 .getOrThrow(EnchantmentTags.ON_MOB_SPAWN_EQUIPMENT);
-        for (int cost = 1; cost <= 23; ++cost) {
+        for (int cost = 1; cost <= maxCost; ++cost) {
             var at = new ListTag();
             for (var instance : EnchantmentHelper.getAvailableEnchantmentResults(cost,new ItemStack(item),stock.stream())) {
                 var tag = new CompoundTag();
@@ -131,41 +149,39 @@ class DifficultyVectors {
         return choices;
     }
 
-    private void residents(ListTag rows) {
-        for (var difficulty : Difficulty.values()) {
-            server.getWorldData().setDifficulty(difficulty);
-            local = new DifficultyInstance(difficulty,0L,0L,0f);
-            for (String id : List.of("piglin_sword","piglin_bow","vindicator","drowned","zombie_villager")) {
-                int count = difficulty == Difficulty.HARD ? 768 : 32;
-                for (long seed = 0; seed < count; ++seed) {
-                    var row = new CompoundTag();
-                    row.putString("mob",id);
-                    row.putString("difficulty",difficulty.name());
-                    row.putLong("seed",seed);
-                    var mob = create(id);
-                    if (mob == null) {
-                        if (difficulty != Difficulty.PEACEFUL) throw new AssertionError(id);
-                        row.putBoolean("blocked",true);
-                        rows.add(row);
-                        continue;
-                    }
-                    mob.setPersistenceRequired();
-                    mob.snapTo(0.5,64,0.5,0f,0f);
-                    mob.getRandom().setSeed(seed);
-                    vehicle = false;
-                    region.setSeed(seed);
-                    mob.finalizeSpawn(world,local,EntitySpawnReason.STRUCTURE,null);
-                    row.putLong("after",region.nextLong());
-                    row.putBoolean("vehicle",vehicle);
-                    if (!vehicle) {
-                        var out = TagValueOutput.createWithContext(ProblemReporter.DISCARDING,server.registryAccess());
-                        if (!mob.save(out)) throw new AssertionError(id);
-                        var tag = out.buildResult();
-                        tag.remove("UUID");
-                        row.put("saved",tag);
-                    }
+    private void residents(ListTag rows, Difficulty difficulty, DifficultyInstance instance, int count) {
+        server.getWorldData().setDifficulty(difficulty);
+        local = instance;
+        for (String id : List.of("piglin_sword","piglin_bow","vindicator","drowned","zombie_villager")) {
+            for (long seed = 0; seed < count; ++seed) {
+                var row = new CompoundTag();
+                row.putString("mob",id);
+                row.putString("difficulty",difficulty.name());
+                row.putFloat("multiplier",local.getSpecialMultiplier());
+                row.putLong("seed",seed);
+                var mob = create(id);
+                if (mob == null) {
+                    if (difficulty != Difficulty.PEACEFUL) throw new AssertionError(id);
+                    row.putBoolean("blocked",true);
                     rows.add(row);
+                    continue;
                 }
+                mob.setPersistenceRequired();
+                mob.snapTo(0.5,64,0.5,0f,0f);
+                mob.getRandom().setSeed(seed);
+                vehicle = false;
+                region.setSeed(seed);
+                mob.finalizeSpawn(world,local,EntitySpawnReason.STRUCTURE,null);
+                row.putLong("after",region.nextLong());
+                row.putBoolean("vehicle",vehicle);
+                if (!vehicle) {
+                    var out = TagValueOutput.createWithContext(ProblemReporter.DISCARDING,server.registryAccess());
+                    if (!mob.save(out)) throw new AssertionError(id);
+                    var tag = out.buildResult();
+                    tag.remove("UUID");
+                    row.put("saved",tag);
+                }
+                rows.add(row);
             }
         }
     }

@@ -364,7 +364,7 @@ impl Grid {
     }
 }
 
-fn resident_difficulty(value: fresh::Difficulty) -> spawn_traits::Difficulty {
+pub(crate) fn resident_difficulty(value: fresh::Difficulty) -> spawn_traits::Difficulty {
     match value {
         fresh::Difficulty::Peaceful => spawn_traits::Difficulty::Peaceful,
         fresh::Difficulty::Easy => spawn_traits::Difficulty::Easy,
@@ -377,7 +377,7 @@ fn structure_pass<'a>(
     data: &DataPack,
     source: &Terrain,
     tile: Option<&'a structures::Tile>,
-    difficulty: fresh::Difficulty,
+    difficulty: spawn_traits::Difficulty,
 ) -> Result<Option<StructurePass<'a>>, Error> {
     let Some(tile) = tile else {
         return Ok(None);
@@ -387,7 +387,7 @@ fn structure_pass<'a>(
             .with_monuments(data, source)?
             .with_strongholds(data, source)?
             .with_templates(data, source)?
-            .with_difficulty(resident_difficulty(difficulty)),
+            .with_difficulty(difficulty),
     ))
 }
 
@@ -462,6 +462,20 @@ where
         .collect()
 }
 
+/// Partial neighbors that a direct generation request must read or save.
+/// The result excludes all full targets and has no duplicate positions.
+///
+/// # Errors
+/// Rejects a selection exceeding 32 chunks per axis or its available border.
+pub fn dependencies(plan: &ChunkPlan) -> Result<Vec<crabgen_anvil::ChunkPos>, Error> {
+    let grid = Grid::new(plan)?;
+    Ok(grid
+        .support()
+        .iter()
+        .map(|&([x, z], _)| crabgen_anvil::ChunkPos::new(x, z))
+        .collect())
+}
+
 pub(crate) fn validate_grid(plan: &ChunkPlan) -> Result<(), Error> {
     Grid::new(plan).map(|_| ())
 }
@@ -491,12 +505,13 @@ impl Trial {
         pool: &mut Pool,
         stop: &Cancellation,
     ) -> Result<Report, Error> {
+        let options = fresh::Options::default();
         self.generate(
             data,
             &mut Compute::Dedicated(pool),
             stop,
             None,
-            &fresh::Options::default(),
+            (&options, resident_difficulty(options.difficulty)),
             |_| (),
         )
         .map(|(report, _)| report)
@@ -536,7 +551,14 @@ impl Trial {
         options: &fresh::Options,
         notify: impl FnMut(Phase),
     ) -> Result<(Report, spawn::Spawn), Error> {
-        let (report, spawn) = self.generate(data, pool, stop, Some(search), options, notify)?;
+        let (report, spawn) = self.generate(
+            data,
+            pool,
+            stop,
+            Some(search),
+            (options, resident_difficulty(options.difficulty)),
+            notify,
+        )?;
         Ok((report, spawn.ok_or(Error::Incomplete("spawn"))?))
     }
 
@@ -566,13 +588,13 @@ impl Trial {
         Ok((features, tile))
     }
 
-    fn generate(
+    pub(crate) fn generate(
         &self,
         data: &DataPack,
         pool: &mut Compute<'_>,
         stop: &Cancellation,
         search: Option<SpawnSearch>,
-        options: &fresh::Options,
+        (options, difficulty): (&fresh::Options, spawn_traits::Difficulty),
         mut notify: impl FnMut(Phase),
     ) -> Result<(Report, Option<spawn::Spawn>), Error> {
         let grid = Grid::new(&self.plan)?;
@@ -594,7 +616,7 @@ impl Trial {
         let (features, tile) = self.prepare(data, &source, &grid, flat)?;
         notify(Phase::Terrain);
         let mut chunks = grid.terrain(&source, &features, tile.as_ref(), flat, pool, stop)?;
-        let mut pass = structure_pass(data, &source, tile.as_ref(), options.difficulty)?;
+        let mut pass = structure_pass(data, &source, tile.as_ref(), difficulty)?;
         let slots = grid.decorate(&mut chunks, &features, pass.as_mut(), stop, &mut notify)?;
         let missing = pass.as_ref().map_or_default(|p| p.missing().clone());
         if search.is_some()

@@ -322,7 +322,10 @@ impl Request {
                 let plan = ChunkPlan::from(area);
                 let report = match decorated::generate_dimension(
                     data,
-                    (settings, self.options.difficulty),
+                    (
+                        settings,
+                        decorated::resident_difficulty(self.options.difficulty),
+                    ),
                     dimension,
                     &plan,
                     &mut pool,

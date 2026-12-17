@@ -1,9 +1,9 @@
 //! Full-chunk records for finalized village and outpost residents.
 
 use super::{
-    Compound, DrownedAttributes, Entity, Error, Mob, Tag, TagType,
+    Compound, Entity, Error, Mob, Tag, TagType,
     settlement::placement,
-    templates::{stack, zombie_attributes},
+    templates::{ZombieBonuses, stack, zombie_attributes},
 };
 use crabgen_java_26_4::{
     population_rules::Appearance,
@@ -21,7 +21,7 @@ impl Entity<'static> {
     /// Rejects unrecognized or inconsistent template data.
     pub fn village(resident: &Resident, uuid: [i32; 4]) -> Result<Self, Error> {
         let private = match resident.profile() {
-            VillageProfile::Zombie { zombie, .. } => Some(DrownedAttributes::stable_for(
+            VillageProfile::Zombie { zombie, .. } => Some(ZombieBonuses::stable_for(
                 b"CrabGen/zombie_villager/v1\0",
                 uuid,
                 zombie.difficulty,
@@ -35,7 +35,7 @@ impl Entity<'static> {
 pub(super) fn village(
     resident: &Resident,
     uuid: [i32; 4],
-    private: Option<DrownedAttributes>,
+    private: Option<impl Into<ZombieBonuses>>,
 ) -> Result<Entity<'static>, Error> {
     let mut source = resident.source().clone();
     let id = resident.id();
@@ -52,7 +52,14 @@ pub(super) fn village(
             main_hand,
             zombie: flags,
         } => {
-            zombie(&mut fields, &mut source, baby, main_hand, private, flags)?;
+            zombie(
+                &mut fields,
+                &mut source,
+                baby,
+                main_hand,
+                private.map(Into::into),
+                flags,
+            )?;
         }
         VillageProfile::IronGolem => {
             keep(&mut source, &mut fields, "PlayerCreated", TagType::Byte)?;
@@ -266,7 +273,7 @@ fn zombie(
     source: &mut Compound,
     baby: bool,
     main_hand: Option<&str>,
-    private: Option<DrownedAttributes>,
+    private: Option<ZombieBonuses>,
     flags: crabgen_java_26_4::template_entities::ZombieTraits,
 ) -> Result<(), Error> {
     for (key, kind) in [

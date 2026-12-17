@@ -4,7 +4,8 @@ mod enchantments;
 use crabgen_worldgen::random::RandomSource;
 pub use enchantments::{Armor, Enchantments};
 
-/// World difficulty at generation, before any game or inhabited time.
+/// Difficulty for new chunks with zero inhabited time. Use the four base
+/// variants for a fresh save and [`Self::with_multiplier`] for an older world.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Difficulty {
     /// Skip hostile residents whose entity type rejects peaceful creation.
@@ -16,14 +17,73 @@ pub enum Difficulty {
     Normal,
     /// Enables rare armor, enchantment and zombie bonuses.
     Hard,
+    /// Adjusted resident odds for an existing world.
+    Local(LocalDifficulty),
+}
+
+/// An adjusted Normal or Hard profile constructed by [`Difficulty::with_multiplier`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LocalDifficulty {
+    hard: bool,
+    // Validated, finite and positive. Preserve Java's binary32 value exactly.
+    bits: u32,
+}
+
+/// A local multiplier outside the stock range for new, uninhabited chunks.
+#[derive(Clone, Copy, Debug, PartialEq, thiserror::Error)]
+#[error("Special multiplier {value} is impossible for new {base:?} chunks")]
+pub struct InvalidMultiplier {
+    base: Difficulty,
+    value: f32,
 }
 
 impl Difficulty {
-    /// Fresh local special multiplier used by spawn finalization.
+    /// Apply a 26.4 special multiplier while retaining the base world difficulty.
+    /// The clock and moon phase can change this value even when the new
+    /// chunk's inhabited time is zero.
+    ///
+    /// # Errors
+    /// Rejects non-finite values and values outside the range of a new
+    /// chunk. Peaceful and Easy take zero, Normal takes 0 through 0.25 and
+    /// Hard takes 0.125 through 0.875.
+    pub fn with_multiplier(self, value: f32) -> Result<Self, InvalidMultiplier> {
+        let base = self.base();
+        let hard = base == Self::Hard;
+        let valid = if hard {
+            (0.125..=0.875).contains(&value)
+        } else if base == Self::Normal {
+            (0.0..=0.25).contains(&value)
+        } else {
+            value == 0.0
+        };
+        if !valid {
+            return Err(InvalidMultiplier { base, value });
+        }
+        if value == 0.0 || value.to_bits() == base.multiplier().to_bits() {
+            return Ok(base);
+        }
+        Ok(Self::Local(LocalDifficulty {
+            hard,
+            bits: value.to_bits(),
+        }))
+    }
+
+    /// World difficulty independent of the current local multiplier.
+    #[must_use]
+    pub const fn base(self) -> Self {
+        match self {
+            Self::Local(profile) if profile.hard => Self::Hard,
+            Self::Local(_) => Self::Normal,
+            base => base,
+        }
+    }
+
+    /// Local special multiplier used by spawn finalization.
     #[must_use]
     pub const fn multiplier(self) -> f32 {
         match self {
             Self::Hard => 0.125,
+            Self::Local(profile) => f32::from_bits(profile.bits),
             _ => 0.0,
         }
     }
@@ -75,6 +135,28 @@ impl SpawnTraits {
 mod tests {
     use super::*;
     use crate::simple_blocks::region_random;
+
+    #[test]
+    fn only_accepts_reachable_uninhabited_multipliers_and_preserves_the_base() {
+        use Difficulty::{Easy, Hard, Normal, Peaceful};
+        for (base, min, max) in [
+            (Peaceful, 0.0, 0.0),
+            (Easy, 0.0, 0.0),
+            (Normal, 0.0, 0.25),
+            (Hard, 0.125, 0.875),
+        ] {
+            assert_eq!(base.with_multiplier(min).unwrap(), base);
+            let local = base.with_multiplier(max).unwrap();
+            assert_eq!(local.base(), base);
+            assert_eq!(local.multiplier().to_bits(), max.to_bits());
+            assert_eq!(local.with_multiplier(min).unwrap(), base);
+            for invalid in [min.next_down(), max.next_up(), f32::NAN, f32::INFINITY] {
+                assert!(base.with_multiplier(invalid).is_err());
+            }
+        }
+        assert_eq!(Normal.with_multiplier(-0.0).unwrap(), Normal);
+        assert_ne!(Normal.with_multiplier(0.125).unwrap(), Hard);
+    }
 
     #[test]
     fn finalization_matches_both_hands_and_preserves_the_next_region_draw() {
