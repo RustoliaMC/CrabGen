@@ -39,6 +39,7 @@ pub mod postprocess;
 pub mod rooms;
 pub mod simple_blocks;
 pub mod spawn;
+pub mod spawn_traits;
 pub mod starts;
 pub mod stronghold;
 pub mod structures;
