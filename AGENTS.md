@@ -2,9 +2,10 @@
 
 **Prioritize live Minecraft Java Edition 26.3 generation in Rustolia.**
 CrabGen supplies the same safe Rust generation library to Rustolia and
-the standalone CLI and egui application. The workspace currently implements
-26.4. Preserve its provider, working features and regression suite. Treat
-26.3, live integration and the package split as planned until tested.
+the standalone CLI and egui application. The [engine](docs/project/engine.md)
+implements the first 26.3 stages. Preserve the standalone 26.4 provider,
+working features and regression suite. Treat live integration and the
+application package split as planned until tested.
 
 Read the [specification](docs/project/specification-1.0.md),
 [architecture](docs/project/architecture.md) and [migration order](docs/project/roadmap.md#migration-order)

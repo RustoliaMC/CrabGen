@@ -21,6 +21,9 @@ jobs:
           persist-credentials: false
       - run: rustup show active-toolchain
       - run: cargo fmt --all --check
+      - run: cargo test --locked -p crabgen-engine --no-default-features --features java-26-3
+      - run: cargo check --locked -p crabgen-engine --no-default-features --features java-26-4
+      - run: cargo check --locked -p crabgen --no-default-features --bin crabgen
       - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings -F unsafe-code
       - run: cargo test --workspace --all-features --locked
       - run: cargo test --workspace --all-features --release --locked

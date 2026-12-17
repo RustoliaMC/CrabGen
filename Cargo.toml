@@ -10,7 +10,7 @@ publish = false
 
 [workspace]
 resolver = "3"
-members = ["crates/*", "versions/java-26-4"]
+members = ["crates/*", "versions/java-26-3", "versions/java-26-4"]
 
 [workspace.package]
 license = "GPL-3.0-only"

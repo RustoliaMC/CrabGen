@@ -78,10 +78,10 @@ The experiment is limited to 32 chunks on each axis. See the
 ## Development direction
 
 The [first priority](docs/project/roadmap.md#migration-order) is generating
-Java 26.3 chunks as players explore Rustolia. The standalone application
-will use the same Rust library. The current build targets 26.4. Its CLI,
-native egui desktop and 26.4 tests will remain in the workspace. Each
-provider will be checked against the matching unmodified Minecraft server.
+Java 26.3 chunks as players explore Rustolia. The [Rust engine](docs/project/engine.md)
+can generate fresh 26.3 Overworld terrain in memory with structures off.
+Live delivery remains under development. The CLI and native egui desktop
+still target 26.4. Check each provider against its matching stock server.
 
 How closely do two runs of Minecraft itself agree? In our [six vanilla
 trials](docs/project/vanilla-26.4.md), every run saved all 1,024 chunks.

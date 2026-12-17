@@ -1,0 +1,22 @@
+[package]
+name = "crabgen-engine"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+description = "In-memory Java Edition world generation for Rust hosts"
+publish = false
+
+[features]
+default = ["java-26-3", "java-26-4"]
+java-26-3 = ["dep:crabgen-java-26-3"]
+java-26-4 = ["dep:crabgen-java-26-4"]
+
+[dependencies]
+crabgen-data = { path = "../crabgen-data" }
+crabgen-worldgen = { path = "../crabgen-worldgen" }
+crabgen-java-26-3 = { path = "../../versions/java-26-3", optional = true }
+crabgen-java-26-4 = { path = "../../versions/java-26-4", optional = true }
+thiserror = "2"
+
+[lints]
+workspace = true

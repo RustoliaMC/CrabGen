@@ -118,8 +118,9 @@ The [root manifest](../../Cargo.toml) currently builds the application
 with [shared actions](../../src/action.rs), [CLI](../../src/cli.rs) and
 [desktop](../../src/bin/crabgen-gui/main.rs). NBT, Anvil, shared generation
 primitives, data, scheduling and the [26.4 provider](../../versions/java-26-4/src/lib.rs)
-already have packages. The 26.3 provider, engine and three application
-packages are planned. Preserve the root invocation, binary names, optional
+already have packages. The [engine](engine.md) binds both profiles and runs
+the first [26.3 stages](../../versions/java-26-3/src/lib.rs). Extraction of the
+three application packages is planned. Preserve the root invocation, binary names, optional
 GUI, `ChunkPlan::square` behavior and existing tests through extraction.
 Update these links when the sources move.
 
@@ -139,7 +140,7 @@ Update these links when the sources move.
 
 The host must map registry states by name and properties before using a
 numeric ID from another representation. Define coordinate units, vertical
-bounds and buffer strides explicitly. For example, the [26.4 terrain buffer](../../crates/crabgen-worldgen/src/terrain.rs)
+bounds and buffer strides explicitly. For example, the [shared terrain buffer](../../crates/crabgen-worldgen/src/terrain.rs)
 stores X fastest while Rustolia's carved terrain stores Y fastest. Test
 asymmetric positions, negative coordinates, biome resolution and update
 flags across the adapter. Never assume raw arrays are interchangeable.

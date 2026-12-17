@@ -3,7 +3,7 @@
 The [CLI and desktop](../user-guide/README.md) plan nine shapes, verify squares,
 [create experimental saves](creation.md) and [measure in-memory terrain](scheduler.md#terrain-benchmark).
 The [Python tools](../../test/README.md) compare stock saves and Rust copies.
-The current provider targets **Java 26.4**. The [migration plan](roadmap.md#migration-order)
+The standalone generator targets **Java 26.4**. The [migration plan](roadmap.md#migration-order)
 prioritizes **live Java 26.3 generation in Rustolia**. Start with a
 [player request through client delivery and reload](testing.md#live-generation-in-rustolia).
 Keep the standalone CLI, egui desktop and 26.4 regression coverage on
@@ -81,6 +81,7 @@ remain deferred.
 | [Anvil](../../crates/crabgen-anvil/README.md) | Validate and create regions, read payloads, edit or compact individual regions and recover interrupted edits. |
 | [World generation primitives](../../crates/crabgen-worldgen/README.md) | Reproduce Java random streams, positional seed derivation and [noise samplers](../../crates/crabgen-worldgen/NOISE.md) with numeric reference tests. |
 | [Version data](../../crates/crabgen-data/README.md) | Verify and load the pinned offline inputs and resolve [block states](../../crates/crabgen-data/BLOCKS.md). |
+| [In-memory engine](engine.md) | Inspect both status graphs and drive the [26.3 provider](../../versions/java-26-3/src/lib.rs) with host-owned workers and neighbors. |
 | [26.4 provider](../../versions/java-26-4/src/lib.rs) | Generate terrain and biomes for all three dimensions, with four Overworld presets. See individual probes for later stages. |
 | [Climate lookup](../../crates/crabgen-worldgen/CLIMATE.md) | Select a parameter row from six sampled climate values, including order-sensitive ties. |
 | [Vanilla controller](../../test/vanilla/vanilla.py) | Drive fresh stock servers from the console in normal or frozen mode. |
