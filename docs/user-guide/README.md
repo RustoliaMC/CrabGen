@@ -218,6 +218,41 @@ before clicking **Verify chunks**. See [inspect and verify](commands.md#inspect-
 for how to read the results. Both tools are read-only.
 **Versions** → **List versions** runs the equivalent of `crabgen versions`.
 
+### Maintain an existing world
+
+**Trim permanently deletes chunks.** Stop Minecraft, the server and other
+editors. Make an independent backup of the entire world before confirming
+any change. Use a local filesystem and keep the world stopped throughout.
+
+1. Select **Maintain** and choose the folder containing `level.dat`.
+2. Choose **Compact** to reclaim unused space while keeping all records.
+   Choose **Trim** to remove full chunks in one dimension. **Outside
+   selection** is the default. **Inside selection** reverses the side.
+3. For a trim, choose the [shape and anchor](#plan-other-shapes-or-inspect-existing-coverage).
+   Both interfaces default to **0 ticks** and preserve chunks with
+   unknown or positive inhabited times. Even a zero-tick chunk may
+   contain player work. Clearing **Limit inhabited time** adds
+   `--all-inhabited` to the copied command and includes chunks with
+   unknown times.
+4. Click **Preview maintenance**. This step is read-only. Review the
+   dimension, selection, filter, estimated space and removal counts.
+   Use **Previous**, **Next** or the group number to review the exact
+   affected chunk ranges and files. Approval covers **all groups**.
+5. To proceed, choose **Copy approval token**, paste the complete token
+   in the confirmation field, check the review box and use the button
+   for the desired change. Editing the request clears the approval.
+
+**Copy command** reproduces the read-only preview. **Copy confirmed
+command** is available only after approval and produces a command that
+can modify the save. If the world changes, review a new preview.
+
+**Cancel** leaves already committed groups in place. After a failure or
+interruption keep the world stopped. Choose **Recover**, click **Preview
+maintenance** and review the pending status. If appropriate, check the
+review box and choose **Recover interrupted work**. Preview and confirm
+any remaining changes separately. See [maintenance commands](commands.md#trim-compact-and-recover)
+for recovery limitations.
+
 ## Measure terrain generation
 
 After [preparing a local cache with reports](../project/version-data.md#prepare-a-cache),

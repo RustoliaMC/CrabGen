@@ -99,6 +99,40 @@ fn inspect_options_drive_copied_commands() {
 }
 
 #[test]
+fn maintenance_tabs_copy_only_read_only_commands_before_review() {
+    let ctx = Context::default();
+    theme::configure(&ctx);
+    let mut app = Desktop::default();
+    app.form.world = "Stopped test".into();
+    frame(&ctx, &mut app, vec![], 1030.0);
+    click(&ctx, &mut app, "Maintain");
+    for (label, verb) in [
+        ("Compact", "compact"),
+        ("Trim", "trim"),
+        ("Recover", "recover"),
+    ] {
+        click(&ctx, &mut app, label);
+        let output = click(&ctx, &mut app, "Copy command");
+        let copied = output
+            .platform_output
+            .commands
+            .iter()
+            .find_map(|c| match c {
+                egui::OutputCommand::CopyText(text) => Some(text.as_str()),
+                _ => None,
+            })
+            .unwrap();
+        assert!(copied.starts_with(&format!("crabgen {verb} ")));
+        assert!(copied.contains("--dry-run"));
+        assert!(!copied.contains("--confirm"));
+        if verb == "trim" {
+            assert!(copied.contains("--outside"));
+            assert!(copied.contains("--max-inhabited-time 0"));
+        }
+    }
+}
+
+#[test]
 fn all_screens_fit_supported_widths() {
     for width in [640.0, 929.0, 1030.0] {
         let ctx = Context::default();

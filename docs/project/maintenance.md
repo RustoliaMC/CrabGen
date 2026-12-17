@@ -95,3 +95,24 @@ They cover inclusive filtering, outside and inside masks, missing dimensions,
 stale skipped inputs, compaction, cancellation, receipt deduplication and
 interrupted checkpoints. The journal tests separately interrupt physical
 publication and rollback.
+
+## Stock copy trial
+
+On Windows x86-64, copy the second frozen 512-block pilot to a disposable
+directory. Hash every file. Preview `trim COPY --inside --shape circle
+--side 128 --center 16384 16384` and review all four pages. File hashes
+were unchanged. The default zero-tick limit selected 60 full terrain
+chunks plus five associated records. Confirming the token removed those
+65 records and reclaimed 602,112 bytes. A separate reader compared absolute
+chunk coordinates, timestamps and compressed streams from each MCA header
+against a geometric circle intersection test. All 3,916 retained records
+were unchanged. The next preview found zero victims. Reusing the prior
+approval failed, and `recover` found no pending work.
+
+For a controlled compaction test on that same copy, append three unused
+4 KiB sectors to `region/r.31.31.mca` in the Overworld. A read-only compact
+preview predicted 12,288 reclaimable bytes. Confirming it processed eight
+region groups and reclaimed exactly that amount. All 3,916 records still
+matched. The next preview reported zero reclaimable bytes. These checks
+cover physical retention on a disposable save. They do not test subsequent
+vanilla regeneration of a trimmed area.

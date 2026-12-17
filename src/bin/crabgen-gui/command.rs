@@ -171,6 +171,7 @@ pub(super) fn arguments(request: &Request) -> Result<Vec<String>, &'static str> 
         }
         Request::Batch(batch) => batch_args(&mut args, batch)?,
         Request::Create(req) => create_args(&mut args, req)?,
+        Request::Maintenance(job) => crate::maintenance::arguments(job, &mut args)?,
         Request::Inspection(job) => {
             crate::inspection::arguments(job, &mut args);
             args.extend(["--".into(), path(&job.world)?.to_owned()]);

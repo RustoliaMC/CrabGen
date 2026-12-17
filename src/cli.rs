@@ -2,6 +2,8 @@
 
 #[path = "cli/inspection.rs"]
 mod inspection;
+#[path = "cli/maintenance.rs"]
+mod maintenance;
 #[path = "cli/selection.rs"]
 mod selection;
 #[path = "cli/settings.rs"]
@@ -53,6 +55,21 @@ enum Command {
         after_help = "Examples:\n  crabgen inspect world\n  crabgen inspect world --inventory --dimension nether\n  crabgen inspect world --scan --region -1 0\n  crabgen inspect world --scan --shape circle --radius 10c --spawn"
     )]
     Inspect(Box<inspection::InspectArgs>),
+    /// Preview removal of full chunks outside a selection. Back up before any confirmed trim.
+    #[command(
+        after_help = "Keep Minecraft and other writers stopped. A confirmed trim also removes matching entities and POI.\nExample: crabgen trim world --shape circle --radius 5k --spawn --max-inhabited-time 0"
+    )]
+    Trim(Box<maintenance::Trim>),
+    /// Preview compaction of all region stores in a dimension. Back up before confirming.
+    #[command(
+        after_help = "Keep Minecraft and other writers stopped. Review the preview before applying its approval token.\nExample: crabgen compact world --dimension nether --dry-run"
+    )]
+    Compact(maintenance::Edit),
+    /// Check for interrupted maintenance. Use --confirm-recovery to resolve it.
+    #[command(
+        after_help = "Keep the world stopped and back up the save. Recovery retires the old request. Review a new preview for remaining work."
+    )]
+    Recover(maintenance::Recover),
     /// Check a square of saved records without writing.
     Verify {
         /// Stopped vanilla 26.4 world directory.
@@ -277,6 +294,9 @@ impl Cli {
                 }
             }
             Command::Inspect(args) => args.request()?,
+            Command::Trim(args) => args.request()?,
+            Command::Compact(args) => args.request(action::maintenance::Change::Compact),
+            Command::Recover(args) => args.request(),
             Command::Verify {
                 world,
                 square,
