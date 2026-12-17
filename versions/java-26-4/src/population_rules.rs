@@ -38,6 +38,7 @@ use crate::{
     terrain::Terrain,
 };
 use blocks::Cell;
+pub(crate) use blocks::no_collision;
 use crabgen_data::{DataPack, blocks::StateId};
 use crabgen_worldgen::random::Xoroshiro;
 pub use profiles::{Gene, Horn, Horse};

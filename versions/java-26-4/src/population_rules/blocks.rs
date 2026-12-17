@@ -120,6 +120,11 @@ pub(super) fn load(data: &DataPack, registry: &BlockRegistry) -> Result<Box<[Cel
     Ok(cells.into_boxed_slice())
 }
 
+pub(crate) fn no_collision(state: BlockState<'_>, motion: bool) -> bool {
+    let name = state.name().trim_start_matches("minecraft:");
+    flags(state, name, motion, spawn::full_top(state, motion)) & NO_COLLISION != 0
+}
+
 fn flags(state: BlockState<'_>, name: &str, motion: bool, top: bool) -> u8 {
     let has = |key, value| state.properties().any(|pair| pair == (key, value));
     if name == "lava" {

@@ -4,6 +4,7 @@ pub mod aquifer;
 pub mod bastion;
 pub mod beardifier;
 pub mod biomes;
+pub mod bonus;
 pub mod branches;
 pub mod carvers;
 pub mod columns;
