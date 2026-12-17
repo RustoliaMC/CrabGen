@@ -1,4 +1,4 @@
-//! Java 26.4 density functions for fresh terrain with optional structure inputs.
+//! Java Edition density functions for fresh terrain with optional structure inputs.
 //!
 //! Compile once per seed and share the immutable [`Router`] across workers.
 //! Each worker owns a [`Sampler`] with independent caches.
@@ -8,16 +8,16 @@ mod sample;
 #[cfg(test)]
 mod tests;
 
-use crabgen_data::DataPack;
-use crabgen_worldgen::{
+use crate::{
     noise::{BlendedNoise, NoiseError, NormalNoise},
     random::XoroshiroFactory,
     spline::Point,
     upscale::Grid,
 };
+use crabgen_data::DataPack;
 use std::collections::BTreeMap;
 
-pub use sample::Sampler;
+pub use sample::{Field, Sampler};
 
 /// Inputs to the normal Overworld's local fluid picker.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,7 +56,7 @@ pub enum Error {
     Cycle(String),
 }
 
-/// Stock 26.4 presets that use Overworld noise and the shared climate table.
+/// Stock presets that use Overworld noise and the shared climate table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum NoisePreset {
     /// Standard terrain.
@@ -119,7 +119,7 @@ impl Router {
     ///
     /// # Errors
     ///
-    /// Rejects missing or unsupported 26.4 settings and density functions.
+    /// Rejects missing or unsupported settings and density functions.
     pub fn with_preset(data: &DataPack, seed: i64, preset: NoisePreset) -> Result<Self, Error> {
         compile::overworld(data, seed, preset)
     }

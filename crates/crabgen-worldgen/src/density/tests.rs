@@ -1,6 +1,6 @@
 //! Small, cache-independent checks that run without a private profile.
 use super::*;
-use crabgen_worldgen::random::{RandomSource, Xoroshiro};
+use crate::random::{RandomSource, Xoroshiro};
 
 #[test]
 fn influence_contexts_never_share_results() {

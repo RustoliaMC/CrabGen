@@ -139,7 +139,7 @@ Update these links when the sources move.
 
 The host must map registry states by name and properties before using a
 numeric ID from another representation. Define coordinate units, vertical
-bounds and buffer strides explicitly. For example, the [26.4 terrain buffer](../../versions/java-26-4/src/terrain.rs)
+bounds and buffer strides explicitly. For example, the [26.4 terrain buffer](../../crates/crabgen-worldgen/src/terrain.rs)
 stores X fastest while Rustolia's carved terrain stores Y fastest. Test
 asymmetric positions, negative coordinates, biome resolution and update
 flags across the adapter. Never assume raw arrays are interchangeable.
@@ -156,6 +156,15 @@ The [26.4 graph](chunk-dependencies.md) includes a separate
 partial-save rules per provider. Reject incompatible inputs before
 mutation. Share algorithms only where same-version comparisons justify
 reuse. Avoid cloning the entire provider or branching per block on version.
+
+The shared [Overworld terrain code](../../crates/crabgen-worldgen/src/terrain.rs)
+takes its noise graph and material rules from the [bound cache](version-data.md).
+Java 26.3 supplies horizontal and vertical cell sizes in an `interpolated`
+node and a default solid block in noise settings. Java 26.4 uses per-axis
+`upscale` nodes and a final material rule. Resolve these layout differences
+once when compiling the rules. The [26.4 entry point](../../versions/java-26-4/src/terrain.rs)
+rejects a cache from another release. The shared sampler alone is insufficient
+to identify a version or advance a chunk status.
 
 ### Overlapping work
 

@@ -1,6 +1,6 @@
 # Structure density adjustments in Java 26.4
 
-[`Beardifier`](../../versions/java-26-4/src/beardifier.rs) evaluates the
+[`Beardifier`](../../crates/crabgen-worldgen/src/beardifier.rs) evaluates the
 structure influence at one absolute block coordinate. Supply the result
 where the [density graph](density-26.4.md) requests the `beardifier`
 node. A default instance contributes zero. Use `Router::volume_with_structures`
@@ -54,13 +54,13 @@ signed coordinate offsets.
 
 ## Verification
 
-The [ordinary tests](../../versions/java-26-4/src/beardifier/tests.rs)
+The [ordinary tests](../../crates/crabgen-worldgen/src/beardifier/tests.rs)
 compare full-volume fingerprints from the stock server. They also
 exercise malformed boxes and both asymmetric kernel boundaries. They
 require no game data.
 
 ```powershell
-cargo test --locked -p crabgen-java-26-4 --lib beardifier::tests
+cargo test --locked -p crabgen-worldgen --lib beardifier::tests
 ```
 
 The [optional probe](../../test/vanilla/BeardVectors.java) supplies
@@ -92,5 +92,5 @@ try {
     Pop-Location
 }
 $env:CRABGEN_BEARD = Join-Path $run.FullName beard.txt
-cargo test --locked -p crabgen-java-26-4 --release --lib beardifier::tests -- --include-ignored
+cargo test --locked -p crabgen-worldgen --release --lib beardifier::tests -- --include-ignored
 ```

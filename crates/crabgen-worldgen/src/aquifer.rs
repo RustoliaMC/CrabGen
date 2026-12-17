@@ -7,7 +7,7 @@
 mod level;
 
 use crate::density::{AquiferField, Sampler};
-use crabgen_worldgen::random::{InvalidBound, PositionalRandom, RandomSource, Xoroshiro};
+use crate::random::{InvalidBound, PositionalRandom, RandomSource, Xoroshiro};
 use level::{Fluid, Surfaces};
 
 /// Result of the pre-material terrain pass at a block.

@@ -539,8 +539,11 @@ dependencies = [
 name = "crabgen-worldgen"
 version = "0.1.0"
 dependencies = [
+ "crabgen-data",
  "md5",
+ "serde_json",
  "sha2",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

@@ -1,4 +1,4 @@
-//! Raw 26.4 cave and canyon masks for fresh terrain.
+//! Raw cave and canyon masks for fresh terrain.
 //!
 //! A target chunk receives contributions from starts within eight chunks
 //! on each horizontal axis. No neighboring terrain or mutable shared RNG is
@@ -10,11 +10,11 @@ mod paths;
 #[cfg(test)]
 mod tests;
 
+use crate::random::{InvalidBound, LegacyRandom, RandomSource, WorldgenRandom};
 use crabgen_data::DataPack;
-use crabgen_worldgen::random::{InvalidBound, LegacyRandom, RandomSource, WorldgenRandom};
 
 use config::Entry;
-pub(crate) use geometry::{cos, sin};
+pub use geometry::{cos, sin};
 
 /// Invalid dimension input or a failed positional draw.
 #[derive(Debug, thiserror::Error)]
@@ -37,7 +37,7 @@ pub enum Error {
 ///
 /// ```no_run
 /// use crabgen_data::DataPack;
-/// use crabgen_java_26_4::carvers::Carvers;
+/// use crabgen_worldgen::carvers::Carvers;
 ///
 /// let data = DataPack::open("test/runs/data-dev/26.4")?;
 /// let carvers = Carvers::new(12345, &data)?;
@@ -53,7 +53,7 @@ pub struct Carvers {
 }
 
 impl Carvers {
-    /// Load the ordered start rules. Every normal 26.4 Overworld biome
+    /// Load the ordered start rules. Every normal Overworld biome
     /// uses the same ordered list, verified by the Java reference probe.
     ///
     /// # Errors
@@ -67,7 +67,11 @@ impl Carvers {
         })
     }
 
-    pub(crate) fn nether(seed: i64, data: &DataPack) -> Result<Self, Error> {
+    /// Load the Nether cave settings with their own vertical limits.
+    ///
+    /// # Errors
+    /// Rejects missing or invalid Nether carver settings.
+    pub fn nether(seed: i64, data: &DataPack) -> Result<Self, Error> {
         Ok(Self {
             seed,
             entries: Box::new([config::nether(data)?]),

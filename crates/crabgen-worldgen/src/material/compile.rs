@@ -4,7 +4,7 @@ use super::{
     Anchor, Biomes, BlockRegistry, Condition, DataPack, Error, NormalNoise, PositionalRandom,
     RandomSource, Rule, XoroshiroFactory,
 };
-use crabgen_worldgen::random::Xoroshiro;
+use crate::random::Xoroshiro;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -26,6 +26,17 @@ pub(super) fn overworld(
         noises: Vec::new(),
     };
     let root = compiler.rule(&profile["material_rule"], 0)?;
+    // 26.3 supplies the final solid in noise settings. In 26.4 the
+    // terminal state is already part of the material rule sequence.
+    let root = if profile.get("default_block").is_some() {
+        let name = text(&profile, "default_block")?;
+        let state = registry
+            .default_state(name)
+            .ok_or_else(|| Error::Unsupported(name.into()))?;
+        Rule::Sequence(vec![root, Rule::Block(state)])
+    } else {
+        root
+    };
     Ok((root, compiler.noises))
 }
 

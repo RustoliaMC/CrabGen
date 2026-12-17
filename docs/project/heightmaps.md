@@ -1,6 +1,6 @@
 # Java 26.4 Overworld heightmaps
 
-[The provider](../../versions/java-26-4/src/heightmaps.rs) computes four
+[The provider](../../crates/crabgen-worldgen/src/heightmaps.rs) computes four
 saved heightmaps from a full normal Overworld chunk. It uses the block
 registry and nested tags from the [local cache](version-data.md) with reports.
 The generator can share one immutable `Rules` across workers. The Rust
@@ -22,7 +22,7 @@ or `None` outside the chunk.
 | `MOTION_BLOCKING` | That motion tag or a nonempty fluid |
 | `MOTION_BLOCKING_NO_LEAVES` | Member of `blocks_motion_in_heightmap_no_leaves` or a nonempty fluid |
 
-The block report omits fluid state. The [resolver](../../versions/java-26-4/src/heightmaps/predicates.rs)
+The block report omits fluid state. The [resolver](../../crates/crabgen-worldgen/src/heightmaps/predicates.rs)
 recognizes waterlogged states and seven inherently wet block types. This
 means even waterlogged leaves contribute to `MOTION_BLOCKING_NO_LEAVES`.
 The two worldgen-only variants of surface and ocean floor use the same
@@ -44,7 +44,7 @@ arrays or any packed difference. Its defaults select a 512 × 512 square at
 (16384, 16384) for seed 12345 with structures enabled.
 
 ```sh
-cargo test -p crabgen-java-26-4 --lib heightmaps --locked
+cargo test -p crabgen-worldgen --lib heightmaps --locked
 cargo run --release --locked --example check_heightmaps -- test/runs/data-dev/26.4 test/runs/pilot/02-frozen/world
 cargo run --release --locked --example check_heightmaps -- test/runs/data-dev/26.4 test/runs/pilot/03-frozen/world
 cargo run --release --locked --example check_heightmaps -- test/runs/data-dev/26.4 test/runs/zero-origin/01-frozen/world --seed 0 --x 0 --z 0

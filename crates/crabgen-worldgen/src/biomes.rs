@@ -3,11 +3,11 @@
 //! Resolve all 4×4×4 quart points in a section with a stable cursor, then
 //! choose a jittered source quart for every block using neighboring columns.
 use crate::density::{self, Router, Sampler};
-use crabgen_data::DataPack;
-use crabgen_worldgen::{
+use crate::{
     biome::BiomeZoom,
     climate::{self, Parameters, Resolver},
 };
+use crabgen_data::DataPack;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -24,7 +24,7 @@ pub enum Error {
     #[error(transparent)]
     Climate(#[from] climate::Error),
     /// Missing or malformed biome parameters.
-    #[error("Invalid 26.4 Overworld biome report")]
+    #[error("Invalid Overworld biome report")]
     Report,
     /// Requested section is outside the normal world bounds.
     #[error("Section outside the Overworld: {0:?}")]
@@ -59,7 +59,7 @@ impl Biomes {
     ///
     /// # Errors
     ///
-    /// Requires the 26.4 Overworld parameter report and all referenced noise data.
+    /// Requires the Overworld parameter report and all referenced noise data.
     pub fn overworld(data: &DataPack, seed: i64) -> Result<Self, Error> {
         Self::with_preset(data, seed, crate::density::NoisePreset::Normal)
     }
@@ -124,7 +124,7 @@ impl Biomes {
 
     /// Resolve absolute block coordinates in a caller-defined order, before
     /// zoom. Use a new cursor for each independent biome search.
-    pub(crate) fn noise_cursor(&self) -> impl FnMut([i32; 3]) -> BiomeId + '_ {
+    pub fn noise_cursor(&self) -> impl FnMut([i32; 3]) -> BiomeId + '_ {
         let mut cursor = self.resolver.cursor();
         let density = self.router.sampler();
         move |at| self.rows[cursor.sample(density.climate(at))]

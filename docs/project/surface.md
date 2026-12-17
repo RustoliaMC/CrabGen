@@ -1,6 +1,6 @@
 # Java 26.4 surface inputs and badlands bands
 
-Create one [`Surface`](../../versions/java-26-4/src/surface.rs) per
+Create one [`Surface`](../../crates/crabgen-worldgen/src/surface.rs) per
 Overworld from the same signed seed, [router](density-26.4.md), prepared
 data and block registry. Workers can share it. Sampling uses absolute
 block coordinates and does not modify shared random state.
@@ -32,12 +32,12 @@ toward positive infinity. This matters for negative half-integers.
 
 ## Verification
 
-The [ordinary tests](../../versions/java-26-4/src/surface/tests.rs)
+The [ordinary tests](../../crates/crabgen-worldgen/src/surface/tests.rs)
 check the unshifted color sequence for seven seeds plus rounding and
 integer conversion. Run them without Java or a local data cache.
 
 ```powershell
-cargo test --locked -p crabgen-java-26-4 --lib surface::tests
+cargo test --locked -p crabgen-worldgen --lib surface::tests
 ```
 
 The [stock Java probe](../../test/vanilla/SurfaceVectors.java) creates
@@ -73,5 +73,5 @@ try {
 }
 $env:CRABGEN_DATA = (Resolve-Path test/runs/data-dev/26.4).Path
 $env:CRABGEN_SURFACE = Join-Path $run.FullName surface.txt
-cargo test --locked -p crabgen-java-26-4 --release --lib surface::tests -- --include-ignored
+cargo test --locked -p crabgen-worldgen --release --lib surface::tests -- --include-ignored
 ```

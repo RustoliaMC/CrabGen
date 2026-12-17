@@ -1,4 +1,4 @@
-//! Structure terrain adjustments for the Java 26.4 Overworld.
+//! Structure terrain adjustments for the Java Edition Overworld.
 //!
 //! A [`Beardifier`] holds the pieces and junctions already selected for a
 //! target chunk. Sampling a block returns the value of the `beardifier`
@@ -115,13 +115,13 @@ fn distance(value: i32, min: i32, max: i32) -> i32 {
 /// An ordered, immutable set of structure influences for one chunk.
 ///
 /// ```
-/// use crabgen_java_26_4::beardifier::{Adjustment, Beardifier, Rigid};
+/// use crabgen_worldgen::beardifier::{Adjustment, Beardifier, Rigid};
 ///
 /// let piece = Rigid::new([-2, 60, 3], [4, 67, 8], Adjustment::Bury, 1)?;
 /// let density = Beardifier::new(vec![piece], vec![]);
 /// assert_eq!(density.sample([0, 61, 5]).to_bits(), 1.0_f32.to_bits());
 /// assert_eq!(density.sample([0, 73, 5]).to_bits(), 0.0_f32.to_bits());
-/// # Ok::<(), crabgen_java_26_4::beardifier::InvalidBox>(())
+/// # Ok::<(), crabgen_worldgen::beardifier::InvalidBox>(())
 /// ```
 #[derive(Debug, Default)]
 pub struct Beardifier {

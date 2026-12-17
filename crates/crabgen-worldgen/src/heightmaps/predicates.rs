@@ -102,7 +102,11 @@ fn fluid_present(state: BlockState<'_>) -> bool {
 
 // This pinned profile contains only required string entries in these tags.
 // Expand nested tag references once without recursive calls or filesystem I/O.
-pub(crate) fn tag(
+/// Resolve the member names of a block tag, including nested tags.
+///
+/// # Errors
+/// Rejects malformed references and blocks absent from the registry.
+pub fn tag(
     pack: &DataPack,
     registry: &BlockRegistry,
     root: &str,

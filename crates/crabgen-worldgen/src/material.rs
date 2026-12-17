@@ -9,13 +9,13 @@ use crate::{
     surface::{self, Surface},
     veins::{Material, OreVeins},
 };
+use crate::{
+    noise::NormalNoise,
+    random::{PositionalRandom, RandomSource, XoroshiroFactory},
+};
 use crabgen_data::{
     DataPack,
     blocks::{BlockRegistry, StateId},
-};
-use crabgen_worldgen::{
-    noise::NormalNoise,
-    random::{PositionalRandom, RandomSource, XoroshiroFactory},
 };
 use std::cell::Cell;
 

@@ -48,7 +48,7 @@ one-chunk halo covers the horizontal reads and writes.
   receives a brittle ice cap.
 
 The wind and anchor probes use the verified [carver trigonometry
-table](../../versions/java-26-4/src/carvers/geometry.rs). Crevasse
+table](../../crates/crabgen-worldgen/src/carvers/geometry.rs). Crevasse
 motion uses double-precision trigonometry on single-precision angles.
 The tested cases cover those paths. The platform power, logarithm and
 trigonometric functions could still differ from Java at other rounding

@@ -1,22 +1,20 @@
 //! Vanilla Java Edition 26.4 generation from verified local data.
 
-pub mod aquifer;
+pub use crabgen_worldgen::{
+    aquifer, beardifier, biomes, carvers, density, extensions, material, surface, veins,
+};
+
 pub mod bastion;
-pub mod beardifier;
-pub mod biomes;
 pub mod bonus;
 pub mod branches;
-pub mod carvers;
 pub mod columns;
 pub mod corals;
 pub mod decoration;
-pub mod density;
 pub mod deposits;
 pub mod end;
 pub mod end_city;
 pub mod end_city_blocks;
 pub mod end_features;
-pub mod extensions;
 mod feature_values;
 pub mod flat;
 pub mod fortress;
@@ -35,7 +33,6 @@ pub mod magma;
 pub mod mansion_blocks;
 pub mod mansions;
 pub mod marine_blocks;
-pub mod material;
 pub mod mineshaft;
 pub mod mineshaft_blocks;
 pub mod monument_blocks;
@@ -66,11 +63,9 @@ pub mod starts;
 pub mod stronghold;
 pub mod stronghold_blocks;
 pub mod structures;
-pub mod surface;
 pub mod template_blocks;
 pub mod template_entities;
 pub mod templates;
 pub mod terrain;
 pub mod trees;
 pub mod trial_blocks;
-pub mod veins;
