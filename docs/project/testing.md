@@ -28,7 +28,8 @@ separately from block changes. Check [ore callbacks and ordered writes](ores.md)
 with controlled materials, then [overlapping real terrain](neighborhood.md)
 including ordered marks and pending fluid ticks in the combined pass.
 Check the [disk and spring](deposits.md) effects independently of generic
-[postprocessing marks](postprocess.md). Compare [initial lighting](light.md) against
+[postprocessing marks](postprocess.md). Exercise [ice and snow](freeze.md)
+in isolation and after the combined pass. Compare [initial lighting](light.md) against
 a fresh stock relight of identical block states and retain the separate
 comparison with the stored light arrays.
 

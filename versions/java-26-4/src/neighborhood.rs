@@ -6,6 +6,7 @@
 use crate::{
     decoration::{self, HeightSource, Modifiers, PlacementContext},
     deposits::{self, Deposits},
+    freeze::{self, Freeze},
     heightmaps::{self, Heightmap, Heightmaps, Kind, Rules, VOLUME},
     ores::{self, OreWorld, Ores},
     postprocess,
@@ -51,6 +52,9 @@ pub enum Error {
     /// A spring or disk failed.
     #[error(transparent)]
     Deposit(#[from] deposits::Error),
+    /// A snow or ice placement failed.
+    #[error(transparent)]
+    Freeze(#[from] freeze::Error),
     /// Required postprocessing states are missing.
     #[error(transparent)]
     Block(#[from] crabgen_data::blocks::Error),
@@ -113,14 +117,28 @@ pub struct Features<'a> {
     modifiers: Modifiers,
     ores: Ores,
     deposits: Deposits,
+    freeze: Freeze,
     postprocess: postprocess::Rules,
     void: StateId,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Pass {
+/// Reproducible feature subsets for individual parity tests.
+/// Each pass starts with fresh carved chunks and omits structure writes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Pass {
+    /// Regular and scattered ores only.
     Ores,
+    /// Ores, disks and springs.
     Deposits,
+    /// Ores, disks and springs plus top-layer snow and ice.
+    Freeze,
+}
+
+enum Handler {
+    Ore,
+    Deposit,
+    Freeze,
 }
 
 impl<'a> Features<'a> {
@@ -137,6 +155,7 @@ impl<'a> Features<'a> {
             modifiers: Modifiers::with_blocks(data, blocks)?,
             ores: Ores::load(data, blocks)?,
             deposits: Deposits::load(data, blocks)?,
+            freeze: Freeze::load(data, blocks)?,
             postprocess: postprocess::Rules::load(blocks)?,
             void: blocks
                 .default_state("void_air")
@@ -198,7 +217,7 @@ impl<'a> Features<'a> {
     /// Rejects misordered or mixed-seed inputs and failed placements. On
     /// failure discard the affected working set. Writes are not rolled back.
     pub fn ores_only(&self, chunks: [&mut DecorationChunk; 9]) -> Result<Vec<Slot>, Error> {
-        self.run(chunks, Pass::Ores)
+        self.diagnostic(chunks, Pass::Ores)
     }
 
     /// Place ores, springs and disks together in schedule order. Use fresh
@@ -209,10 +228,34 @@ impl<'a> Features<'a> {
     ///
     /// Rejects misordered or mixed-seed inputs and failed placements.
     pub fn with_deposits(&self, chunks: [&mut DecorationChunk; 9]) -> Result<Vec<Slot>, Error> {
-        self.run(chunks, Pass::Deposits)
+        self.diagnostic(chunks, Pass::Deposits)
     }
 
-    fn run(&self, chunks: [&mut DecorationChunk; 9], pass: Pass) -> Result<Vec<Slot>, Error> {
+    fn handler(&self, id: &str, pass: Pass) -> Option<Handler> {
+        if self.ores.supports(id) {
+            Some(Handler::Ore)
+        } else if pass != Pass::Ores && self.deposits.supports(id) {
+            Some(Handler::Deposit)
+        } else if pass == Pass::Freeze && id == "minecraft:freeze_top_layer" {
+            Some(Handler::Freeze)
+        } else {
+            None
+        }
+    }
+
+    /// Run a fixed subset of the schedule at the center of nine exclusive
+    /// chunks, X increasing fastest from the northwest. Use the same subset
+    /// at every center. No subset produces completed terrain.
+    ///
+    /// # Errors
+    ///
+    /// Rejects misordered or mixed-seed inputs and failed placements.
+    /// Discard all affected chunks on failure.
+    pub fn diagnostic(
+        &self,
+        chunks: [&mut DecorationChunk; 9],
+        pass: Pass,
+    ) -> Result<Vec<Slot>, Error> {
         let mut window = Window::new(self, chunks)?;
         let center = window.center();
         let names = window
@@ -230,10 +273,9 @@ impl<'a> Features<'a> {
                 .modifiers
                 .configured_id(entry.id)
                 .ok_or(Error::Registry("placed feature"))?;
-            let ore = self.ores.supports(id);
-            if !ore && (pass == Pass::Ores || !self.deposits.supports(id)) {
+            let Some(handler) = self.handler(id, pass) else {
                 continue;
-            }
+            };
             let before = random.count();
             let success = self.modifiers.visit(
                 entry,
@@ -241,10 +283,10 @@ impl<'a> Features<'a> {
                 &mut random,
                 &mut window,
                 |world, feature, at, stream| -> Result<bool, Error> {
-                    if ore {
-                        Ok(self.ores.place(world, feature, at, stream)?)
-                    } else {
-                        Ok(self.deposits.place(world, feature, at, stream)?)
+                    match handler {
+                        Handler::Ore => Ok(self.ores.place(world, feature, at, stream)?),
+                        Handler::Deposit => Ok(self.deposits.place(world, feature, at, stream)?),
+                        Handler::Freeze => Ok(self.freeze.place(world, at)?),
                     }
                 },
             )?;
@@ -326,6 +368,8 @@ impl PlacementContext for Window<'_> {
         Some(cell(at).map_or(self.features.void, |index| chunk.blocks[index]))
     }
 }
+
+impl freeze::FreezeWorld for Window<'_> {}
 
 impl OreWorld for Window<'_> {
     fn set_block(&mut self, at: [i32; 3], state: StateId) -> Result<(), ores::Error> {

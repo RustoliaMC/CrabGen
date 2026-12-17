@@ -4,8 +4,9 @@ The [feature context](../../versions/java-26-4/src/neighborhood.rs) connects
 carved normal Overworld [terrain](terrain-26.4.md) to the [placed feature
 chains](decoration.md). It gives successive calls access to the same mutable
 block states and heightmaps. The first diagnostic runs only [ores](ores.md).
-The second interleaves them with [disks and springs](deposits.md). Both
-skip structures and all other feature types. These inputs and resulting
+The second interleaves them with [disks and springs](deposits.md). A third
+adds [top-layer freezing](freeze.md). All skip structure placement and
+other feature types. These inputs and resulting
 chunks cannot be marked complete or compared directly to a finished save.
 
 ## Lifetime and ordering
@@ -17,7 +18,9 @@ chunks cannot be marked complete or compared directly to a finished save.
    latter two must survive later changes unchanged.
 3. For each center, gather exclusive references to the 3 × 3 neighborhood,
    X increasing fastest from the northwest corner. Select either
-   `features.ores_only` or `features.with_deposits` for the whole trial.
+   `features.diagnostic(chunks, pass)` with one fixed `Pass` for the trial.
+   `features.ores_only` and `features.with_deposits` are shortcuts for
+   `Pass::Ores` and `Pass::Deposits`. Use `Pass::Freeze` for the third trial.
    The schedule uses the union of all nine biome palettes. Biome reads clamp
    Y at the build limits, block reads outside build height return void air,
    and missing horizontal inputs are errors. Receivers of cross-chunk writes
@@ -77,6 +80,15 @@ normal priority. Two independent stock runs produced identical bytes.
 | 12345 | (4449, 7185) | 140 | 74 | 18,550 | 464 | None |
 | −1 | (0, −1) | 120 | 74 | 16,581 | 472 | 1 lava |
 
+The `--freeze` trial repeats the first four areas and adds seed 172 at
+(7, −8) and seed 12345 at (534, 1638), (1693, 3635) and (−8972, 1849).
+These include snowy beach, grove, frozen peaks and taiga surfaces. At this
+stage block light is zero. The comparison matched all 1,082 slots (687
+successful), 177,491 draws in total, 12,582,912 states, 196,608 heights,
+2,650 postprocessing marks and seven ticks (six water, one lava) over 128
+chunks. This checks the composed subset. Plants and structure writes may
+still change the inputs at the freezing step in a complete pass.
+
 ## Reproduction
 
 Use the [verified cache with reports](version-data.md) and the local
@@ -96,12 +108,15 @@ try {
     if ($LASTEXITCODE) { throw "Stock ore placement failed" }
     & "$env:JAVA_HOME/bin/java" -XX:ActiveProcessorCount=3 -Xmx2G -cp ".;$cp" NeighborhoodVectors deposits.bin --deposits
     if ($LASTEXITCODE) { throw "Stock deposit placement failed" }
+    & "$env:JAVA_HOME/bin/java" -XX:ActiveProcessorCount=3 -Xmx2G -cp ".;$cp" NeighborhoodVectors freeze.bin --freeze
+    if ($LASTEXITCODE) { throw "Stock freezing pass failed" }
 } finally {
     Pop-Location
 }
 $env:CRABGEN_DATA = (Resolve-Path test/runs/data-dev/26.4).Path
 $env:CRABGEN_NEIGHBORHOODS = Join-Path $run.FullName ore.bin
 $env:CRABGEN_DEPOSIT_NEIGHBORHOODS = Join-Path $run.FullName deposits.bin
+$env:CRABGEN_FREEZE_NEIGHBORHOODS = Join-Path $run.FullName freeze.bin
 cargo test -p crabgen-java-26-4 --locked --release --lib neighborhood:: -- --include-ignored --nocapture
 ```
 
@@ -111,7 +126,7 @@ step (byte), index (short), success (boolean) and draw count (int) with
 0xff as a step terminator. Each of the sixteen chunks then supplies 98,304
 unsigned state shorts in X, Z, Y order followed by six arrays of 256 signed
 height shorts. Both horizontal traversals use X fastest.
-With `--deposits`, each chunk continues with 24 lists from bottom to top.
+With `--deposits` or `--freeze`, each chunk continues with 24 lists from bottom to top.
 Each list has an int count followed by packed position shorts (local X, Y,
 Z in the low, middle and high nibbles). An int fluid count precedes the
 tick records, each a lava flag and five ints for X, Y, Z, delay and priority.

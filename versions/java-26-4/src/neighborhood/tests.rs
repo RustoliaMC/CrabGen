@@ -60,6 +60,12 @@ fn real_deposit_neighborhoods() {
     compare("CRABGEN_DEPOSIT_NEIGHBORHOODS", Pass::Deposits);
 }
 
+#[test]
+#[ignore = "needs local 26.4 cache and NeighborhoodVectors --freeze"]
+fn real_freeze_neighborhoods() {
+    compare("CRABGEN_FREEZE_NEIGHBORHOODS", Pass::Freeze);
+}
+
 fn check_pending(chunk: &DecorationChunk, input: &mut Cursor<Vec<u8>>) {
     let pos = chunk.terrain().position;
     for section in -4..20 {
@@ -94,12 +100,22 @@ fn compare(path: &str, pass: Pass) {
     let mut input = Cursor::new(std::fs::read(std::env::var_os(path).unwrap()).unwrap());
     let mut slots = 0;
     let mut successes = 0;
-    for point in [
+    let mut points = vec![
         (12345, 1023, 1023),
         (0, -1, -1),
         (12345, 4449, 7185),
         (-1, 0, -1),
-    ] {
+    ];
+    if pass == Pass::Freeze {
+        points.extend([
+            (172, 7, -8),
+            (12345, 534, 1638),
+            (12345, 1693, 3635),
+            (12345, -8972, 1849),
+        ]);
+    }
+    let count = points.len() * 16;
+    for point in points {
         let seed = i64::from_be_bytes(take(&mut input));
         let x = i32::from_be_bytes(take(&mut input));
         let z = i32::from_be_bytes(take(&mut input));
@@ -129,6 +145,7 @@ fn compare(path: &str, pass: Pass) {
             let placed = match pass {
                 Pass::Ores => rules.ores_only(chunks),
                 Pass::Deposits => rules.with_deposits(chunks),
+                Pass::Freeze => rules.diagnostic(chunks, pass),
             };
             for slot in placed.unwrap() {
                 let expected = Slot {
@@ -154,5 +171,5 @@ fn compare(path: &str, pass: Pass) {
         usize::try_from(input.position()).unwrap(),
         input.get_ref().len()
     );
-    println!("Compared {slots} slots, {successes} successful, over 64 chunks");
+    println!("Compared {slots} slots, {successes} successful, over {count} chunks");
 }

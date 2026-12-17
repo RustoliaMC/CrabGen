@@ -56,7 +56,7 @@ pub(super) fn scan(
 
 // Derive Block.isFaceFull(collisionShape, UP) for a stationary world.
 // This differs from placement sturdiness for leaves and layered snow.
-fn full_top(state: BlockState<'_>, motion: bool) -> bool {
+pub(crate) fn full_top(state: BlockState<'_>, motion: bool) -> bool {
     let name = state.name().trim_start_matches("minecraft:");
     let has = |key, value| state.properties().any(|pair| pair == (key, value));
     if name.ends_with("_slab") {
