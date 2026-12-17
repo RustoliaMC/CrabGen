@@ -51,4 +51,4 @@ It holds earlier writes in the private overlay, so a repeated visit
 cannot remove a face twice. An absent read or an unknown backing block
 defers publication. The [wet lichen controls](wet-26.3.md) still only
 cover supported waterlogged faces. Replacing waterlogged lichen remains
-outside this check.
+outside this check. The [host comparison](trial-window-26.3.md#after-dry-lichen-support-changes) measures the effect on the complete chamber window.

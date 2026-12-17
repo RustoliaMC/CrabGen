@@ -125,3 +125,33 @@ variants, two granite versus diorite states and two lichen differences.
 The nine typed structure compounds, vault and all quart samples matched
 both controls. All 36 block entities again matched by position on cold
 login and after restart. Four outer lists still differed in order.
+
+## After dry lichen support changes
+
+The [next player run](https://github.com/RustoliaMC/Rustolia/commit/fe9243fd529301f03e478c27cb75088a6348773b)
+included the [dry lichen rule](lichen-26.3.md).
+The two unsupported lichen states changed as in both stock controls.
+The newly completed pass also replaced 11 water sources with downward
+bubbles. All nine chunks had empty mark lists and all 60 ordered fluid
+ticks matched both vanilla saves. The eight missing gravel ticks on
+(1022, 1029) and (1022, 1030) remain unresolved.
+
+| Cold window field | Compared with both frozen saves |
+| --- | --- |
+| Stable equal blocks | 884,592 |
+| Blocks matching one of two observed variants | 126 |
+| Stable differences | 18 |
+| Quart biomes | All 13,824 matched |
+| Typed structures, vault and vault configuration | All matched |
+| Block ticks | 8 of 16, no extras |
+| Fluid ticks | 60 of 60 in the same order |
+
+Thirteen differences were dirt where both controls had sand. Three
+were deepslate lapis ore where both controls had regular lapis ore and
+two were granite where both controls had diorite. The player crossed
+the boundary and rejoined with the edit intact. The two structure-free
+[windows](window-26.3.md#repeated-windows-after-linked-activation) and
+the [paired edge](bubble-edge-26.3.md#player-delivery-and-restart) also
+passed again. The scoped tests ran with simulation frozen. All 36 block
+entities matched by position on cold login and after reopening. The same
+four outer lists still differed in order.

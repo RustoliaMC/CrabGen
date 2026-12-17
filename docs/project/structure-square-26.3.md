@@ -173,3 +173,19 @@ block ticks and 44,834 fluid ticks. Relative to the first save it lacked
 8,248 block ticks and 6,198 fluid ticks and added 7,057 and 137,
 respectively. A matching structure record alone cannot establish terrain
 or tick parity.
+
+## After dry lichen and passive receiver checks
+
+The [next capture](https://github.com/RustoliaMC/Rustolia/commit/da177ffc54a8f86675530d2113f8749b94e92a9c)
+included [dry lichen changes](lichen-26.3.md) and allowed a fresh
+neighbor with empty mark lists to receive callbacks. The same four
+forced passes again captured 1,024 owners. The typed structure and block
+entity counts remained 1,022 and 1,024. The five original fields matched
+both controls on 373 chunks and at least one control on 427. Stable block
+differences fell to 46,593 with 726 unseen variants.
+
+There were 42,065 marks left on 222 owners. Relative to the first control
+the host lacked 8,126 block ticks and 6,155 fluid ticks and added 7,057
+and 137. The [player's chamber window](trial-window-26.3.md#after-dry-lichen-support-changes)
+matched all fluid ticks. That smaller result does not extend to the
+entire structured square.

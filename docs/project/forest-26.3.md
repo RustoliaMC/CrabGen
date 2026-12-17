@@ -75,10 +75,29 @@ the six logs or the 47 local leaves, yet all nine eastern leaves were
 present. The northern root had litter state 33702. Neither isolated
 order explains that combination.
 
-A separate host test on the same 12 pre-feature inputs selected only
+A [separate host test](https://github.com/RustoliaMC/Rustolia/blob/da177ffc54a8f86675530d2113f8749b94e92a9c/src/generation/crabgen/shadow/history.rs)
+on the same 12 pre-feature inputs selected only
 this slot. It matched all three draw sequences, the initial candidate
 heights, the sampled root states and the log heights. Repeat stock
 captures produced identical traces. This narrows the discrepancy to
 how earlier placements reach each target in the full run. Track the
 [remaining work](https://github.com/RustoliaMC/CrabGen/issues/208)
 on shared source histories, retries and ordering.
+
+## A second tree in a complete decoration pass
+
+A seed-zero birch rooted at (34, 89, −176) crosses the edge between
+chunks (2, −11) and (2, −12). Both frozen saves have five logs and a
+northern birch leaf at distance one. The [host control](https://github.com/RustoliaMC/Rustolia/blob/da177ffc54a8f86675530d2113f8749b94e92a9c/CRABGEN.md#adjacent-tree-histories)
+replays all registered structure-free features at the two targets.
+It checks grass at Y 88 with air above before placement. Both source
+histories chose X 34 and Z −176 on draw 3 of slot 9:28.
+
+The northern 5 × 5 input window saw an ocean floor and surface of 89.
+The southern 5 × 5 input window saw 94 for both after earlier feature
+writes. The northern result contained the tree, the southern result
+had no birch logs. Combining the northern leaf with the independently
+computed southern column produced an incomplete tree. A shared 5 × 6
+history produced all five logs and the northern leaf on both runs.
+Unlike the separate oak control, the birch discrepancy affects both
+heights. No stock source order is inferred from these saved positions.
