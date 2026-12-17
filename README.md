@@ -1,40 +1,57 @@
 # CrabGen
 
-CrabGen is a Rust project for generating Minecraft Java Edition worlds offline.
-The current CLI calculates which chunks a square covers. The egui desktop
-interface and Rust world generator are planned. The separate Python test tools
-run stock Java Edition 26.4 to measure how vanilla behaves.
+CrabGen calculates which Minecraft Java Edition chunks intersect a square.
+Give it a side length and a center in blocks. The Rust CLI prints the chunk
+coordinates and total count offline, without opening a world or starting Java.
 
-**Our current focus** is matching vanilla Java 26.4 generation and producing
-standard vanilla saves on Windows and Linux x86-64. The planned engine will
-use multiple CPU cores to generate one world and share those cores across
-jobs. Convenience exports for Fabric, Paper, Folia and Canvas are deferred.
-See the [release specification](docs/project/specification-1.0.md) and
-[implementation roadmap](docs/project/roadmap.md) for planned support.
+**Early development.** The CLI and Rust library support square planning.
+Terrain generation, save editing and the desktop app are still planned.
 
 ## Try the planner
 
-From the repository root with rustup installed, run
+Install [rustup](https://rustup.rs/), then run the following commands.
+The first build downloads the pinned Rust toolchain if needed.
 
 ```sh
+git clone https://github.com/RustoliaMC/CrabGen.git
+cd CrabGen
 cargo run --locked -- plan 512 16384 16384
 ```
 
-This plans a 512-block square centered at (16,384, 16,384). It covers 1,024
-chunks and leaves your saves untouched.
+```text
+512 × 512 blocks centered at (16384, 16384)
+Chunk X 1008..=1039    Chunk Z 1008..=1039
+1024 chunks
+```
 
-## Explore CrabGen
+Both endpoints count, so this square spans 32 chunks on each axis. A chunk
+counts even if the square touches just one block in it. Omit both center
+coordinates to plan around the origin.
 
-- [User guide](docs/user-guide/README.md) covers builds and interpreting a plan.
-- [CLI command reference](docs/user-guide/commands.md) lists syntax, defaults, examples and exit codes.
-- [Project overview](docs/project/README.md) explains the architecture and development priorities.
-- [Test tooling](test/README.md) covers the Python tools, saved trials and results.
+See the [user guide](docs/user-guide/README.md) for build instructions and
+the [command reference](docs/user-guide/commands.md) for limits and examples.
+
+## Road to offline generation
+
+The goal is to generate vanilla Java Edition 26.4 saves in Rust on Windows
+and Linux x86-64. The first test case uses the square above and seed `12345`.
+The [roadmap](docs/project/roadmap.md) describes the steps from reading
+region files to generating a world that Minecraft can open and extend.
+
+How closely do two runs of Minecraft itself agree? In our [six vanilla
+trials](docs/project/vanilla-26.4.md), every run saved all 1,024 chunks.
+Even with game ticks frozen, two runs differed at 37,417 block positions.
+The [Python tools](test/README.md) let you repeat the experiment.
+
+## Development
+
+- [Feature matrix](docs/project/feature-matrix.md) tracks implementation and test coverage.
+- [Development guide](docs/project/README.md) explains the proposed architecture and milestones.
+- [Contributing](CONTRIBUTING.md) covers local checks and what to include in a pull request.
 - [Documentation index](docs/README.md) lists the guides and experiment reports.
 
 ## License
 
-All original CrabGen code and other project material we can license are
-available under the [GNU General Public License, version 3 only](LICENSE)
-(`GPL-3.0-only`). This includes the application, reusable libraries such as
-Anvil, tools, tests, examples and documentation. Third-party dependencies
-and materials retain their own licenses and notices.
+CrabGen's original code, tools, tests and documentation are licensed under
+the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`).
+Third-party materials retain their own licenses and notices.

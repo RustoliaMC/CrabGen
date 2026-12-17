@@ -1,14 +1,15 @@
 # CrabGen development guide
 
-CrabGen targets **vanilla Minecraft Java Edition 26.4** saves on **Windows
-and Linux x86-64**. The planned CPU generator runs without Minecraft. Use the
-stock server to establish expected world data, benchmark generation and
-check that a copy of a Rust-generated save opens and continues correctly.
-Server-specific exports are [deferred](version-support.md#deferred-exports).
+Today, the [Rust planner](../user-guide/README.md) calculates chunk coverage
+and the [Python tools](../../test/README.md) compare saves made by Minecraft.
+The goal for 1.0.0 is to generate **vanilla Minecraft Java Edition 26.4** saves
+offline on **Windows and Linux x86-64**. Server-specific exports are
+[deferred](version-support.md#deferred-exports).
 
 ## Start here
 
-1. Read the [1.0.0 specification](specification-1.0.md) for scope and exclusions.
+1. See [Contributing](../../CONTRIBUTING.md) for setup and local checks.
+   Read the [1.0.0 specification](specification-1.0.md) for scope and exclusions.
 2. Find the requirement and its current evidence in the
    [feature matrix](feature-matrix.md).
 3. Use the [architecture](architecture.md) to identify the component responsible
@@ -40,10 +41,6 @@ Server-specific exports are [deferred](version-support.md#deferred-exports).
 | [Vanilla controller](../../test/vanilla/vanilla.py) | Drive fresh stock servers from the console in normal or frozen mode. |
 | [Save comparator](../../test/vanilla/compare.py) | Decode and compare the saved data for the requested coordinates across vanilla trials. |
 | [Historical HTML prototype](planner.html) | Explore early controls in a browser. Its sample command and diagram are historical design ideas only. |
-
-The current Rust library ends at a chunk plan. The Python experiments generate
-reference worlds through Minecraft. They establish how vanilla behaves before
-we compare a Rust generator against it.
 
 ## User interfaces
 

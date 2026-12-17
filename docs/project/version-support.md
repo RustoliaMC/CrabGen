@@ -1,15 +1,16 @@
 # Vanilla versions and save compatibility
 
-**Minecraft Java Edition 26.4, DataVersion 5136** comes first. Use one
-generation implementation and the native vanilla save format for each
-supported game version. Qualify Windows and Linux x86-64 independently.
-The [Anvil library](anvil-library.md) remains independent of game versions.
+**First target for 1.0.0** · Minecraft Java Edition 26.4, DataVersion 5136.
+The [planner](../user-guide/README.md) currently works without reading or
+writing saves. Each future game version will need its own generation rules
+and native save format. Qualify Windows and Linux x86-64 independently.
+Keep the [Anvil library](anvil-library.md) independent of game versions.
 
 ## Vanilla save qualification
 
-The unmodified 26.4 server has three roles in development. It supplies the
-worlds for [parity comparisons](testing.md), sets the [performance baseline](performance.md)
-and opens copies of CrabGen's output. Production generation runs offline in Rust.
+The unmodified 26.4 server supplies the worlds for [parity comparisons](testing.md).
+It will also set the [performance baseline](performance.md) and test copies
+of CrabGen's output once the offline Rust generator can write saves.
 
 1. Inspect stock fixtures to establish the layout and settings for each
    dimension. The [pilot](vanilla-26.4.md) reads

@@ -26,16 +26,17 @@ The comparator and unit tests need the pinned packages.
 
 If you already have local runs, pass the directory containing `plan.json`
 and the numbered trial folders. Wait until every server has exited.
+The examples use the output directories from [Run fresh trials](#run-fresh-trials).
 
 ```sh
-python test/vanilla/compare.py test/runs/pilot
-python test/vanilla/compare.py test/runs/onecpu
+python test/vanilla/compare.py test/runs/repeat
+python test/vanilla/compare.py test/runs/repeat-one
 ```
 
 The comparator replaces `comparison.json` inside the selected directory. It
 reads the saved worlds without modifying them. A fresh checkout contains
 only [summary files](../../test/results/). To create your own detailed reports,
-run the trials below and use the new directory names.
+run the trials below.
 
 ## Run fresh trials
 

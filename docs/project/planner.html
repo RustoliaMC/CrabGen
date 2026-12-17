@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CrabGen · Square planner</title>
+<title>CrabGen · Historical interface prototype</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f5f5ee;color:#203e33;font:15px/1.5 'Segoe UI',system-ui,sans-serif}
@@ -42,7 +42,8 @@ small{font-size:13px;color:#50675b;display:block}
 <main>
 <header><strong>◩ &nbsp;CrabGen</strong><span>Java 26.4 · Overworld · CPU</span></header>
 <h1>Plan a square world</h1>
-<p>Try the proposed controls and copy the command. This preview runs locally and does not generate a save.</p>
+<p><strong>Design prototype</strong> · The current CLI supports <code>crabgen plan</code> only.
+The proposed <code>generate</code> command below cannot run yet. This preview leaves saves untouched.</p>
 <form id="planner" autocomplete="off">
 <section class="panel">
 <label>World seed<input id="seed" value="-123456789" required></label>
@@ -78,7 +79,7 @@ small{font-size:13px;color:#50675b;display:block}
 <small>Every intersecting chunk is included. The diagram is schematic. The in-game world border stays unchanged.</small>
 </section>
 <section class="command">
-<div class="flex"><div class="eyebrow">PowerShell command preview</div><button type="button" id="copy">Copy command</button></div>
+<div class="flex"><div class="eyebrow">Proposed PowerShell syntax</div><button type="button" id="copy">Copy example</button></div>
 <textarea id="cmd" rows="3" aria-label="Proposed PowerShell command" readonly></textarea>
 <div id="status" role="status"></div>
 </section>

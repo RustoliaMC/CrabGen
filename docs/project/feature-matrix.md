@@ -6,7 +6,7 @@ The first table lists release requirements. Examples and API sketches do not cou
 as implementations. Update each row with the implementing revision, tested
 scope and evidence as work lands.
 
-**Status at adoption.** The Rust library and CLI plan squares. Python can
+**Current status.** The Rust library and CLI plan squares. Python can
 drive stock 26.4 and compare its pilot saves. The desktop prototype is HTML.
 There are no Rust-generated worlds or measured Rust generation rates yet.
 

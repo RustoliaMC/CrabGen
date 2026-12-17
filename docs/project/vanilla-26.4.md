@@ -50,5 +50,6 @@ Use frozen vanilla to reduce post-generation changes. Keep normal vanilla as the
 - [One reported processor](../../test/results/onecpu.json)
 - [Reproduce the comparison](testing.md)
 
-The detailed local reports live in `test/runs/pilot/comparison.json` and
-`test/runs/onecpu/comparison.json`. They stay with the generated worlds outside Git.
+These summaries omit local launch commands and per-chunk diagnostics.
+For a detailed report, run the experiment with `--compare` and open
+`comparison.json` in the output directory you chose with `--out`.

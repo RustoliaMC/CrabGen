@@ -10,6 +10,7 @@
 
 | I want to… | Read |
 |---|---|
+| Run checks and prepare a pull request | [Contributing](../CONTRIBUTING.md) |
 | Find the development guides | [Project overview](project/README.md) |
 | Check the 1.0.0 requirements and exclusions | [Product specification](project/specification-1.0.md) |
 | Check implementation status and evidence | [Feature matrix](project/feature-matrix.md) |
