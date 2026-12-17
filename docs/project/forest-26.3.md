@@ -121,3 +121,5 @@ the reverse order nor the single-source control produced such a run.
 The [previous host square](square-26.3.md#linked-activation-across-fresh-owners)
 also lacked a matching two-source run. This evidence distinguishes
 the two histories locally. Other sources can interleave their writes.
+The [single-ticket recordings](feature-order-26.3.md) capture the opposite
+order for this same pair and an independent two-source tick match.

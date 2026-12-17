@@ -1,0 +1,173 @@
+# Java 26.3 feature order for one frozen ticket
+
+A single forced chunk is enough to observe different feature orders. Two
+independent seed-zero saves at chunk (3, −12) each visited 49 nearby feature
+sources. Only one source occupied the same rank in both visits. The saves
+differed at 509 block positions in the requested chunk after zero game ticks
+elapsed during the request.
+
+## Reproduce
+
+Use the [Python test environment](testing.md#set-up-the-python-tools),
+Java 25, the pinned 26.3 server bundle and a matching verified data cache
+with reports. Keep recordings, extracted orders and saves under ignored
+`test/runs/live263/forest-order`. Run commands from the repository root.
+
+To record fresh trials, use an unused directory. Pass `--accept-eula` only
+after accepting the [Minecraft EULA](https://www.minecraft.net/eula).
+The controller launches the unmodified dedicated server twice, one trial
+at a time. Both servers use the normal Overworld with structures off.
+No Java agent or mod is required.
+
+```powershell
+$python = (Resolve-Path .venv/Scripts/python.exe).Path
+$controller = (Resolve-Path test/vanilla/vanilla.py).Path
+$settings = (Resolve-Path test/vanilla/ChunkGeneration.jfc).Path
+$study = New-Item -ItemType Directory -Path test/runs/live263/forest-order
+$previous = $env:JDK_JAVA_OPTIONS
+Push-Location $study.FullName
+try {
+    $env:JDK_JAVA_OPTIONS = "-XX:StartFlightRecording=settings=`"$settings`",filename=events.jfr,dumponexit=true"
+    & $python $controller --version 26.3 --no-structures --difficulty easy --seed 0 --center 56 -184 --side 16 --processors 1 --modes frozen frozen --compare --out one --java "$env:JAVA_HOME/bin/java.exe" --accept-eula
+    if ($LASTEXITCODE -ne 0) { throw "Recording failed" }
+} finally {
+    $env:JDK_JAVA_OPTIONS = $previous
+    Pop-Location
+}
+```
+
+The launcher's Java version check can also create `events.jfr` in the
+working directory. The [extractor](../../test/vanilla/live263_order.py)
+uses only the recordings inside `one/01-frozen` and `one/02-frozen`.
+
+```powershell
+.\.venv\Scripts\python.exe -B test/vanilla/live263_order.py
+.\.venv\Scripts\python.exe -B test/vanilla/live263_order.py --verify
+.\.venv\Scripts\python.exe -B -m unittest discover -s test/vanilla -p test_live263_order.py -v
+```
+
+The first command runs [FeatureEvents.java](../../test/vanilla/FeatureEvents.java)
+on each recording with one processor and a 180 MiB heap. It writes a new
+`evidence` directory after both trials pass validation. Verification reads
+the retained TSV files, recomputes the orders, checks the original JFR
+hashes and rechecks both saves without starting Java. Use `--source` for
+a different pair and `--out` for a separate evidence directory. The unit
+tests use synthetic observations.
+
+## What is recorded
+
+The [JFR settings](../../test/vanilla/ChunkGeneration.jfc) enable
+`minecraft.ChunkGeneration` at a zero duration threshold. Each
+`evidence/<trial>/observed.tsv` contains all Overworld observations.
+Fields in order are the namespaced status, chunk X, chunk Z, start in
+epoch nanoseconds, elapsed nanoseconds and Java thread ID. Read timestamps
+as integers. File order can differ from start order.
+
+The recordings include spawn at block (−32, 69, 0), chunk (−2, 0).
+The two fresh dependency sets overlap in early stages. The checker uses
+their union and requires each coordinate once per stage. It checks the
+completion times of prerequisite visits and checks the highest status
+against the saved region records. The radii below are inclusive Chebyshev
+distances in chunks for this [26.3 profile](reference-26.3.md).
+
+| Stage | Radius around spawn | Radius around ticket | Events in each run |
+| --- | ---: | ---: | ---: |
+| Structure starts | 11 | 13 | 998 |
+| Structure references | 3 | 5 | 170 |
+| Biomes | 3 | 5 | 170 |
+| Terrain | 2 | 4 | 106 |
+| Features | 1 | 3 | 58 |
+| Initialize light | 1 | 3 | 58 |
+| Light | 0 | 2 | 26 |
+| Spawn | 0 | 2 | 26 |
+| Full | 0 | 2 | 26 |
+
+Each trial contained 1,638 events and 998 chunks. The saved statuses
+were 828 structure starts, 64 biomes, 48 terrain, 32 initialize light
+and 26 full. Validation includes release, seed, preset, difficulty,
+structure policy, ticket bounds, run clock, spawn, saved positions and
+timestamps. The relative stage checks use JFR times. Region timestamps
+and chunk save order do not establish a feature sequence.
+
+## Replay contract
+
+Read `evidence/01-frozen/order.txt` or `evidence/02-frozen/order.txt`.
+Each has 49 lines, one signed decimal X and Z pair separated by one ASCII
+space with LF line endings. Replay the lines in order on **one shared
+9 × 9 terrain snapshot per trial**, retaining earlier writes and pending
+work. Supply X −1 through 7 and Z −16 through −8, inclusive. This fits
+the [seed-zero terrain baseline](terrain-26.3.md). Only sources X 0
+through 6 and Z −15 through −9 get a feature turn. Each has its own
+3 × 3 read and write window. The surrounding terrain ring can receive
+writes.
+
+The extractor rejects missing sources, duplicate stages, tied feature
+start times and overlapping execution intervals for any two sources
+whose windows intersect. An external feature center within five chunks
+of the target could also touch the replay window and invalidates the
+control. The closest spawn feature was eleven chunks away in both runs.
+Compare each replay with its corresponding save and account separately
+for later activation. These records observe the chunk-level feature
+stage. They cannot timestamp individual tree attempts or recover the
+missing history of earlier unrecorded squares.
+
+## Observed pair
+
+All selected events in each run used one worker thread. The span runs
+from the earliest feature start to the latest feature completion and
+includes gaps. Ranks are zero-based.
+
+| Measurement | 01-frozen | 02-frozen |
+| --- | ---: | ---: |
+| Span in nanoseconds | 1,470,560,000 | 1,943,885,500 |
+| Minimum gap between consecutive visits in nanoseconds | 4,500 | 8,800 |
+| Rank of (3, −14) | 32 | 15 |
+| Rank of (3, −15) | 40 | 32 |
+| Rank of (2, −11) | 3 | 2 |
+| Rank of (2, −12) | 22 | 1 |
+
+Of the 1,176 pairs of centers, 287 reversed relative order, including 87
+whose potential write windows intersect. Intersecting windows alone do
+not show a change to the same state. The comparison in
+`evidence/summary.json` measures the final saves for nested squares.
+
+| Cumulative area | Changed blocks | Different block tick queues | Keys only in 01 | Keys only in 02 | Queues with reordered common keys |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Requested chunk | 509 | 1 | 98 | 161 | 1 |
+| 5 × 5 full | 11,996 | 24 | 3,498 | 3,369 | 20 |
+| 7 × 7 sources | 20,186 | 41 | 5,622 | 6,108 | 33 |
+| 9 × 9 write window | 20,547 | 51 | 5,719 | 6,173 | 34 |
+
+A tick key is the registry ID and absolute position within one queue.
+All shared block tick keys retained their delay and priority. The
+quart biomes, ordered postprocessing lists and fluid queues agreed
+throughout the 9 × 9. This pair measures variation. Attributing each
+change to a particular visit requires a separate replay.
+
+## Check the forest witnesses
+
+With a prior [isolated forest control](forest-26.3.md) and its terrain
+baseline, optionally compare the tick keys in the northern receiver
+(3, −15). Set `--forest` to the directory containing the three
+transcripts. This adds `northern_tick_runs` to the console result
+without changing the evidence.
+
+```powershell
+.\.venv\Scripts\python.exe -B test/vanilla/live263_order.py --verify --forest test/runs/live263/forest/v1
+```
+
+Both recordings put (3, −14) before (3, −15). Both saves had four oak
+logs starting at (57, 78, −223), air at (62, 79, −215) and litter
+state 33698 at (55, 78, −225). The isolated south-first transcript
+`reversed` matched the first 192 consecutive block tick keys of the
+336 stored at (3, −15). The first eight came from the southern source
+in that transcript, followed by 184 from the northern source. All
+192 requested delays were one and all saved delays and priorities were
+zero. The other two transcripts produced no contiguous match joining
+both sources. This comparison concerns the same ordered keys, without
+assuming that every scheduled tick has unique provenance.
+
+The pair (2, −11) and (2, −12) reversed order. Both saves retained five
+birch logs at X 34, Z −176 from Y 89 through 93 and leaf state 326
+at (34, 92, −177). A change in visit order need not change a particular
+tree.
