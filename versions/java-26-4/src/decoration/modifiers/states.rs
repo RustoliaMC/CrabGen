@@ -32,7 +32,8 @@ pub(super) const ADJACENT_CANE: u32 = 1 << 16;
 pub(super) const MANGROVE: u32 = 1 << 17;
 const CORALS: u32 = 1 << 18;
 
-const TAGS: [(&str, u32); 11] = [
+const TAGS: [(&str, u32); 12] = [
+    ("nylium", 1 << 19),
     ("supports_mangrove_propagule", MANGROVE),
     ("corals", CORALS),
     ("replaceable", REPLACEABLE),

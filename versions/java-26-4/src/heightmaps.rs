@@ -19,7 +19,9 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
+mod maps256;
 mod predicates;
+pub(crate) use maps256::Maps256;
 
 use crabgen_data::blocks::StateId;
 pub use predicates::Predicates;

@@ -127,6 +127,13 @@ impl Biomes {
         find(name)
     }
 
+    /// Sample one unzoomed biome at absolute block coordinates with a fresh tie cursor.
+    /// Structure checks should align X and Z to quart boundaries before calling.
+    #[must_use]
+    pub fn noise(&self, [x, _, z]: [i32; 3]) -> BiomeId {
+        self.rows[self.resolver.cursor().sample(self.axes(x, z))]
+    }
+
     pub(super) fn axes(&self, x: i32, z: i32) -> [f32; 6] {
         let sample =
             |noise: &NormalNoise| noise.sample_2d(f64::from(x) * 0.25, f64::from(z) * 0.25);

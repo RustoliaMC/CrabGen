@@ -131,16 +131,28 @@ impl Decoration {
     ///
     /// Rejects unresolved IDs, malformed entries or cyclic precedence rules.
     pub fn overworld(data: &DataPack) -> Result<Self, Error> {
+        Self::profile(data, "is_overworld")
+    }
+
+    pub(crate) fn nether(data: &DataPack) -> Result<Self, Error> {
+        Self::profile(data, "is_nether")
+    }
+
+    pub(super) fn end(data: &DataPack) -> Result<Self, Error> {
+        Self::profile(data, "is_end")
+    }
+
+    fn profile(data: &DataPack, tag: &'static str) -> Result<Self, Error> {
         let mut masks: BTreeMap<_, _> = keys(data, "data/minecraft/worldgen/biome/")
             .map(|name| (name, 0_u64))
             .collect();
         // In this pinned version the tag lists the exact first-occurrence
         // order of the climate report, including its otherwise rare biomes.
-        let overworld = data.json("data/minecraft/tags/worldgen/biome/is_overworld.json")?;
-        let biomes = overworld["values"]
+        let table = data.json(&format!("data/minecraft/tags/worldgen/biome/{tag}.json"))?;
+        let biomes = table["values"]
             .as_array()
             .filter(|list| (1..=64).contains(&list.len()))
-            .ok_or(Error::Field("is_overworld"))?;
+            .ok_or(Error::Field(tag))?;
         let mut graph = Graph::default();
         for (index, name) in biomes.iter().enumerate() {
             let id = name.as_str().ok_or(Error::Field("biome"))?;

@@ -25,6 +25,7 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 
 mod city;
+mod end_crystal;
 mod hut;
 mod mansion;
 mod settlement;

@@ -45,6 +45,7 @@ impl Terrain {
             air: state("air")?,
             lava: state("lava")?,
             bedrock: state("bedrock")?,
+            solid: state("netherrack")?,
             blocks,
             biomes,
             base: BlendedNoise::new(&mut LegacyRandom::new(seed), parameters(data)?)?,

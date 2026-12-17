@@ -126,6 +126,7 @@ fn draw(random: &mut Random, low: i32, high: i32) -> Result<i32, Error> {
 #[derive(Debug)]
 pub(super) enum Count {
     Constant(i32),
+    Biased(i32, i32),
     Uniform(i32, i32),
     Clamped {
         source: (i32, i32),
@@ -180,10 +181,22 @@ impl Count {
         Ok(count)
     }
 
+    pub(super) fn nether(value: &Value) -> Result<Self, Error> {
+        if value["type"] != "minecraft:biased_to_bottom" {
+            return Self::parse(value);
+        }
+        let (low, high) = bounds(value)?;
+        if low < 0 || high > 256 {
+            return Err(Error::Field("biased count"));
+        }
+        Ok(Self::Biased(low, high))
+    }
+
     fn range(&self) -> (i32, i32) {
         match *self {
             Self::Constant(n) => (n, n),
             Self::Uniform(low, high)
+            | Self::Biased(low, high)
             | Self::Clamped {
                 min: low,
                 max: high,
@@ -200,6 +213,10 @@ impl Count {
     pub(super) fn sample(&self, random: &mut Random) -> Result<i32, Error> {
         match *self {
             Self::Constant(n) => Ok(n),
+            Self::Biased(low, high) => {
+                let limit = draw(random, low, high)?;
+                draw(random, low, limit)
+            }
             Self::Uniform(low, high) => draw(random, low, high),
             Self::Clamped {
                 source: (low, high),
@@ -227,23 +244,27 @@ pub(super) enum Height {
     VeryBiased(i32, i32, i32),
 }
 
-fn anchor(value: &Value) -> Result<i32, Error> {
+fn anchor(value: &Value, [bottom, top]: [i32; 2]) -> Result<i32, Error> {
     match (
         value.get("absolute"),
         value.get("above_bottom"),
         value.get("below_top"),
     ) {
         (Some(n), None, None) => small(n),
-        (None, Some(n), None) => Ok(-64 + small(n)?),
-        (None, None, Some(n)) => Ok(319 - small(n)?),
+        (None, Some(n), None) => Ok(bottom + small(n)?),
+        (None, None, Some(n)) => Ok(top - small(n)?),
         _ => Err(Error::Field("height anchor")),
     }
 }
 
 impl Height {
     pub(super) fn parse(value: &Value) -> Result<Self, Error> {
-        let low = anchor(&value["min_inclusive"])?;
-        let high = anchor(&value["max_inclusive"])?;
+        Self::parse_in(value, [-64, 319])
+    }
+
+    pub(super) fn parse_in(value: &Value, bounds: [i32; 2]) -> Result<Self, Error> {
+        let low = anchor(&value["min_inclusive"], bounds)?;
+        let high = anchor(&value["max_inclusive"], bounds)?;
         if high < low {
             return Err(Error::Field("height bounds"));
         }

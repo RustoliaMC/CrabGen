@@ -85,6 +85,7 @@ pub struct Terrain {
     air: StateId,
     lava: StateId,
     bedrock: StateId,
+    solid: StateId,
     blocks: BlockRegistry,
     biomes: Biomes,
     base: BlendedNoise,
