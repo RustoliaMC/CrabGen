@@ -181,10 +181,10 @@ impl<W: OreWorld, F: FnMut(&mut W, Effect) -> Result<(), Error>> Placement<'_, W
             if let Some(previous) = original {
                 if self.source(state)? {
                     sources.insert(at);
-                } else if let Some(spike) = catalog.spikes.get(&state) {
+                } else if let Some(logged) = catalog.neighbor(state)?.logged {
                     if self.source(previous)? {
                         if catalog.states.get(previous)?.has(states::WATER_SOURCE) {
-                            self.log_spike(at, spike.logged)?;
+                            self.waterlog(at, logged)?;
                         }
                     } else {
                         pending.push(at);

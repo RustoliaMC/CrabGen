@@ -10,12 +10,14 @@ biomes](density-26.4.md), [terrain with carving](terrain-26.4.md),
 establishes full save parity. For worker-count checks, see the
 [terrain benchmark and opt-in tests](scheduler.md#terrain-benchmark). Use the
 [isolated terrain checkpoint](proto.md) to test stock continuation and
-restart at the boundary before decoration.
+restart at the boundary before decoration. For [decorated save trials](decorated.md),
+compare offline before starting vanilla on a copy with distinct chunk counters.
 
 For structure diagnostics, compare [random spread placement](placement.md),
 [stronghold positions](rings.md) and [density adjustments](beardifier.md)
 separately. For the in-memory encoder, compare [terrain record fields](terrain-records.md)
-and ordered postprocessing lists. Compare [jigsaw geometry](jigsaw.md)
+and ordered postprocessing lists. Reconstruct and compare each
+[full terrain record](complete-records.md), including light and scheduled work. Compare [jigsaw geometry](jigsaw.md)
 with [strongholds](stronghold.md), [ruined portals](portals.md) and
 [mansions](mansions.md) before any structure processors run.
 Check [fresh references and density](structure-inputs.md) against both
@@ -26,6 +28,7 @@ Compare [mineshaft child tags and packed references](mineshafts.md) before
 interpreting spawner changes in stopped saves. Replay the
 [mineshaft writes and effects](mineshaft-blocks.md) on clipped targets.
 Test [ocean monument rooms and water updates](monument-blocks.md).
+Check [shipwreck and cold ruin rotations, archaeology and markers](marine-blocks.md).
 Replay [template placement](template-blocks.md) across every sulfur spring rotation
 and check the igloo surface samples, occupants, block entities and saved pieces.
 Check [mineshafts with monster rooms](neighborhood.md#interleaving-mineshafts)
@@ -51,6 +54,8 @@ in isolation and after the combined pass. Compare [initial lighting](light.md) a
 a fresh stock relight of identical block states and retain the separate
 comparison with the stored light arrays. Verify [fresh POI records](poi.md)
 against stock section encoding and the occupied and absent slots of stopped saves.
+Test [initial group selection, walking and retries](population.md) separately
+from species rules, UUID assignment and [entity persistence](entities.md).
 
 Use the [shared scheduler comparison](scheduler.md#evidence) to check
 one region and concurrent worlds against a serial in-memory reference.

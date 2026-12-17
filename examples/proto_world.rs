@@ -21,9 +21,8 @@ use crabgen_nbt::{Document, Limits, encode, encode_gzip};
 use std::{
     error::Error,
     fs::{self, File},
-    io::{self, Write},
-    path::{Path, PathBuf},
-    time::{SystemTime, UNIX_EPOCH},
+    io::Write,
+    path::PathBuf,
 };
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
@@ -34,28 +33,7 @@ struct Args {
     data: PathBuf,
 }
 
-fn new_world() -> Result<PathBuf> {
-    let mut parent = Path::new(env!("CARGO_MANIFEST_DIR")).canonicalize()?;
-    for name in ["test", "runs", "proto-dev"] {
-        parent.push(name);
-        match fs::create_dir(&parent) {
-            Ok(()) => (),
-            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => (),
-            Err(e) => return Err(e.into()),
-        }
-        let metadata = parent.symlink_metadata()?;
-        if !metadata.is_dir() || metadata.is_symlink() || parent.canonicalize()? != parent {
-            return Err(format!("expected an ordinary directory at {}", parent.display()).into());
-        }
-    }
-
-    let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-    let trial = parent.join(format!("run-{stamp}-{}", std::process::id()));
-    fs::create_dir(&trial)?;
-    let world = trial.join("world");
-    fs::create_dir(&world)?;
-    Ok(world)
-}
+mod support;
 
 fn record(
     settings: WorldSettings,
@@ -109,7 +87,7 @@ fn main() -> Result<()> {
     let mut worker = source.worker();
     // The unadorned surface at the center of chunk (1004, 1020) is Y=70.
     let metadata = fresh::metadata(settings, "CrabGen terrain probe", [16_072, 70, 16_328])?;
-    let world = new_world()?;
+    let world = support::new_world("proto-dev")?;
     let folder = world.join(save::OVERWORLD).join("region");
     fs::create_dir_all(&folder)?;
     let file = ChunkPos::new(1004, 1020).region().file_name();

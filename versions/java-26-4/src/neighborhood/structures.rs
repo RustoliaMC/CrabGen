@@ -21,11 +21,20 @@ pub struct ChestMinecart {
     pub loot_seed: i64,
 }
 
+/// A monument guardian with its original region-stream spawn traits.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ElderGuardian {
+    /// Base position. X and Z acquire a half-block offset when serialized.
+    pub at: [i32; 3],
+    /// Shared living mob finalization draws.
+    pub traits: crate::spawn_traits::SpawnTraits,
+}
+
 impl DecorationChunk {
     /// Elder guardian spawn requests in generation order. X and Z
     /// refer to the center of the block. Y is the integer base height.
     #[must_use]
-    pub fn elder_guardians(&self) -> &[[i32; 3]] {
+    pub fn elder_guardians(&self) -> &[ElderGuardian] {
         &self.pending.guardians
     }
 
@@ -152,7 +161,11 @@ fn monument_effect(
             .map_err(|_| Error::Effect(at)),
         Effect::ElderGuardian(at) => {
             let index = world.index(at[0], at[2]).ok_or(Error::Effect(at))?;
-            world.chunks[index].pending.guardians.push(at);
+            let traits = crate::spawn_traits::SpawnTraits::draw(&mut world.region);
+            world.chunks[index]
+                .pending
+                .guardians
+                .push(ElderGuardian { at, traits });
             Ok(())
         }
     }

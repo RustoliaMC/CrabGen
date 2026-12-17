@@ -1,6 +1,6 @@
 # Template placement and igloos in Java Edition 26.4
 
-The [template reader](templates.md) preserves raw palette and block records. [Template placement](../../versions/java-26-4/src/template_blocks.rs) prepares them for live writes. The first supported paths are stock Overworld igloos and sulfur spring templates.
+The [template reader](templates.md) preserves raw palette and block records. [Template placement](../../versions/java-26-4/src/template_blocks.rs) prepares them for live writes. Supported paths include stock Overworld igloos, sulfur spring templates, [shipwrecks and cold ocean ruins](marine-blocks.md).
 
 ## Preparing templates
 
@@ -15,7 +15,7 @@ The provider precomputes all mirror and rotation combinations for each template 
 1. `PaletteSource::Origin` seeds a local legacy generator from the translated origin. `PaletteSource::Decoration` draws directly from the caller's stream.
 2. The per-block `Processor::process` hook sees the unchanged local input and the current block with transformed coordinates. A false result omits the block. Unless a processor requests `entire_piece()`, the initial clip excludes out-of-range inputs. Each `finish` hook receives the retained originals and mutable processed list before writes begin. The provided `Ignore` implementation accepts the named `minecraft:block_ignore` processor and returns `Error::Processor` for other names.
 3. Apply the final clip, mirror and rotation. A block carrying NBT gets a temporary barrier followed by its actual state. The sink receives `BlockEntity` immediately, including any template container seed. The later `Changed` request follows shape reconciliation.
-4. With waterlogging enabled, restore water to eligible sulfur spikes from the original source or neighboring sources. Water introduced by the template is excluded from neighbor sourcing.
+4. With waterlogging enabled, restore water to eligible spikes, stairs, slabs, fences, trapdoors and chests from the original source or neighboring sources. Water introduced by the template is excluded from neighbor sourcing.
 5. Unless `known_shape` is set, visit exposed faces along each axis, then update each placed block in order. The sink receives explicit ticks and `Neighbors` notifications. Caller-owned scheduling handles duplicate suppression.
 6. For supported template entities the sink receives a transformed anchor and payload with updated position and rotation and the original UUID removed.
 
@@ -29,7 +29,7 @@ Each segment samples the first-free `WorldSurfaceWg` height at its rotated refer
 
 ## Scope
 
-The shape rules cover tested igloo and spring cases, including snow on grass, sulfur spikes, potent sulfur, water and lava. Additional blocks and surrounding materials can need other neighbor rules. The current liquid restoration path is specific to sulfur spikes. The entity path supports villager and zombie villager placement requests. The caller owns block entity loading, entity insertion and persistence, loot application, tick scheduling and any later simulation. Other processor implementations, complete neighbor simulation, serialized entity parity and final decorated saves remain separate work.
+The shape rules cover tested snow on grass, sulfur spikes, potent sulfur, water, lava, stairs, wooden fences, doors and gravity block cases. Additional blocks and surrounding materials can need other neighbor rules. Template entities support villager and zombie villager placement requests. Marine data markers emit loot and drowned requests separately. The caller owns block entity loading, entity insertion and persistence, loot application, tick scheduling and any later simulation. Other processor implementations, complete neighbor simulation, serialized entity parity and final decorated saves remain separate work.
 
 ## Reproduce the comparison
 

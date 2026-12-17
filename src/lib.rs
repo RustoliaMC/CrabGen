@@ -2,6 +2,7 @@
 
 pub mod action;
 pub mod benchmark;
+pub mod decorated;
 pub mod palette;
 pub mod profile;
 pub mod save;

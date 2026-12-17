@@ -1,5 +1,6 @@
 //! Shared collision and neighbor rules for the two initial placement paths.
 
+use super::marine::Neighbor;
 use super::{BTreeMap, BTreeSet, BlockRegistry, DataPack, Error, StateId, states};
 
 #[derive(Clone, Copy, Debug)]
@@ -13,6 +14,8 @@ pub(super) struct Spike {
 
 #[derive(Debug)]
 pub(super) struct Catalog {
+    pub air: StateId,
+    neighbors: Box<[Neighbor]>,
     pub states: states::States,
     pub barrier: StateId,
     pub water: StateId,
@@ -34,6 +37,7 @@ impl Catalog {
         let mut spikes = BTreeMap::new();
         let mut snowy = BTreeMap::new();
         let mut full = Vec::with_capacity(registry.state_count());
+        let mut neighbors = Vec::with_capacity(registry.state_count());
         let mut loot = BTreeSet::new();
         let state = |key| registry.default_state(key).ok_or(Error::Field(key));
         for raw in (0..=u16::MAX).take(registry.state_count()) {
@@ -43,6 +47,7 @@ impl Catalog {
             // Template ordering uses a fixed full collision cube. Both
             // support faces can also be sturdy on a shorter shape.
             let info = states.get(id)?;
+            neighbors.push(Neighbor::new(registry, id, info)?);
             full.push(match name {
                 "honey_block" | "mud" | "soul_sand" | "snow" => false,
                 "chorus_flower" => true,
@@ -78,6 +83,8 @@ impl Catalog {
         }
         let geyser = |value| registry.state_id("potent_sulfur", [("potent_sulfur_state", value)]);
         Ok(Self {
+            air: state("air")?,
+            neighbors: neighbors.into_boxed_slice(),
             states,
             spikes,
             snowy,
@@ -104,6 +111,13 @@ impl Catalog {
             .get(usize::from(id.get()))
             .copied()
             .ok_or(Error::Field("state"))
+    }
+
+    pub(super) fn neighbor(&self, id: StateId) -> Result<Neighbor, Error> {
+        self.neighbors
+            .get(usize::from(id.get()))
+            .copied()
+            .ok_or(Error::Field("neighbor"))
     }
 }
 

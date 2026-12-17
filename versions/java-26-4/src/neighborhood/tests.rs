@@ -448,7 +448,7 @@ fn check_square_chunk(
             assert_eq!(chunk.elder_guardians().len(), count);
             for guardian in chunk.elder_guardians() {
                 let at = std::array::from_fn(|_| i32::from_be_bytes(take(input)));
-                assert_eq!(*guardian, at);
+                assert_eq!(guardian.at, at);
             }
         }
     }

@@ -18,7 +18,7 @@ fn offset(at: Pos, step: Pos) -> Pos {
 }
 
 impl<W: OreWorld, F: FnMut(&mut W, Effect) -> Result<(), Error>> Placement<'_, W, F> {
-    pub(super) fn log_spike(&mut self, at: Pos, logged: StateId) -> Result<(), Error> {
+    pub(super) fn waterlog(&mut self, at: Pos, logged: StateId) -> Result<(), Error> {
         self.world.set_block(at, logged)?;
         (self.sink)(
             self.world,
@@ -50,9 +50,9 @@ impl<W: OreWorld, F: FnMut(&mut W, Effect) -> Result<(), Error>> Placement<'_, W
                 let catalog = &self.template.catalog;
                 if let Some(source) = found {
                     if catalog.states.get(source)?.has(states::WATER_SOURCE)
-                        && let Some(spike) = catalog.spikes.get(&self.read(at)?)
+                        && let Some(logged) = catalog.neighbor(self.read(at)?)?.logged
                     {
-                        self.log_spike(at, spike.logged)?;
+                        self.waterlog(at, logged)?;
                     }
                 } else {
                     next.push(at);
@@ -154,7 +154,7 @@ impl<W: OreWorld, F: FnMut(&mut W, Effect) -> Result<(), Error>> Placement<'_, W
             };
             return Ok(catalog.geyser[variant]);
         }
-        Ok(state)
+        self.marine_shape(at, state, step, other)
     }
 
     fn spike(&mut self, at: Pos, state: StateId, step: Pos) -> Result<StateId, Error> {

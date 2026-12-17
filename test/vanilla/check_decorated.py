@@ -1,0 +1,194 @@
+"""Audit Rust decoration trials offline and optionally reload isolated copies twice."""
+import argparse
+from collections import Counter
+import hashlib
+import io
+import zlib
+import json
+import os
+from pathlib import Path
+import re
+import tempfile
+
+import nbtlib
+import numpy as np
+
+import compare
+from vanilla import ROOT, SHA256, Console, batches
+from check_proto import GENERATION, require
+
+
+BASE = ROOT.parent / "runs/decorated-dev"
+DIM = Path("dimensions/minecraft/overworld")
+
+
+def profile(world):
+    generation = nbtlib.load(world / GENERATION)
+    settings = generation["data"]
+    seed = int(settings["seed"])
+    require(seed in (0, 12345) and generation["DataVersion"] == 5136, "Wrong trial profile")
+    return seed, bool(settings["generate_structures"])
+
+
+def audit(world):
+    require(BASE.resolve() == BASE and world == world.resolve()
+            and world.parent.parent.samefile(BASE) and world.name == "world"
+            and re.fullmatch(r"run-\d+-\d+", world.parent.name),
+            "Expected a fresh decorated_world fixture in test/runs/decorated-dev")
+    level = nbtlib.load(world / "level.dat")["Data"]
+    require(level["LevelName"] == "CrabGen decoration probe" and level["DataVersion"] == 5136,
+            "Wrong level metadata")
+    seed, structures = profile(world)
+    first = -16 if seed == 0 else 1008
+    print(f"Seed {seed}, structures {structures}, chunks {first} through {first+31}", flush=True)
+    return first
+
+
+def difference(world, reference, first, report):
+    require(profile(world) == profile(reference), "Generation settings differ")
+    fields, transitions, coordinates = Counter(), Counter(), {}
+    totals = Counter()
+    examples = []
+    for z in range(first, first + 32):
+        for x in range(first, first + 32):
+            ids = {}
+            left, a = compare.chunk(world, (x, z), 5136, ids)
+            right, b = compare.chunk(reference, (x, z), 5136, ids)
+            changed = [k for k in a.keys() | b.keys() if a.get(k) != b.get(k)]
+            for name, values, target in zip(("blocks", "biomes"), left, right, strict=True):
+                diff = np.flatnonzero(values != target)
+                if diff.size:
+                    changed.append(name)
+                    totals[name] += int(diff.size)
+                    names = list(ids)
+                    for i in diff:
+                        before, after = names[values[i]], names[target[i]]
+                        transitions[f"{name} {before} -> {after}"] += 1
+                        if len(examples) < 24:
+                            y, h = divmod(int(i), 256)
+                            examples.append([16 * x + h % 16, y - 64, 16 * z + h // 16, before, after])
+            if changed:
+                fields.update(changed)
+                coordinates[f"{x},{z}"] = sorted(changed)
+    result = dict(first=first, chunks=1024, cells=1024 * 98304, blocks=totals["blocks"],
+                  biomes=totals["biomes"], different_chunks=fields, transitions=transitions,
+                  examples=examples, coordinates=coordinates)
+    with report.open("x", encoding="utf8") as out:
+        json.dump(result, out, indent=2, sort_keys=True)
+    print("Comparison", report, totals, fields, flush=True)
+    return result
+
+
+def counter(x, z, first):
+    return 987654321 + (x - first) + (z - first) * 32
+
+
+def witness(world, file, first):
+    """Tag each terrain record in the copy to detect silent regeneration."""
+    rx, rz = map(int, file.stem.split(".")[1:])
+    raw = bytearray(8192)
+    for z in range(first, first+32):
+        for x in range(first, first+32):
+            if (x // 32, z // 32) != (rx, rz):
+                continue
+            chunk = compare.read(world / DIM / "region", x, z)
+            chunk["InhabitedTime"] = nbtlib.Long(counter(x, z, first))
+            buf = io.BytesIO()
+            chunk.write(buf)
+            body = b"\x02" + zlib.compress(buf.getvalue())
+            record = len(body).to_bytes(4, "big") + body
+            sectors = (len(record) + 4095) // 4096
+            require(sectors <= 255, "External data in witness")
+            slot = 4 * (x % 32 + 32 * (z % 32))
+            raw[slot:slot+4] = (len(raw)//4096 * 256 + sectors).to_bytes(4, "big")
+            raw.extend(record.ljust(sectors * 4096, b"\0"))
+    return raw
+
+
+def launch(folder, command, seed, first, iteration):
+    server = Console(folder, command)
+    try:
+        server.wait(r"Done \(", 180)
+        server.send("tick freeze")
+        server.wait("The game is frozen", 15)
+        server.send("seed")
+        require(int(server.wait(r"Seed: \[?(-?\d+)", 20)[1]) == seed, "Seed fallback")
+        before = server.clock()
+        for i, batch in enumerate(batches([(first, first+31)] * 2)):
+            server.load(i, *batch)
+        # Explicitly request a neighbor as well. The first load can already
+        # have generated it while satisfying the border dependencies.
+        server.load(4, first+32, first, first+32, first)
+        server.send("save-all flush")
+        server.wait("Saved the game", 120)
+        require(before == server.clock(), "Unexpected gameplay ticks")
+    finally:
+        server.close()
+    log = folder / f"start-{iteration}.log"
+    server.path.rename(log)
+    require(not re.search(r"/ERROR|/FATAL|recovering|corrupt|failed to (?:read|load|save)|upgrading",
+                          log.read_text(encoding="utf8"), re.I), f"Inspect stock log {log}")
+
+
+def trial(source, folder, first, args):
+    require(hashlib.sha256(args.jar.read_bytes()).hexdigest() == SHA256, "Wrong 26.4 JAR")
+    world = folder / "world"
+    command = [args.java, "-XX:ActiveProcessorCount=3", "-Xmx3G", "-jar", args.jar.resolve(), "nogui"]
+    files = [source/"level.dat", source/GENERATION]
+    for store in ("region", "poi", "entities"):
+        files.extend((source/DIM/store).glob("r.*.mca"))
+    for file in files:
+        require(file.resolve() == file and file.is_file(), f"Expected ordinary file {file}")
+        target = world / file.relative_to(source)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        body = (witness(source, file, first) if args.witness and file.parent.name == "region"
+                else file.read_bytes())
+        with target.open("xb") as out:
+            out.write(body)
+    (folder/"eula.txt").write_text("eula=true\n")
+    (folder/"server.properties").write_text(
+        "server-ip=127.0.0.1\nserver-port=0\nwhite-list=true\npause-when-empty-seconds=-1\n"
+        "level-type=minecraft:normal\nlevel-seed=-9999\n")
+    for iteration in (1, 2):
+        print("Stock trial", folder, iteration, flush=True)
+        launch(folder, command, profile(source)[0], first, iteration)
+        compare.region.cache_clear()
+        require(compare.canonical(nbtlib.load(world / GENERATION)) ==
+                compare.canonical(nbtlib.load(source / GENERATION)), "Generation settings changed")
+        compare.chunk(world, (first+32, first), 5136, {})
+        for z in range(first, first+32):
+            for x in range(first, first+32):
+                terrain = compare.read(world / DIM / "region", x, z)
+                require(terrain.get("isLightOn") == 1, f"Unlit {x},{z}")
+                if args.witness:
+                    require(terrain["InhabitedTime"] == counter(x, z, first), f"Discarded {x},{z}")
+        difference(source, world, first, folder / f"after-{iteration}.json")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("world", type=Path)
+    parser.add_argument("reference", type=Path, help="Stopped 512-block trial of the same profile")
+    parser.add_argument("--exact", action="store_true", help="Fail if any compared fields differ")
+    parser.add_argument("--jar", type=Path, default=ROOT / "vanilla26.4server.jar")
+    parser.add_argument("--java", default=str(Path(os.environ["JAVA_HOME"]) / "bin/java")
+                        if "JAVA_HOME" in os.environ else "java")
+    parser.add_argument("--accept-eula", action="store_true",
+                        help="Accept https://www.minecraft.net/eula and run stock on a private copy")
+    parser.add_argument("--witness", action="store_true",
+                        help="Set distinct inhabited times in the copy and verify their survival")
+    args = parser.parse_args()
+    if args.witness and not args.accept_eula:
+        parser.error("--witness requires --accept-eula")
+    world = args.world.absolute()
+    first = audit(world)
+    folder = Path(tempfile.mkdtemp(prefix="comparison-", dir=BASE))
+    result = difference(world, args.reference, first, folder / "offline.json")
+    if args.exact:
+        require(not result["different_chunks"], "Unexpected repeatability differences")
+    if args.accept_eula:
+        trial(world, folder, first, args)
+
+
+if __name__ == "__main__":
+    main()

@@ -35,7 +35,7 @@ pub struct FluidTick {
 
 #[derive(Debug, Default)]
 pub(super) struct Pending {
-    pub(super) guardians: Vec<[i32; 3]>,
+    pub(super) guardians: Vec<super::ElderGuardian>,
     pub(super) minecarts: Vec<super::ChestMinecart>,
     pub(super) entities: BTreeMap<[i32; 3], Compound>,
     pub(super) marks: Vec<[i32; 3]>,
