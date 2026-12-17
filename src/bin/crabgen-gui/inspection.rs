@@ -157,11 +157,8 @@ pub(super) fn verify(form: &mut crate::form::Form, summary: &inspection::Report)
     if let [result] = summary.results.as_slice() {
         form.verify_dimension = result.dimension;
     }
-    if let Some(area) = summary.area
-        && area.shape() == crabgen::selection::Shape::Square
-    {
-        form.side = area.dimensions()[0].to_string();
-        [form.x, form.z] = area.center().map(|n| n.to_string());
+    if let Some(area) = summary.area {
+        form.show_area(area);
     }
 }
 

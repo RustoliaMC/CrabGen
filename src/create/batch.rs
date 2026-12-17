@@ -203,7 +203,7 @@ fn estimate(job: &super::Request, workers: usize) -> Result<u64, super::Error> {
     };
     let mut mib = 512 + grid(&trial.plan);
     for (_, area) in job.additional() {
-        mib += grid(&area.plan()?);
+        mib += grid(&super::ChunkPlan::from(area));
     }
     u64::try_from(workers)
         .ok()

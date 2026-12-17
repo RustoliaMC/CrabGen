@@ -7,12 +7,24 @@ import unittest
 from nbtlib import Long
 
 import compare
-from check_decorated import DIM, check_log, compare_entities, compare_residents, counter, planned_area, witness
+from check_decorated import DIM, check_log, circle_targets, compare_entities, compare_residents, counter, planned_area, witness
 from vanilla import DIMENSIONS, SHA256
 from test_roundtrip import terrain, write_slot
 
 
 class DecoratedTests(unittest.TestCase):
+    def test_circle_selects_only_positive_area_intersections(self):
+        plan = dict(area=[[-4, 3], [-4, 3]], side=128, center=[0, 0])
+        target = circle_targets(plan)
+        self.assertEqual(len(target), 60)
+        self.assertNotIn((-4, -4), target)
+        self.assertIn((-4, -3), target)
+        # A corner at three and four chunks is tangent to a radius of five.
+        plan.update(area=[[-5, 4], [-5, 4]], side=160)
+        self.assertNotIn((3, 4), circle_targets(plan))
+        plan.update(area=[[-1, -1], [-1, -1]], side=1, center=[-1, -1])
+        self.assertEqual(circle_targets(plan), {(-1, -1)})
+
     def test_negative_chunk_witness_preserves_original(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)

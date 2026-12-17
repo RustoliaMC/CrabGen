@@ -27,7 +27,7 @@ as a path.
 | `crabgen inspect <world> --inventory [--dimension <name>] [--limit <n>]` | Inventory saved terrain, entity and POI records in all dimensions or just one. |
 | `crabgen inspect <world> --scan --region <x> <z> [options]` | Check the 1,024 chunk slots in one region. |
 | `crabgen inspect <world> --scan <selection-options> [options]` | Inspect a shaped selection and report missing terrain. |
-| `crabgen verify <world> <side> [<center-x> <center-z>] --seed <number> [--dimension <name>] [--preset <name>] [--no-structures]` | Check a selected square of full chunks and report record counts. |
+| `crabgen verify <world> <side> [<center-x> <center-z>] --seed <number> [--shape <name>] [--depth <z-length>] [--dimension <name>] [--preset <name>] [--no-structures]` | Check selected full chunks and report record counts. |
 | `crabgen trim <world> <selection-options> [options]` | Preview removal of eligible chunks in one dimension. Defaults to outside the selection. |
 | `crabgen compact <world> [options]` | Preview reclaiming space across one dimension while retaining all records. |
 | `crabgen recover <world> [--confirm-recovery]` | Check for an interrupted maintenance operation or explicitly resolve it. |
@@ -77,8 +77,8 @@ Shapes other than rectangle and ellipse need equal framing extents. Do
 not combine anchor types. Polygons point north. Count each chunk with
 positive overlap once, excluding mere edge or corner contact. The
 [geometry rules](../project/selection.md) describe rounding and exact
-membership. Shape planning is read-only. Current creation, benchmark
-and verification commands still use positional square sizes in blocks.
+membership. Shape planning is read-only. Creation and verification use the same shapes
+with positional sizes in whole blocks. The benchmark uses squares.
 
 ```sh
 crabgen plan --shape ellipse --radii 5c 3c --center -512 -16
@@ -170,6 +170,8 @@ crabgen create my-world 512 --data test/runs/data-dev/26.4 --seed 0 --threads 4
 crabgen create three-world 256 --seed 12345 --nether 128 0 0 --end 128 0 0 --data test/runs/data-dev/26.4 --threads 2
 crabgen verify three-world 128 --dimension end --seed 12345
 crabgen create flat-world 128 --data test/runs/data-dev/26.4 --seed 12345 --preset superflat
+crabgen create island 128 --shape circle --seed 12345 --preset superflat --nether 112 0 0 --nether-shape ellipse --nether-depth 80 --end 128 0 0 --end-shape star --data test/runs/data-dev/26.4
+crabgen verify island 112 --shape ellipse --depth 80 --dimension nether --seed 12345 --preset superflat
 crabgen create distant 512 16384 16384 --data test/runs/data-dev/26.4 --seed 12345 --spawn-at-center --name "Distant Pilot" --threads 4
 ```
 
@@ -177,8 +179,11 @@ crabgen create distant 512 16384 16384 --data test/runs/data-dev/26.4 --seed 123
 |---|---|
 | `<world>` | New world directory below an existing parent on a local filesystem supporting hard links. An existing destination is refused even if empty. |
 | `<side> [<center-x> <center-z>]` | Same block coordinates and rounding as `plan`. Defaults to center (0, 0). At most 32 intersected chunks on each axis with space for eleven dependency chunks per edge. A 512-block side requires chunk-aligned centers. |
-| `--nether <side> <x> <z>` | Add a Nether square in Nether blocks. Supply all three integers once. Off by default. |
-| `--end <side> <x> <z>` | Add an End square in End blocks. Supply all three integers once. Off by default. |
+| `--shape <name>` | Any of the [nine shapes](#shapes-and-saved-worlds). The default is square. The side gives the full X width. |
+| `--depth <blocks>` | Full Z length for rectangle or ellipse. Defaults to the width. |
+| `--nether-shape`, `--nether-depth`, `--end-shape`, `--end-depth` | Apply those options independently to an enabled dimension. |
+| `--nether <side> <x> <z>` | Add a Nether selection in Nether blocks. Supply all three integers once. Off by default. |
+| `--end <side> <x> <z>` | Add an End selection in End blocks. Supply all three integers once. Off by default. |
 | `--data <path>` | Required cache prepared with `--reports`. |
 | `--seed <value>` or `--random-seed` | Choose exactly one. Same signed number, text and blank rules as `plan`. Prints the resolved seed before generation. |
 | `--name <text>` | Display name, default `CrabGen world`. Rejects blank names or more than 65,535 Java modified UTF-8 bytes. |
@@ -206,7 +211,7 @@ hardcore on startup. Use matching server settings to retain those choices.
 crabgen create flat-lab 64 --seed 12345 --preset superflat --data test/runs/data-dev/26.4 --game-mode creative --difficulty normal --cheats --bonus-chest --spawn -4 -60 3 --border 256 0 0 --rule keep_inventory=true --rule spawn_mobs=false
 ```
 
-The positional square always selects the Overworld. Each optional square
+The positional area always selects the Overworld. Each optional area
 has the same size and bounds limits. The seed and structure setting apply
 to all three. There is no portal scaling. Omitting a dimension leaves its
 terrain for Minecraft to generate. Global spawn belongs to the Overworld.
@@ -342,7 +347,12 @@ is damaged or unsupported, preserve the original files and check your
 backups. No scan repairs, generates or removes chunks. See
 [inspection scope](../project/inspection.md) for validation limits.
 
-### Verify a full square
+### Verify selected full chunks
+
+Use the same `--shape` and `--depth` as for that dimension in `create`.
+Use the unprefixed options even when verifying the Nether or End.
+Only intersecting chunks need to be full. Verifying a circle as a square
+can fail at a corner that was saved at an earlier stage.
 
 For `verify`, select `--dimension overworld` (default), `--dimension nether`
 or `--dimension end`. Use the selected dimension's block coordinates. There

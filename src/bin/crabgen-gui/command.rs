@@ -1,6 +1,7 @@
 //! Canonical CLI replay of resolved desktop requests.
 
 use crabgen::action::{Request, Square};
+use crabgen::selection::{Selection, Shape};
 use std::path::Path;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,6 +67,26 @@ fn square(args: &mut Vec<String>, area: Square) {
     args.extend(area.center.map(|v| v.to_string()));
 }
 
+fn outline(args: &mut Vec<String>, prefix: &str, area: Selection) {
+    if area.shape() != Shape::Square {
+        args.extend([format!("--{prefix}shape"), area.shape().to_string()]);
+    }
+    let [width, depth] = area.dimensions();
+    if width != depth {
+        args.extend([format!("--{prefix}depth"), depth.to_string()]);
+    }
+}
+
+fn coordinates(args: &mut Vec<String>, area: Selection) {
+    square(
+        args,
+        Square {
+            side: area.dimensions()[0],
+            center: area.center(),
+        },
+    );
+}
+
 fn generator(
     args: &mut Vec<String>,
     seed: i64,
@@ -95,12 +116,22 @@ fn create_args(args: &mut Vec<String>, req: &crabgen::create::Request) -> Result
     crate::settings::arguments(args, &req.options, req.spawn);
     for (flag, area) in [("--nether", req.nether), ("--end", req.end)] {
         if let Some(area) = area {
+            outline(
+                args,
+                if flag == "--nether" {
+                    "nether-"
+                } else {
+                    "end-"
+                },
+                area,
+            );
             args.push(flag.into());
-            square(args, area);
+            coordinates(args, area);
         }
     }
+    outline(args, "", req.area);
     args.extend(["--".into(), path(&req.world)?.to_owned()]);
-    square(args, req.area);
+    coordinates(args, req.area);
     Ok(())
 }
 fn batch_args(
@@ -189,8 +220,9 @@ pub(super) fn arguments(request: &Request) -> Result<Vec<String>, &'static str> 
         } => {
             args.extend(["verify".into(), "--dimension".into(), dimension.to_string()]);
             generator(&mut args, *seed, *preset, *structures);
+            outline(&mut args, "", *area);
             args.extend(["--".into(), path(world)?.to_owned()]);
-            square(&mut args, *area);
+            coordinates(&mut args, *area);
         }
         Request::Versions => args.push("versions".into()),
     }
@@ -225,6 +257,42 @@ mod tests {
         opts
     }
 
+    fn shaped_request(area: Square, world: &Path) -> Request {
+        Request::Create(crabgen::create::Request {
+            area: Selection::centered(
+                Shape::Ellipse,
+                area.center,
+                crabgen::selection::Size::Dimensions([448, 256]),
+            )
+            .unwrap(),
+            world: world.to_owned(),
+            name: "L'été 🦀".into(),
+            threads: 3.try_into().unwrap(),
+            data: "../A cache".into(),
+            seed: i64::MIN,
+            preset: Preset::Superflat,
+            nether: Some(
+                Selection::centered(
+                    Shape::Rectangle,
+                    [-32, 48],
+                    crabgen::selection::Size::Dimensions([64, 128]),
+                )
+                .unwrap(),
+            ),
+            end: Some(
+                Selection::centered(
+                    Shape::Star,
+                    [1280, -64],
+                    crabgen::selection::Size::Side(128),
+                )
+                .unwrap(),
+            ),
+            structures: false,
+            spawn: crabgen::create::Spawn::Exact([-11, -60, 512]),
+            options: Box::new(custom()),
+        })
+    }
+
     #[test]
     fn replay_through_the_cli_parser() {
         let area = Square {
@@ -251,29 +319,15 @@ mod tests {
                 seeds: vec![i64::MIN, i64::MAX, 0],
                 threads: 3.try_into().unwrap(),
             },
-            Request::Create(crabgen::create::Request {
-                area,
-                world: world.clone(),
-                name: "L'été 🦀".into(),
-                threads: 3.try_into().unwrap(),
-                data: "../A cache".into(),
-                seed: i64::MIN,
-                preset: Preset::Superflat,
-                nether: Some(Square {
-                    side: 64,
-                    center: [-32, 48],
-                }),
-                end: Some(Square {
-                    side: 128,
-                    center: [1280, -64],
-                }),
-                structures: false,
-                spawn: crabgen::create::Spawn::Exact([-11, -60, 512]),
-                options: Box::new(custom()),
-            }),
+            shaped_request(area, &world),
             Request::Inspect(world.clone()),
             Request::Verify {
-                area,
+                area: Selection::centered(
+                    Shape::Circle,
+                    area.center,
+                    crabgen::selection::Size::Side(area.side),
+                )
+                .unwrap(),
                 world,
                 seed: i64::MIN,
                 dimension: Dimension::End,

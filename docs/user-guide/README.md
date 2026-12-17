@@ -1,6 +1,6 @@
 # Using CrabGen
 
-CrabGen calculates how many Minecraft chunks intersect a square, measures
+CrabGen calculates how many Minecraft chunks intersect a selection, measures
 terrain generation, creates experimental Java 26.4 saves and reads
 existing ones. **Create** and **Batch** each require a new folder per world.
 
@@ -88,8 +88,8 @@ Select **Read a stopped world** and choose the folder containing
 are then available as anchors. **Calculate plan** checks existing
 terrain and reports full, partial and missing chunks. No files change.
 Copied commands preserve the footprint and any saved anchor. The
-planner can resolve more shapes and sizes than the current **Create**
-and **Verify** actions.
+planner accepts size units, corners and world anchors. **Create** and
+**Verify** use the same nine shapes with whole block sizes and centers.
 
 ```sh
 crabgen plan --shape ellipse --radii 5c 3c --center -512 -16
@@ -107,16 +107,20 @@ all supported sizes and shapes.
    **Center X** and **Center Z** `0`, and **Seed** `0`. Leave
    **Overworld preset** on `normal` and **Generate structures** on.
    For another world, choose `large_biomes`, `amplified` or `superflat`. The **Coverage** card counts full targets.
+   Use **Shape** to change the outline. **Side (blocks)** is the full width.
+   For a rectangle or ellipse enter **Depth (blocks)** for the Z length
+   or leave it blank for equal axes. Keep each selection within 32 chunks
+   per axis. Corners outside a curve or polygon can contain partial records.
    Optionally select **Include the Nether**, **Include the End** or both.
-   Each starts with a 128-block side at its own origin. Set each side and
+   Each starts with a 128-block side at its own origin. Set each shape, size and
    center independently. Check the total and the chunk ranges in **Coverage**.
 3. Under **Parent folder**, select **Browse** and choose an existing
    directory. Set **World and new folder name** to a name that does
    not exist there. Under **26.4 data cache**, select the prepared
    `26.4` directory. Set **CPU workers** to `4`.
 4. For the default vanilla spawn, leave **Start spawn search in the center
-   chunk** off. Use it for a distant square to start the surface search
-   inside the square instead.
+   chunk** off. Use it for a distant area to start the surface search
+   inside the selection.
 5. Optionally expand **World settings**. Choose **Game mode** and
    **Difficulty**, then **Allow cheats** or **Bonus chest** as desired.
    **Hardcore** sets survival and hard difficulty and clears both switches.
@@ -130,7 +134,7 @@ all supported sizes and shapes.
    After success choose **Verify this world** and then **Verify chunks**
    for a second read-only check. With additional dimensions, select
    **Verify Overworld**, **Verify Nether** or **Verify End** to open
-   **Verify** with the corresponding square and settings.
+   **Verify** with the corresponding selection and settings.
 
 With the parent folder `.` and the default name the equivalent command is
 
@@ -212,8 +216,8 @@ and missing ranges to display. Choose 0 for totals only. **Copy command**
 reproduces the request in the CLI. The scan can be cancelled at any time.
 
 Choose **Use settings in Verify** to transfer the expected settings. A
-single-dimension report also supplies the dimension, and square scans
-supply the corresponding side and center. Check the selected square
+single-dimension report also supplies the dimension, and selection scans
+supply the corresponding shape, width, depth and center. Check the selection
 before clicking **Verify chunks**. See [inspect and verify](commands.md#inspect-and-verify)
 for how to read the results. Both tools are read-only.
 **Versions** → **List versions** runs the equivalent of `crabgen versions`.
@@ -270,7 +274,7 @@ crabgen inspect "path/to/world" --inventory --dimension overworld
 crabgen inspect "path/to/world" --scan --shape circle --radius 10c --spawn
 ```
 
-Use [verify](commands.md#inspect-and-verify) when every chunk in a square
+Use [verify](commands.md#inspect-and-verify) when every chunk in a selection
 must be complete. These commands support the vanilla Java 26.4 world
 format with four [stock Overworld presets](commands.md#create). They read
 existing Overworld, Nether and End chunks without starting Minecraft.

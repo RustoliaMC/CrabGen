@@ -1,4 +1,4 @@
-//! Experimental fresh-save creation for bounded dimension squares.
+//! Experimental fresh-save creation for bounded dimension selections.
 //!
 //! Generate and verify in a private staging directory. Reserve only new
 //! destinations, then expose the primary level metadata last. Never attempt
@@ -10,12 +10,11 @@ mod storage;
 mod tests;
 
 use crate::{
-    ChunkPlan,
-    action::Square,
-    benchmark,
+    ChunkPlan, benchmark,
     decorated::{self, Compute, Phase, SpawnSearch, Trial},
     profile::{Dimension, Preset, WorldSettings},
     save::{self, Coverage, fresh},
+    selection::Selection,
 };
 use crabgen_data::DataPack;
 use crabgen_scheduler::{Cancellation, Pool, team::Lane};
@@ -57,12 +56,12 @@ pub struct Request {
     pub spawn: Spawn,
     /// Validated game rules, difficulty, bonus chest and world border.
     pub options: Box<fresh::Options>,
-    /// Overworld square, intersecting at most 32 chunks per axis.
-    pub area: Square,
-    /// Optional independent square in Nether block coordinates.
-    pub nether: Option<Square>,
-    /// Optional independent square in End block coordinates.
-    pub end: Option<Square>,
+    /// Overworld selection, intersecting at most 32 chunks per axis.
+    pub area: Selection,
+    /// Optional independent area in Nether block coordinates.
+    pub nether: Option<Selection>,
+    /// Optional independent area in End block coordinates.
+    pub end: Option<Selection>,
     /// Maximum worker count for parallel phases.
     pub threads: NonZeroUsize,
 }
@@ -113,7 +112,7 @@ pub struct DimensionReport {
     /// Store that was verified.
     pub dimension: Dimension,
     /// Actual dimension-local selection.
-    pub area: Square,
+    pub area: Selection,
     /// Verified full target records.
     pub coverage: Coverage,
     /// Generated partial records outside the target.
@@ -122,7 +121,7 @@ pub struct DimensionReport {
 
 struct Generated {
     dimension: Dimension,
-    area: Square,
+    area: Selection,
     plan: ChunkPlan,
     report: decorated::Report,
 }
@@ -132,6 +131,8 @@ struct Generated {
 pub struct Report {
     /// New world directory.
     pub world: PathBuf,
+    /// Overworld selection prepared for this save.
+    pub area: Selection,
     /// Effective settings.
     pub settings: WorldSettings,
     /// Global spawn X, Y, Z in blocks.
@@ -224,17 +225,17 @@ impl Request {
     ///
     /// # Errors
     ///
-    /// Rejects invalid names and squares outside the bounded generator.
+    /// Rejects invalid names and selections outside the bounded generator.
     pub fn validate(&self) -> Result<(Trial, WorldSettings), Error> {
         let trial = Trial {
-            plan: self.area.plan()?,
+            plan: ChunkPlan::from(self.area),
             seed: self.seed,
             preset: self.preset,
             structures: self.structures,
         };
         trial.validate_bounds()?;
-        for (_, square) in self.additional() {
-            decorated::validate_grid(&square.plan()?)?;
+        for (_, region) in self.additional() {
+            decorated::validate_grid(&ChunkPlan::from(region))?;
         }
         let settings = WorldSettings {
             preset: self.preset,
@@ -243,7 +244,10 @@ impl Request {
         };
         self.options.validate()?;
         if let Spawn::Exact(block @ [x, _, z]) = self.spawn {
-            if !trial.plan.x().contains(&(x >> 4)) || !trial.plan.z().contains(&(z >> 4)) {
+            if !trial
+                .plan
+                .contains(crabgen_anvil::ChunkPos::new(x >> 4, z >> 4))
+            {
                 return Err(decorated::Error::SpawnOutside([x >> 4, z >> 4]).into());
             }
             fresh::metadata_with_options(settings, &self.name, block, &self.options)?;
@@ -254,7 +258,7 @@ impl Request {
         Ok((trial, settings))
     }
 
-    fn additional(&self) -> impl Iterator<Item = (Dimension, Square)> {
+    fn additional(&self) -> impl Iterator<Item = (Dimension, Selection)> {
         [(Dimension::Nether, self.nether), (Dimension::End, self.end)]
             .into_iter()
             .filter_map(|(dim, area)| area.map(|a| (dim, a)))
@@ -296,7 +300,7 @@ impl Request {
             };
             let search = match self.spawn {
                 Spawn::Default => SpawnSearch::Climate,
-                Spawn::Center => SpawnSearch::Near(self.area.center),
+                Spawn::Center => SpawnSearch::Near(self.area.center()),
                 Spawn::Exact(block) => SpawnSearch::Exact(block),
             };
             let result = trial.configured(data, &mut pool, stop, search, &self.options, |p| {
@@ -315,7 +319,7 @@ impl Request {
                 report: generated,
             }];
             for (dimension, area) in self.additional() {
-                let plan = area.plan()?;
+                let plan = ChunkPlan::from(area);
                 let report = match decorated::generate_dimension(
                     data,
                     (settings, self.options.difficulty),
@@ -346,6 +350,7 @@ impl Request {
                 .ok_or(decorated::Error::Incomplete("Overworld readback"))?;
             Ok(Report {
                 world: self.world.clone(),
+                area: self.area,
                 settings,
                 spawn: spawn.block,
                 coverage: overworld.coverage,

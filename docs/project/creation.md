@@ -3,8 +3,8 @@
 The [user workflow](../user-guide/README.md#create-a-test-world) and
 [`create` command](../user-guide/commands.md#create) use the same
 [typed action](../../src/action.rs). [Creation](../../src/create.rs)
-accepts one new Java 26.4 world with a required Overworld square and
-optional Nether and End squares. It cannot edit, adopt
+accepts one new Java 26.4 world with a required Overworld selection and
+optional Nether and End selections. Each uses the same [mask as planning](selection.md#generation-targets). It cannot edit, adopt
 or resume an existing destination. [Batches](scheduler.md#concurrent-world-creation)
 use this same creation path with a shared worker limit and cache.
 
@@ -20,7 +20,7 @@ decoration. Its default spawn search begins in chunk (0, 0).
 
 The CLI and egui resolve the seed before submission. The desktop
 remembers a random choice so that rerendering or copying the command
-does not draw a second seed. Validate all squares, display name and
+does not draw a second seed. Validate all selections, display name and
 dependency bounds before filesystem work. A 512-block square can touch
 33 chunks on a misaligned axis. Reject anything over 32 per axis until
 a tiled implementation preserves neighbor semantics.
@@ -35,14 +35,14 @@ or Java process. Preparing the cache currently requires separate tooling.
 [Secondary dimension generation](../../src/decorated/secondary.rs) reuses
 the worker pool, handling one dimension at a time in Overworld, Nether,
 End order. All dimensions share the seed and structures switch. The
-Overworld supplies global spawn. Each additional square uses its own
+Overworld supplies global spawn. Each additional selection uses its own
 block coordinates, terrain sampler, biomes, structure slots, feature
 order, lighting rules and height range. The Nether includes fortress
 placement flags, [bastions](bastion.md) with residents and
 [fossils and portals](nether-ruins.md). The [End](end-features.md)
 includes islands, cities, spikes, crystals and initial gateway blocks.
 UUIDs are derived deterministically. Existing regional entity lists are
-never imported. An enabled square gets three partial neighbor rings just
+never imported. An enabled selection gets three partial neighbor rings just
 like the Overworld. Encoded records remain in memory until readback.
 
 ## Storage and cancellation

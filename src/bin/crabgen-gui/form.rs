@@ -6,6 +6,7 @@ use crabgen::{
     create,
     profile::{Dimension, Preset, WorldSettings},
     seed::SeedInput,
+    selection::{Selection, Shape, Size},
 };
 use std::{num::NonZeroUsize, path::PathBuf};
 
@@ -115,22 +116,48 @@ fn parse_square(side: &str, x: &str, z: &str) -> Result<Square, String> {
                 .map_err(|_| "Center Z must be a whole number.")?,
         ],
     };
-    square.plan().map_err(|e| e.to_string())?;
     Ok(square)
 }
 
+#[derive(Debug, Default)]
+pub(super) struct Outline {
+    pub shape: Shape,
+    pub depth: String,
+}
+
+impl Outline {
+    pub(super) fn resolve(&self, square: Square) -> Result<Selection, String> {
+        let depth = if self.shape.independent_axes() && !self.depth.trim().is_empty() {
+            self.depth
+                .trim()
+                .parse()
+                .map_err(|_| "Enter a whole depth in blocks.")?
+        } else {
+            square.side
+        };
+        Selection::centered(
+            self.shape,
+            square.center,
+            Size::Dimensions([square.side, depth]),
+        )
+        .map_err(|e| e.to_string())
+    }
+}
+
 #[derive(Debug)]
-pub(super) struct ExtraSquare {
+pub(super) struct ExtraArea {
+    pub outline: Outline,
     pub enabled: bool,
     pub side: String,
     pub x: String,
     pub z: String,
 }
 
-impl Default for ExtraSquare {
+impl Default for ExtraArea {
     fn default() -> Self {
         Self {
             enabled: false,
+            outline: Outline::default(),
             side: "128".into(),
             x: "0".into(),
             z: "0".into(),
@@ -138,18 +165,21 @@ impl Default for ExtraSquare {
     }
 }
 
-impl ExtraSquare {
-    pub(super) fn selected(&self) -> Result<Option<Square>, String> {
+impl ExtraArea {
+    pub(super) fn selected(&self) -> Result<Option<Selection>, String> {
         self.enabled
-            .then(|| parse_square(&self.side, &self.x, &self.z))
+            .then(|| {
+                self.outline
+                    .resolve(parse_square(&self.side, &self.x, &self.z)?)
+            })
             .transpose()
     }
 }
 
 #[derive(Debug)]
 pub(super) struct Creation {
-    pub nether: ExtraSquare,
-    pub end: ExtraSquare,
+    pub nether: ExtraArea,
+    pub end: ExtraArea,
     pub seed: Seed,
     pub parent: String,
     pub name: String,
@@ -160,6 +190,7 @@ pub(super) struct Creation {
 #[derive(Debug)]
 pub(super) struct Form {
     pub mode: Mode,
+    pub outline: Outline,
     pub queue: crate::queue::Queue,
     pub planning: crate::planning::Planning,
     pub inspection: crate::inspection::Inspection,
@@ -187,6 +218,7 @@ impl Default for Form {
     fn default() -> Self {
         Self {
             mode: Mode::Plan,
+            outline: Outline::default(),
             queue: crate::queue::Queue::default(),
             planning: crate::planning::Planning::default(),
             inspection: crate::inspection::Inspection::default(),
@@ -204,8 +236,8 @@ impl Default for Form {
             cache: String::new(),
             world: String::new(),
             creation: Creation {
-                nether: ExtraSquare::default(),
-                end: ExtraSquare::default(),
+                nether: ExtraArea::default(),
+                end: ExtraArea::default(),
                 seed: Seed::new("0"),
                 parent: String::new(),
                 name: "CrabGen world".into(),
@@ -222,7 +254,34 @@ impl Default for Form {
 
 impl Form {
     pub(super) fn area(&self) -> Result<Square, String> {
-        parse_square(&self.side, &self.x, &self.z)
+        let square = parse_square(&self.side, &self.x, &self.z)?;
+        square.plan().map_err(|e| e.to_string())?;
+        Ok(square)
+    }
+
+    pub(super) fn selection(&self) -> Result<Selection, String> {
+        self.outline
+            .resolve(parse_square(&self.side, &self.x, &self.z)?)
+    }
+
+    pub(super) fn show_area(&mut self, area: Selection) {
+        self.outline.shape = area.shape();
+        let [width, depth] = area.dimensions();
+        self.side = width.to_string();
+        self.outline.depth = if depth == width {
+            String::new()
+        } else {
+            depth.to_string()
+        };
+        self.x = area.center()[0].to_string();
+        self.z = area.center()[1].to_string();
+    }
+
+    pub(super) fn preview(&self) -> Result<crabgen::ChunkPlan, String> {
+        if matches!(self.mode, Mode::Create | Mode::Verify) {
+            return self.selection().map(crabgen::ChunkPlan::from);
+        }
+        self.area()?.plan().map_err(|e| e.to_string())
     }
 
     pub(super) fn world_path(&self) -> Result<PathBuf, String> {
@@ -245,7 +304,7 @@ impl Form {
     }
 
     fn create(&mut self) -> Result<Request, String> {
-        let area = self.area()?;
+        let area = self.selection()?;
         let name = self.creation.name.trim();
         if name.is_empty() || matches!(name, "." | "..") || name.contains(['/', '\\', ':']) {
             return Err("Choose a name that works as one folder name.".into());
@@ -318,7 +377,7 @@ impl Form {
             Mode::Maintain => self.maintenance.request(self.world_path()?)?,
             Mode::Verify => Request::Verify {
                 world: self.world_path()?,
-                area: self.area()?,
+                area: self.selection()?,
                 seed: self
                     .expected_seed
                     .trim()

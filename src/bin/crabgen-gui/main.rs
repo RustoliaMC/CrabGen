@@ -187,9 +187,14 @@ impl Desktop {
             return;
         }
         if self.form.mode.has_square()
-            && let Ok(area) = self.form.area()
-            && let Ok(chunks) = area.plan()
+            && let Ok(chunks) = self.form.preview()
         {
+            if chunks.z().end().abs_diff(*chunks.z().start()) > 4096
+                && matches!(self.form.mode, Mode::Create | Mode::Verify)
+            {
+                theme::note(ui, "Use Plan for counts over 4,096 chunk rows.");
+                return;
+            }
             theme::card(ui, |ui| {
                 theme::tag(ui, "COVERAGE");
                 ui.horizontal(|ui| {
@@ -222,8 +227,8 @@ impl Desktop {
                     let creation = &self.form.creation;
                     let mut total = chunks.chunk_count();
                     for (label, extra) in [("Nether", &creation.nether), ("End", &creation.end)] {
-                        if let Ok(Some(area)) = extra.selected()
-                            && let Ok(plan) = area.plan()
+                        if let Ok(Some(plan)) = extra.selected()
+                            && plan.z().end().abs_diff(*plan.z().start()) <= 4096
                         {
                             total += plan.chunk_count();
                             ui.separator();
@@ -359,24 +364,19 @@ fn verify_action(ui: &mut Ui, form: &mut Form, report: &Report) {
                             .button(format!("Verify world {} · Overworld", i + 1))
                             .clicked()
                         {
-                            chosen = Some((i, created));
+                            chosen = Some(created);
                         }
                     });
                 }
             }
-            let Some((i, created)) = chosen else {
-                return;
-            };
-            let Some(input) = form.queue.worlds.get(i) else {
+            let Some(created) = chosen else {
                 return;
             };
             let Some(path) = created.world.to_str() else {
                 return;
             };
             path.clone_into(&mut form.world);
-            form.side = input.area.side.to_string();
-            form.x = input.area.center[0].to_string();
-            form.z = input.area.center[1].to_string();
+            form.show_area(created.area);
             form.verify_dimension = crabgen::profile::Dimension::Overworld;
             created.settings
         }
@@ -393,6 +393,7 @@ fn verify_action(ui: &mut Ui, form: &mut Form, report: &Report) {
                 };
                 if ui.button(label).clicked() {
                     selected = Some(crabgen::profile::Dimension::Overworld);
+                    form.show_area(created.area);
                 }
                 for report in &created.additional {
                     if ui
@@ -400,9 +401,7 @@ fn verify_action(ui: &mut Ui, form: &mut Form, report: &Report) {
                         .clicked()
                     {
                         selected = Some(report.dimension);
-                        form.side = report.area.side.to_string();
-                        form.x = report.area.center[0].to_string();
-                        form.z = report.area.center[1].to_string();
+                        form.show_area(report.area);
                     }
                 }
             });
