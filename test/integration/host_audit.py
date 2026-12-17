@@ -75,7 +75,7 @@ def host_dependency(root):
     return dep["source"], pin[1]
 
 
-def locked(root, source, revision):
+def locked(root, source, revision, *, consumer="rustolia"):
     # Cargo-generated lockfile format, including trailing commas in arrays.
     text = (root / "Cargo.lock").read_text(encoding="utf-8")
     packages = {}
@@ -83,11 +83,11 @@ def locked(root, source, revision):
         name, = re.findall(r'(?m)^name = "([^"]+)"$', entry)
         if name == "crabgen":
             raise AuditError("unexpected application dependency in Cargo.lock")
-        if name != "rustolia" and not name.startswith("crabgen-"):
+        if name != consumer and not name.startswith("crabgen-"):
             continue
         if name in packages:
-            raise AuditError("duplicate Rustolia or CrabGen package in Cargo.lock")
-        if name != "rustolia":
+            raise AuditError("duplicate consumer or CrabGen package in Cargo.lock")
+        if name != consumer:
             sources = re.findall(r'(?m)^source = "([^"]+)"$', entry)
             if sources != [f"{source}#{revision}"]:
                 raise AuditError("Cargo.lock source or revision differs from the manifest")
@@ -96,7 +96,7 @@ def locked(root, source, revision):
             raise AuditError("duplicate dependency list in Cargo.lock")
         values = json.loads("[" + arrays[0].rstrip().removesuffix(",") + "]") if arrays else []
         packages[name] = [v.split()[0] for v in values if v.startswith("crabgen-")]
-    if packages.get("rustolia") != [ENGINE] or ENGINE not in packages:
+    if packages.get(consumer) != [ENGINE] or ENGINE not in packages:
         raise AuditError("expected a single locked direct engine dependency")
     providers = [p for p in packages if p.startswith("crabgen-java-")]
     if providers != [PROVIDER] or PROVIDER not in packages[ENGINE]:

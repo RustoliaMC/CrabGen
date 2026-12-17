@@ -65,6 +65,26 @@ is array index 5 for a world starting at section −4. For the full
 comparison, use the [structure controls](#generating-with-structure-starts).
 The example alone cannot establish chunk parity.
 
+### Build as an independent application
+
+The [consumer check](../../test/integration/check_consumer.py) copies the
+example into a fresh Cargo workspace and checks the [documented pin](integration-contract.md#installation-and-binding)
+against the generated lockfile. It also rejects additional CrabGen packages,
+other providers and desktop dependencies. Set `CRABGEN_DATA_263` as above.
+
+```sh
+python test/integration/check_consumer.py --fetch --run
+python test/integration/check_consumer.py --run
+python test/integration/check_consumer.py --local
+```
+
+Only the first command allows Cargo to download the pin and dependencies.
+The second repeats the check offline. CI uses the third to compile the
+current checkout from outside its workspace with no Java data or server.
+Append `--run` to exercise local changes with prepared data. The scratch
+project and lockfile are temporary. Keep the lockfile of your own application
+under version control.
+
 ## Available operations
 
 | Release | DataVersion | Queryable graph | Executable through this API |

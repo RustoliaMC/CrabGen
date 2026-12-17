@@ -23,8 +23,8 @@ release, generator or algorithm on a failed invocation.
 ## Installation and binding
 
 Use one direct dependency. Pin a full commit and retain the Cargo lockfile.
-The following 0.2 revision predates experimental private recovery and includes the
-[engine-only reference consumer](engine.md#reference-consumer). The
+The following 0.2 revision includes [experimental private recovery](#recovering-private-feature-columns)
+and the [engine-only reference consumer](engine.md#reference-consumer). The
 [qualification report](contract-validation-26.3.md) distinguishes the
 first 0.1 pin from the subsequent cache and ordering additions. Read the
 [0.2 migration notes](#upgrading-from-01-to-02) before changing a 0.1 pin.
@@ -33,7 +33,7 @@ Upgrade the dependency, lockfile and consumer together.
 ```toml
 [dependencies.crabgen-engine]
 git = "https://github.com/RustoliaMC/CrabGen.git"
-rev = "6ef06cb1c4b2497dff609b6e00a6cb8fd7378382"
+rev = "561091f0d814ea7b7954603e3b71d732123d4096"
 default-features = false
 features = ["java-26-3"]
 ```
