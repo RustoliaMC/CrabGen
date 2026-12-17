@@ -1,7 +1,7 @@
 //! Trial chamber aliases use a separate positional legacy stream.
 
 use super::{Error, LegacyRandom, Pos, RandomSource, number, text};
-use crabgen_worldgen::random::PositionalRandom;
+use crate::random::PositionalRandom;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -77,5 +77,26 @@ impl Aliases {
             }
         }
         Ok(result)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Aliases;
+
+    #[test]
+    fn aliases_reject_invalid_weights_and_duplicate_mappings() {
+        let input = |weight| {
+            serde_json::json!({
+                "type": "minecraft:random",
+                "alias": "group",
+                "targets": [{"weight":weight, "data":"destination"}],
+            })
+        };
+        let invalid = serde_json::json!({"pool_aliases":[input(0)]});
+        assert!(Aliases::load(&invalid).is_err());
+        let duplicate = serde_json::json!({"pool_aliases":[input(1), input(2)]});
+        let choices = Aliases::load(&duplicate).unwrap();
+        assert!(choices.resolve(0, [0; 3]).is_err());
     }
 }

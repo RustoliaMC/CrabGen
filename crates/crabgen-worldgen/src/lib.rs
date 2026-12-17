@@ -15,6 +15,7 @@ pub mod carvers;
 pub mod density;
 pub mod extensions;
 pub mod heightmaps;
+pub mod jigsaw;
 pub mod material;
 pub mod placement;
 pub mod surface;

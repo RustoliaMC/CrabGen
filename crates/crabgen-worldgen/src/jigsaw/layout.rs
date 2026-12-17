@@ -4,13 +4,16 @@ mod attach;
 mod nbt;
 
 use super::{
-    Bounds, Error, Jigsaws, Pos, Random, Rotation, Rule, Transform,
+    Bounds, Catalog, Error, Pos, Random, Rotation, Rule, Transform,
     catalog::{Connector, Element, Pool},
-    draw, shuffle,
+    draw, shuffle, validate,
 };
-use crate::{biomes::BiomeId, pieces::Generated, starts::base_heights};
-use crabgen_nbt::Tag;
-use crabgen_worldgen::random::LegacyRandom;
+use crate::{
+    beardifier::{Adjustment, Inputs, InvalidBox},
+    random::LegacyRandom,
+};
+use crabgen_nbt::Compound;
+use std::sync::Arc;
 use std::{
     cmp::Reverse,
     collections::{BTreeMap, BinaryHeap},
@@ -34,7 +37,72 @@ struct Location<'a> {
 
 struct Piece<'a> {
     location: Location<'a>,
-    junctions: Vec<Tag>,
+    junctions: Vec<Junction>,
+}
+
+#[derive(Debug)]
+struct Junction {
+    source: Pos,
+    delta: i32,
+    rigid: bool,
+}
+
+#[derive(Debug)]
+struct Child {
+    bounds: Bounds,
+    origin: Pos,
+    ground: i32,
+    rotation: Rotation,
+    element: Arc<Compound>,
+    rigid: bool,
+    junctions: Vec<Junction>,
+}
+
+/// An accepted layout with ordered child geometry and optional NBT output.
+#[derive(Debug)]
+pub struct Layout {
+    point: Pos,
+    bounds: Bounds,
+    children: Vec<Child>,
+    dry: bool,
+}
+
+impl Layout {
+    /// Absolute block position used to select the start biome.
+    #[must_use]
+    pub fn point(&self) -> Pos {
+        self.point
+    }
+
+    /// Inclusive structure bounds with terrain-adjustment inflation applied.
+    #[must_use]
+    pub fn bounds(&self) -> Bounds {
+        self.bounds
+    }
+
+    /// Append intersecting pieces and junctions in their acceptance order.
+    /// Call this once per linked start, using the reference order.
+    ///
+    /// # Errors
+    /// Returns an error if a child has inverted bounds.
+    pub fn contribute(
+        &self,
+        inputs: &mut Inputs,
+        adjustment: Adjustment,
+    ) -> Result<(), InvalidBox> {
+        for child in &self.children {
+            let Some(mut selected) = inputs.piece(child.bounds.min, child.bounds.max)? else {
+                continue;
+            };
+            if child.rigid {
+                selected.rigid(adjustment, child.ground);
+            }
+            for joint in &child.junctions {
+                selected.junction(joint.source);
+            }
+        }
+        Ok(())
+    }
 }
 
 struct Space {
@@ -89,7 +157,7 @@ struct Source<'a> {
     seed: i64,
     catalog: &'a super::Catalog,
     dimensions: [i32; 2],
-    overworld: Option<&'a Jigsaws<'a>>,
+    surface: &'a mut dyn FnMut([i32; 2]) -> Result<i32, Error>,
 }
 
 struct Builder<'a> {
@@ -103,41 +171,49 @@ struct Builder<'a> {
     surfaces: BTreeMap<[i32; 2], i32>,
 }
 
-pub(super) fn generate(
-    source: &Jigsaws<'_>,
-    rule: &Rule,
-    chunk: [i32; 2],
-    biome: &mut impl FnMut(Pos) -> BiomeId,
-) -> Result<Option<(Pos, Generated)>, Error> {
-    let source = Source {
-        seed: source.seed,
-        catalog: &source.catalog,
-        dimensions: [-64, 319],
-        overworld: Some(source),
-    };
-    assemble(source, rule, chunk, &mut |at| {
-        rule.biomes.contains(&biome(at))
-    })
+impl Catalog {
+    /// Build one attempted start using fresh legacy streams. The predicate
+    /// receives quart-aligned block positions. Projected pieces request a
+    /// surface height in blocks, one above the highest occupied position.
+    ///
+    /// # Errors
+    /// Reports profile mismatches, invalid chunk coordinates, unavailable
+    /// pools, invalid draws, failed surface queries or transform overflow.
+    pub fn generate(
+        &self,
+        seed: i64,
+        rule: &Rule,
+        chunk: [i32; 2],
+        mut allowed: impl FnMut(Pos) -> bool,
+        mut surface: impl FnMut([i32; 2]) -> Result<i32, Error>,
+    ) -> Result<Option<Layout>, Error> {
+        validate(chunk)?;
+        if self.fingerprint != rule.fingerprint {
+            return Err(Error::Profile);
+        }
+        if !self.family.contains(
+            rule.start_pool
+                .strip_prefix("minecraft:")
+                .unwrap_or(&rule.start_pool),
+        ) {
+            return Err(Error::Field("start_pool"));
+        }
+        let source = Source {
+            seed,
+            catalog: self,
+            dimensions: self.family.dimensions(),
+            surface: &mut surface,
+        };
+        assemble(source, rule, chunk, &mut allowed)
+    }
 }
 
-pub(super) fn bastion(layout: &super::BastionLayout, chunk: [i32; 2]) -> Result<Generated, Error> {
-    let source = Source {
-        seed: layout.seed,
-        catalog: &layout.catalog,
-        dimensions: [0, 255],
-        overworld: None,
-    };
-    assemble(source, &layout.rule, chunk, &mut |_| true)?
-        .map(|(_, start)| start)
-        .ok_or(Error::Field("bastion start"))
-}
-
-fn assemble(
-    source: Source<'_>,
-    rule: &Rule,
+fn assemble<'a>(
+    source: Source<'a>,
+    rule: &'a Rule,
     chunk: [i32; 2],
     allowed: &mut impl FnMut(Pos) -> bool,
-) -> Result<Option<(Pos, Generated)>, Error> {
+) -> Result<Option<Layout>, Error> {
     let [min_y, max_y] = source.dimensions;
     let mut random = Random::new(LegacyRandom::new(0));
     random.set_large_feature_seed(source.seed, chunk[0], chunk[1]);
@@ -176,7 +252,7 @@ fn assemble(
     while let Some(work) = builder.pending.pop() {
         builder.expand(work.index.0, work.space, work.depth)?;
     }
-    Ok(Some((point, builder.finish(chunk, root.bounds))))
+    Ok(Some(builder.finish(point, root.bounds)))
 }
 
 impl<'a> Builder<'a> {
@@ -187,19 +263,15 @@ impl<'a> Builder<'a> {
     }
 
     fn surface(&mut self, x: i32, z: i32) -> Result<i32, Error> {
-        let overworld = self
-            .source
-            .overworld
-            .ok_or(Error::Field("surface projection"))?;
-        if overworld.flat.is_some() {
-            return Ok(crate::flat::SURFACE);
-        }
         // Many alternatives can share a parent connector or a column.
         // Position-only base heights do not consume layout randomness.
         if let Some(&height) = self.surfaces.get(&[x, z]) {
             return Ok(height);
         }
-        let height = base_heights(self.source.seed, overworld.biomes, [x, z])?.surface + 1;
+        let height = (self.source.surface)([x, z])?;
+        if !(-64..=320).contains(&height) {
+            return Err(Error::Field("surface height"));
+        }
         self.surfaces.insert([x, z], height);
         Ok(height)
     }

@@ -1,15 +1,20 @@
 //! Compact pool index. Keep connector metadata and dimensions, discard blocks.
 
 use super::{
-    BlockRegistry, DataPack, Error, Pos, Random, Rotation, Transform, number, shuffle, text,
+    BlockRegistry, DataPack, Error, Pools, Pos, Random, Rotation, Transform, number, shuffle, text,
 };
 use crate::templates::Template;
 use crabgen_nbt::{Compound, Tag, TagType};
 use serde_json::Value;
 use std::{cmp::Reverse, collections::BTreeMap, sync::Arc};
 
+/// Immutable, registry-bound pool index. Decoded template blocks are discarded.
 #[derive(Debug)]
-pub(super) struct Catalog(BTreeMap<String, Pool>);
+pub struct Catalog {
+    index: BTreeMap<String, Pool>,
+    pub(super) family: Pools,
+    pub(super) fingerprint: String,
+}
 
 #[derive(Debug)]
 pub(super) struct Pool {
@@ -20,7 +25,7 @@ pub(super) struct Pool {
 
 #[derive(Debug)]
 pub(super) struct Element {
-    pub tag: Compound,
+    pub tag: Arc<Compound>,
     pub rigid: bool,
     shape: Arc<Shape>,
 }
@@ -101,18 +106,17 @@ impl Element {
 
 impl Catalog {
     pub(super) fn pool(&self, name: &str) -> Result<&Pool, Error> {
-        self.0.get(name).ok_or_else(|| Error::Pool(name.into()))
+        self.index.get(name).ok_or_else(|| Error::Pool(name.into()))
     }
 
-    pub(super) fn load(data: &DataPack, registry: &BlockRegistry) -> Result<Self, Error> {
-        Self::load_pools(data, registry, false)
-    }
-
-    pub(super) fn bastion(data: &DataPack, registry: &BlockRegistry) -> Result<Self, Error> {
-        Self::load_pools(data, registry, true)
-    }
-
-    fn load_pools(data: &DataPack, registry: &BlockRegistry, bastion: bool) -> Result<Self, Error> {
+    /// Load the selected family and its empty fallback from the active cache.
+    ///
+    /// # Errors
+    /// Returns an error for mismatched registries or malformed pools and templates.
+    pub fn load(data: &DataPack, registry: &BlockRegistry, family: Pools) -> Result<Self, Error> {
+        if !registry.is_for(data) {
+            return Err(crate::templates::Error::Registry.into());
+        }
         let mut pools = BTreeMap::new();
         let mut loader = Loader {
             data,
@@ -126,7 +130,7 @@ impl Catalog {
             else {
                 continue;
             };
-            if id != "empty" && id.starts_with("bastion/") != bastion {
+            if !family.contains(id) {
                 continue;
             }
             let root = data.json(path)?;
@@ -149,13 +153,17 @@ impl Catalog {
                     height = height.max(shape.size[1]);
                     let rigid = match text(value, "projection")? {
                         "rigid" => true,
-                        "terrain_matching" if !bastion => false,
+                        "terrain_matching" if family == Pools::Overworld => false,
                         _ => return Err(Error::Field("projection")),
                     };
                     let Tag::Compound(tag) = element_nbt(value)? else {
                         return Err(Error::Field("element"));
                     };
-                    Some(Arc::new(Element { tag, rigid, shape }))
+                    Some(Arc::new(Element {
+                        tag: Arc::new(tag),
+                        rigid,
+                        shape,
+                    }))
                 };
                 entries.extend((0..weight).map(|_| element.clone()));
             }
@@ -168,7 +176,11 @@ impl Catalog {
                 },
             );
         }
-        Ok(Self(pools))
+        Ok(Self {
+            index: pools,
+            family,
+            fingerprint: data.fingerprint().to_owned(),
+        })
     }
 }
 
