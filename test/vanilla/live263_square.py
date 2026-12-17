@@ -2,11 +2,14 @@
 
 import argparse
 from collections import Counter
+import io
 from itertools import combinations
 import json
 from pathlib import Path
 import shutil
 import tempfile
+
+import nbtlib
 
 import compare
 from live263 import BASE
@@ -43,7 +46,7 @@ def selection(plan, run, requested):
     return full, chosen
 
 
-def references(folders, requested, seed):
+def references(folders, requested, seed, *, structures=False):
     folders = [path.resolve() for path in folders]
     require(2 <= len(folders) <= 8 and len(set(folders)) == len(folders),
             "Use two to eight distinct frozen trials")
@@ -54,7 +57,7 @@ def references(folders, requested, seed):
         run = json.loads((folder / "run.json").read_text(encoding="utf-8"))
         full, area = selection(plan, run, requested)
         # Reuse the controller's release, preset, frozen clock and save metadata checks.
-        source = square(folder, area[:2])
+        source = square(folder, area[:2], structures=structures)
         require(source.seed == seed and source.difficulty == "easy", f"Wrong trial at {folder}")
         if reference is None:
             reference = full
@@ -84,17 +87,115 @@ def exact_matches(row, count):
     return window.classify(stable, bool(matching)), sorted(matching)
 
 
-def chunk_row(owner_dir, chunk, sources, tables, labels):
+def entity_records(root, chunk):
+    """Retain both exact list order and typed compound payloads keyed by position."""
+    entries = root["block_entities"]
+    require(isinstance(entries, nbtlib.List) and entries.subtype in (nbtlib.Compound, nbtlib.End)
+            and len(entries) <= 4096, f"Invalid block entity list at {chunk}")
+    raw = io.BytesIO()
+    entries.write(raw)
+    records = {}
+    for entity in entries:
+        require(isinstance(entity.get("id"), nbtlib.String) and
+                all(isinstance(entity.get(k), nbtlib.Int) for k in "xyz"), f"Invalid entity at {chunk}")
+        x, y, z = pos = tuple(int(entity[k]) for k in "xyz")
+        require((x // 16, z // 16) == chunk and -64 <= y < 320 and pos not in records,
+                f"Duplicate or out-of-range block entity at {pos}")
+        records[pos] = window.payload(window.sorted_compounds(entity)), entity
+    return raw.getvalue(), records
+
+
+def compare_entities(owner, references):
+    raw, actual = owner
+    ordered, comparisons = [], []
+    # Compare the full typed records first. Count absent keepPacked only as a
+    # subset of differences, never as equality or a change to the input.
+    for image, expected in references:
+        ordered.append(image)
+        missing = expected.keys() - actual.keys()
+        extra = actual.keys() - expected.keys()
+        changed = 0
+        packed = 0
+        examples = []
+        for pos in sorted(expected.keys() & actual.keys()):
+            value, tag = actual[pos]
+            target, stock = expected[pos]
+            if value == target:
+                continue
+            changed += 1
+            only_flag = False
+            if "keepPacked" not in tag and stock.get("keepPacked") == 0:
+                candidate = nbtlib.Compound({**tag, "keepPacked": nbtlib.Byte(0)})
+                only_flag = window.payload(window.sorted_compounds(candidate)) == target
+                packed += int(only_flag)
+            if len(examples) < EXAMPLES:
+                examples.append(dict(position=pos, owner=str(tag["id"]), stock=str(stock["id"]),
+                                     keep_packed_only=only_flag))
+        comparisons.append(dict(equal=not (missing or extra or changed), ordered_equal=raw == image,
+                                stock=len(expected), missing=len(missing), extra=len(extra),
+                                changed=changed, keep_packed_only=packed, changes=examples,
+                                first_missing=sorted(missing)[:EXAMPLES], first_extra=sorted(extra)[:EXAMPLES]))
+    first = references[0][1]
+    stable = all(records.keys() == first.keys() and all(records[p][0] == first[p][0] for p in first)
+                 for _, records in references[1:])
+    return dict(category=window.classify(stable, any(c["equal"] for c in comparisons)),
+                ordered_category=window.classify(len(set(ordered)) == 1, raw in ordered),
+                owner_count=len(actual), per_trial=comparisons)
+
+
+def record_inputs(root, chunk):
+    structures = window.structure_diagnostics(root, chunk)["structures"]
+    require(all(isinstance(v, nbtlib.Compound) for v in structures["starts"].values()) and
+            all(isinstance(v, nbtlib.LongArray) for v in structures["References"].values()),
+            f"Invalid starts or references at {chunk}")
+    return structures, entity_records(root, chunk)
+
+
+def diagnostics(chunk, inputs):
+    # Keep complete payloads transient. JSONL receives only hashes, counts and bounded examples.
+    structures, entities = zip(*inputs)
+    result = window.compare_payload(chunk, "structures", structures[0], structures[1:])
+    result["owner_starts"] = len(structures[0]["starts"])
+    result["owner_references"] = sum(map(len, structures[0]["References"].values()))
+    for field, record in zip(result["per_trial"], structures[1:], strict=True):
+        field["stock_starts"] = len(record["starts"])
+        field["stock_references"] = sum(map(len, record["References"].values()))
+    return dict(structures=result, block_entities=compare_entities(entities[0], entities[1:]))
+
+
+def accumulate(totals, row):
+    """Keep only aggregate counts and first mismatching chunks between iterations."""
+    for key, record in row["diagnostics"].items():
+        if key not in totals:
+            totals[key] = dict(chunks=Counter(), ordered_chunks=Counter(), first_mismatches=[],
+                               per_trial=[Counter() for _ in record["per_trial"]])
+        field = totals[key]
+        field["chunks"][record["category"]] += 1
+        field["ordered_chunks"][record["ordered_category"]] += 1
+        if record["ordered_category"] != "stable_equal" and len(field["first_mismatches"]) < EXAMPLES:
+            field["first_mismatches"].append(row["chunk"])
+        for name in ("owner_starts", "owner_references", "owner_count"):
+            if name in record:
+                field[name] = field.get(name, 0) + record[name]
+        for counts, trial in zip(field["per_trial"], record["per_trial"], strict=True):
+            counts.update({k: int(v) for k, v in trial.items() if isinstance(v, int)})
+
+
+def chunk_row(owner_dir, chunk, sources, tables, labels, *, structures=False):
     root = window.owner_file(owner_dir, chunk)
     owner = window.decode(root, chunk, tables)
     stage = str(root.get("rustolia:terrain", ""))
-    require(stage == "biome_features", f"Unexpected owner stage {stage!r} at {chunk}")
+    expected = "trial_chambers" if structures else "biome_features"
+    require(stage == expected, f"Expected owner stage {expected}, got {stage!r} at {chunk}")
+    inputs = [record_inputs(root, chunk)] if structures else []
     stock = []
     for source in sources:
         data = compare.read(source.region, *chunk)
         require(data is not None and data["LastUpdate"] == source.time,
                 f"Missing or out-of-time stock record at {chunk} in {source.region}")
         stock.append(window.decode(data, chunk, tables))
+        if structures:
+            inputs.append(record_inputs(data, chunk))
     row = dict(chunk=chunk, owner_stage=stage, owner_last_update=int(root["LastUpdate"]))
     for key in window.ARRAYS:
         # Keep IDs in examples and top transitions, then resolve only mentioned IDs.
@@ -108,6 +209,8 @@ def chunk_row(owner_dir, chunk, sources, tables, labels):
     for key in window.LISTS:
         row[key] = window.compare_events(chunk, key, owner[key], [s[key] for s in stock])
     row["category"], row["matching_trials"] = exact_matches(row, len(sources))
+    if structures:
+        row["diagnostics"] = diagnostics(chunk, inputs)
     return row
 
 
@@ -125,21 +228,24 @@ def compact(row):
     return result
 
 
-def audit(data, owner_dir, folders, requested=None, seed=12345, stream=None):
-    folders, full, area, sources = references(folders, requested, seed)
+def audit(data, owner_dir, folders, requested=None, seed=12345, stream=None, *, structures=False):
+    folders, full, area, sources = references(folders, requested, seed, structures=structures)
     tables = window.registry(data)
     labels = {"blocks": tables[2], "biomes": {i: name for name, i in tables[1].items()}}
     counts = Counter()
     matched = [0] * len(sources)
     examples = {}
     pending = 0
+    records = {}
     rows = []
     compare.region.cache_clear()
     try:
         # At most two region columns per z row and eight references. All fit
         # compare.region's 16-entry cache until we advance to the next band.
         for chunk in positions(area):
-            row = chunk_row(owner_dir, chunk, sources, tables, labels)
+            row = chunk_row(owner_dir, chunk, sources, tables, labels, structures=structures)
+            if structures:
+                accumulate(records, row)
             category = row["category"]
             counts[category] += 1
             for index in row["matching_trials"]:
@@ -159,19 +265,22 @@ def audit(data, owner_dir, folders, requested=None, seed=12345, stream=None):
                 trials=[str(p) for p in folders], stock_pairs=list(combinations(range(len(sources)), 2)),
                 chunks=len(rows), chunks_by_category={key: counts[key] for key in window.CLASSES},
                 owner_chunks_with_posts=pending, first_chunks=examples,
-                matching_chunks_per_trial=matched, totals=window.summarize(rows, len(sources)))
+                matching_chunks_per_trial=matched, totals=window.summarize(rows, len(sources)),
+                **({"diagnostics": records} if structures else {}))
 
 
 def generate(args):
+    structures = getattr(args, "structures", False)
+    require(not structures or args.square, "--structures requires explicit --square trials")
     folders = args.square or window.DEFAULT_TRIALS
     params = args.data, args.window, folders, args.bounds, args.seed
     if not args.details:
-        return audit(*params)
+        return audit(*params, structures=structures)
     path = args.details.resolve()
     require(BASE.resolve() in path.parents and path.suffix == ".jsonl" and not path.exists(),
             "Use a new .jsonl file under test/runs/live263")
     with tempfile.TemporaryFile(mode="w+", encoding="utf-8", dir=path.parent) as stream:
-        result = audit(*params, stream=stream)
+        result = audit(*params, stream=stream, structures=structures)
         stream.seek(0)
         with path.open("x", encoding="utf-8") as output:
             shutil.copyfileobj(stream, output)
@@ -185,6 +294,8 @@ def main():
                         help="inclusive absolute chunk bounds, default the entire reference")
     parser.add_argument("--seed", type=signed_seed, default=12345, help="expected world seed")
     parser.add_argument("--square", type=Path, action="append", help="frozen square trial, repeatable")
+    parser.add_argument("--structures", action="store_true",
+                        help="compare trial_chambers owners to explicit structure-enabled squares")
     parser.add_argument("--data", type=Path, default=CACHE_ROOT / JAVA_26_3.version)
     parser.add_argument("--details", type=Path, help="new per-chunk JSONL under test/runs/live263")
     try:

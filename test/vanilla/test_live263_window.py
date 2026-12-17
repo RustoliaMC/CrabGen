@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import nbtlib as nbt
 import numpy as np
@@ -111,6 +112,89 @@ class WindowTests(unittest.TestCase):
     def test_duplicate_trial_cannot_stand_in_for_independent_reference(self):
         with self.assertRaisesRegex(ValueError, "distinct"):
             window.audit(None, None, (0, 0), [Path("."), Path(".")])
+
+
+class StructureWindowTests(unittest.TestCase):
+    def test_structure_mode_requires_explicit_trials_and_matching_owner(self):
+        with patch("sys.argv", ["check", "--window", ".", "--structures"]), \
+                patch("sys.stderr", new_callable=io.StringIO) as errors:
+            with self.assertRaises(SystemExit):
+                window.main()
+            self.assertIn("explicit --square", errors.getvalue())
+        with patch.object(window, "registry", return_value=({}, {}, {})):
+            for enabled, wrong in ((True, "biome_features"), (False, "trial_chambers"), (True, "")):
+                with patch.object(window, "owner_file", return_value={"rustolia:terrain": wrong}):
+                    with self.assertRaisesRegex(ValueError, "stage"):
+                        window.audit(None, None, (0, 0), [Path("a"), Path("b")], structures=enabled)
+
+    def test_square_strict_boolean_and_settings_check(self):
+        release = window.JAVA_26_3
+        plan = dict(version=release.version, sha256=release.server, data_version=release.data_version,
+                    preset="normal", dimension="overworld", side=512, trials=["01-frozen"],
+                    seed=12345, center=[0, 0], area=[[-16, 15], [-16, 15]], difficulty="easy")
+        run = dict(frozen=True, before=1, after=1, elapsed_ticks=0, batches=[{"chunks": [0, 0, 0, 0]}])
+        with tempfile.TemporaryDirectory() as tmp, patch.object(window.compare, "check_settings") as check:
+            trial = Path(tmp) / "01-frozen"
+            trial.mkdir()
+            (trial / "run.json").write_text(json.dumps(run), encoding="utf-8")
+            for flag in (True, False, 1, 0, None):
+                (trial.parent / "plan.json").write_text(json.dumps(dict(plan, structures=flag)), encoding="utf-8")
+                for enabled in (False, True):
+                    options = {"structures": True} if enabled else {}
+                    if flag is enabled:
+                        self.assertEqual(window.square(trial, (0, 0), **options).seed, 12345)
+                        check.assert_called_once_with(trial / "world", dict(plan, structures=flag), release)
+                        check.reset_mock()
+                        with self.assertRaisesRegex(ValueError, "not requested"):
+                            window.square(trial, (1, 0), **options)
+                    else:
+                        with self.assertRaisesRegex(ValueError, "structures"):
+                            window.square(trial, (0, 0), **options)
+                    check.assert_not_called()
+
+    def test_complete_typed_compounds_and_ordered_references(self):
+        def data(refs=(5, 5, 7), children=(2, 3), order=False, width=nbt.Int, element=nbt.Byte):
+            start = nbt.Compound({"Children": nbt.List[width](children), "unknown": nbt.List[element]()})
+            starts = nbt.Compound({"minecraft:trial_chambers": start})
+            references = nbt.Compound({"minecraft:trial_chambers": nbt.LongArray(refs)})
+            tags = [("starts", starts), ("References", references)]
+            return nbt.Compound(dict(reversed(tags) if order else tags))
+
+        owner = data()
+        details = io.StringIO()
+        key_order = window.compare_payload((0, 0), "structures", owner, [data(order=True)] * 2, details)
+        self.assertEqual(key_order["category"], "stable_equal")
+        self.assertEqual(key_order["ordered_category"], "stable_difference")
+        self.assertIn("References", json.loads(details.getvalue().splitlines()[0])["owner"])
+        for changed in (data(refs=(5, 7, 5)), data(refs=(5, 7)), data(children=(3, 2)),
+                        data(width=nbt.Short), data(element=nbt.Long)):
+            result = window.compare_payload((0, 0), "structures", owner, [changed, changed])
+            self.assertEqual(result["category"], "stable_difference")
+            mixed = window.compare_payload((0, 0), "structures", owner, [changed, owner])
+            self.assertEqual(mixed["category"], "observed_variant")
+            self.assertEqual([r["ordered_equal"] for r in mixed["per_trial"]], [False, True])
+
+    def test_vault_config_is_independent_of_full_entity(self):
+        pos = window.VAULT
+        chunk = (pos[0] // 16, pos[2] // 16)
+        config = nbt.Compound({"loot_table": nbt.String("example:loot")})
+        vault = nbt.Compound({k: nbt.Int(v) for k, v in zip("xyz", pos)})
+        vault.update(id=nbt.String("minecraft:vault"), config=config)
+        packed = nbt.Compound({**vault, "keepPacked": nbt.Byte(0)})
+        root = {"structures": nbt.Compound({"References": nbt.Compound(), "starts": nbt.Compound()})}
+
+        def extract(*entities):
+            return window.structure_diagnostics(dict(root, block_entities=entities), chunk)
+
+        owner, saved = extract(vault), extract(packed)
+        self.assertEqual(window.payload(owner["vault_config"]), window.payload(saved["vault_config"]))
+        self.assertNotEqual(window.payload(owner["vault"]), window.payload(saved["vault"]))
+        self.assertIsNone(extract()["vault_config"])
+        with self.assertRaisesRegex(ValueError, "Duplicate"):
+            extract(vault, packed)
+        del root["structures"]["References"]
+        with self.assertRaisesRegex(ValueError, "compound"):
+            extract(vault)
 
 
 if __name__ == "__main__":

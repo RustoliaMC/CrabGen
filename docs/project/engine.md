@@ -113,6 +113,9 @@ order. `References::density` exposes the resulting samples inside this
 target for verification. This proves only the terrain input. It cannot
 infer an order for placing structures or invoking callbacks.
 
+The [structure-enabled player test](rustolia-26.3.md#trial-chamber-request)
+exercises this path through placement, packet delivery and restart.
+
 ## Fields at the host boundary
 
 - Resolve each block state once by its full namespaced key and all state
@@ -138,7 +141,8 @@ snapshot. Commit the accepted additions and marker consumption together
 on the owner. Keep all requests intact if any transition is unsupported.
 This is separate from the fresh terrain worker and requires a stable
 one-block border around the target. Use `Rules::plan` for queue-only
-changes. [`Rules::transition`](activation-bubble-26.3.md#rust-transition)
+changes, including [wet lichen](wet-26.3.md) and
+[confined lava](supports-26.3.md). [`Rules::transition`](activation-bubble-26.3.md#rust-transition)
 also computes interior water-to-bubble replacements on a private copy.
 
 ## Verification

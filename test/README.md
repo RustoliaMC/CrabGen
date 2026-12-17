@@ -8,8 +8,10 @@ and their evidence.
 |---|---|---|
 | [live263_activation.py](vanilla/live263_activation.py) | [Compare ordered mark processing](../docs/project/activation-26.3.md) across full and activated 26.3 chunks | Yes |
 | [live263_bubble.py](vanilla/live263_bubble.py) and [live263_mushroom.py](vanilla/live263_mushroom.py) | Compare [bubble transitions](../docs/project/activation-bubble-26.3.md) and [mushroom survival](../docs/project/mushroom-26.3.md) in Java 26.3 | Yes |
+| [live263_tree_edges.py](vanilla/live263_tree_edges.py) | Verify [tree face callbacks and generation ticks](../docs/project/tree-edges-26.3.md) on stock Java 26.3 | Yes |
+| [live263_supports.py](vanilla/live263_supports.py) | Check [solid supports and confined lava](../docs/project/supports-26.3.md) with stock Java 26.3 | Yes |
 | [live263_wet.py](vanilla/live263_wet.py) | Check [waterlogged lichen, grass and snow activation](../docs/project/wet-26.3.md) against Java 26.3 | Yes |
-| [live263_window.py](vanilla/live263_window.py) and [live263_square.py](vanilla/live263_square.py) | Compare [nine live owner records](../docs/project/window-26.3.md) or a [forced square](../docs/project/square-26.3.md) with frozen trials | Yes |
+| [live263_window.py](vanilla/live263_window.py) and [live263_square.py](vanilla/live263_square.py) | Compare [nine live owner records](../docs/project/window-26.3.md), a [trial chamber window](../docs/project/trial-window-26.3.md) or a [forced square](../docs/project/square-26.3.md) including optional [structure and block entity checks](../docs/project/structure-square-26.3.md) with frozen trials | Yes |
 | [check_live263.py](vanilla/check_live263.py) | [Compare a Rustolia player capture](../docs/project/rustolia-26.3.md#compare-the-packet-and-owner-with-stock) with stopped 26.3 trials | Yes |
 | [live263.py](vanilla/live263.py) and [live263_structures.py](vanilla/live263_structures.py) | Java 26.3 [terrain and graph capture](../docs/project/reference-26.3.md), [structure controls](../docs/project/structures-26.3.md) and a [shared Rust reader](vanilla/live263_stock.rs) | Yes |
 | [vanilla/vanilla.py](vanilla/vanilla.py) | Python controller for the stock [26.3](../docs/project/live-save-26.3.md) and 26.4 servers | Yes |

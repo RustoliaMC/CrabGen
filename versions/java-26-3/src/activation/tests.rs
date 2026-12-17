@@ -29,6 +29,7 @@ fn rules() -> Rules {
                 attached: 1,
                 wet: false,
             },
+            Cell::Lava,
         ],
     }
 }
@@ -612,3 +613,5 @@ fn only_marked_mushrooms_with_complete_light_may_change() {
     );
     assert_eq!(rules.mushroom_survives(StateId::new(0), 0), None);
 }
+
+mod supports;

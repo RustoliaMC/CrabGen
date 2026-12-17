@@ -266,3 +266,53 @@ the scheduled effects. This measurement is limited to one player target
 in a normal Overworld with structures disabled.
 See [the nine-chunk comparison](window-26.3.md) for the first wider
 measurement with the same provider and control worlds.
+
+## Trial chamber request
+
+[Rustolia 5ab95967](https://github.com/RustoliaMC/Rustolia/commit/5ab959671ed5a62580364be1310b317815de3c2c)
+uses the [CrabGen structure API](engine.md#generating-with-structure-starts)
+for the normal Overworld with structures enabled. For each terrain
+cache miss, it requests a 17 × 17 start window from its own 4,096-entry
+owner cache. Requests share accepted starts and empty results. A terrain
+worker uses the reference sampler only when all candidate traversal
+orders give the same density. An ambiguity rejects the request. Rustolia
+still plans placement, writes structure metadata and manages the live
+world. The experiment tests this combined path.
+
+Prepare the [stock start capture](structures-26.3.md), version data and
+host registry, including the structure templates. This run used nine
+locally generated structure snapshots from the stock 26.3 bundle, with
+the other host snapshots in the usual registry directory. Keep all of
+these files local. From the [isolated Rustolia checkout](https://github.com/RustoliaMC/Rustolia/blob/5ab95967/CRABGEN.md#trial-chamber-packet-and-restart)
+set `$crabgen` to the CrabGen checkout and `$snapshots` to the directory
+containing the host's `registry/` folder.
+
+```powershell
+$env:RUSTOLIA_DATA_DIR = $snapshots
+$env:CRABGEN_DATA_263 = (Resolve-Path "$crabgen/test/runs/data-dev/26.3").Path
+$env:CRABGEN_STRUCTURES_263 = (Resolve-Path "$crabgen/test/runs/live263/structures-repeat").Path
+$env:CRABGEN_TRIAL_CAPTURE_263 = Join-Path (Resolve-Path target).Path "trial-$(New-Guid)"
+cargo test --locked --release -p rustolia --test crabgen_live -- --ignored --exact trial::frozen_trial_chamber_reaches_player_and_survives_restart --nocapture
+```
+
+The frozen protocol 777 player joined chunk (1022, 1029) on seed 12345.
+The first request began with zero generation counters. At delivery the
+provider had computed 666 start owners, accepted five starts and produced
+81 terrain inputs with 8,017 ordered marks. The decorator had returned
+25 chunks and peak concurrent terrain work reached 12. Counts include
+neighbor and speculative work. They can change with scheduling.
+
+Both the initial and rejoin packets contained state 35519 at
+(16361, −23, 16475), the north-facing inactive ominous vault. The owner
+had a single vault record there with the ominous trial key and reward
+loot table. Its complete decoded structure start with 256 children and
+its references matched the stock capture. The player crossed the west
+boundary and returned. A separate edit at Y 280 persisted on shutdown
+and restart, with the same checked vault and structure fields.
+
+The packet arrived in 9.152 seconds from a cold start and 8.676 seconds
+after reopening. The two moves took 1.027 and 0.203 seconds. Region
+samples over five seconds showed 19.98–20.02 ticks per second. These
+figures include a local unoptimized host library and a paused game
+clock. They establish neither a performance target nor full parity for
+the contents of the decorated chunk.

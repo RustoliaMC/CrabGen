@@ -9,8 +9,10 @@ matches all five fields of a given chunk**.
 
 Each selected chunk contributes 98,304 block states and 1,536 biome values.
 A full 32 × 32 square covers 100,663,296 blocks and 1,572,864 biome values.
-The comparison excludes heightmaps, lighting, structures, block entities,
-mob records, network packets and persistence. A matching owner snapshot
+The default comparison excludes heightmaps, lighting, structures, block
+entities, mob records, network packets and persistence. Use the
+[structure-enabled check](structure-square-26.3.md) for additional
+structure and block entity diagnostics on a different set of saves. A matching owner snapshot
 only establishes agreement on the five tested fields at capture time.
 
 ## Run
@@ -206,3 +208,68 @@ agreed. Neighbor placement order can still produce different valid
 inputs to a feature. Track [tree edge callbacks](https://github.com/RustoliaMC/CrabGen/issues/201)
 separately from [activation](https://github.com/RustoliaMC/CrabGen/issues/194)
 and compare the same five fields after each change.
+
+## Tree callbacks
+
+[Rustolia 986ee498](https://github.com/RustoliaMC/Rustolia/commit/986ee4982a5566a52d1fc9b5ccb89dc8c850b3bb)
+visits [both sides of exposed tree faces](tree-edges-26.3.md) in the bound decorator. It
+records delay-zero requests on the target chunk. In a second 164-second
+capture, all 1,024 block summaries and quart results stayed unchanged.
+The same 473 chunks still carried the same number of pending marks.
+
+| Result | Before | With tree callbacks |
+| --- | ---: | ---: |
+| Owner block ticks | 3,461 | 66,399 |
+| Owner fluid ticks | 3,211 | 3,226 |
+| Ordered block lists equal to all four trials | 604 | 655 |
+| Ordered fluid lists equal to all four trials | 628 | 634 |
+| All five fields equal to every trial | 210 | 215 |
+| All five fields equal to at least one trial | 275 | 288 |
+
+| Trial | Block ticks missing / extra | Fluid ticks missing / extra | Whole chunks matched |
+| --- | ---: | ---: | ---: |
+| One processor, first | 8,099 / 6,175 | 12,535 / 3 | 258 |
+| One processor, second | 8,137 / 6,759 | 12,532 / 3 | 263 |
+| Two processors, first | 8,367 / 6,751 | 12,532 / 4 | 251 |
+| Two processors, second | 7,927 / 6,441 | 12,532 / 3 | 266 |
+
+The counts include both callback errors and differences in which trees
+grew. Trace the same placement history before attributing a missing or
+extra tick to an individual callback.
+
+## A second seed across the origin
+
+For a separate pair of stopped squares, use the same release and cache,
+one reported processor and no structures. The EULA flag records prior
+acceptance for these two trial directories.
+
+```powershell
+.\.venv\Scripts\python.exe test/vanilla/vanilla.py --version 26.3 --no-structures --difficulty easy --seed 0 --center 0 0 --side 512 --processors 1 --modes frozen frozen --compare --out test/runs/live263/full-zero --accept-eula
+```
+
+Use the [host square test](https://github.com/RustoliaMC/Rustolia/blob/e0f15ce1/tests/crabgen_live/square.rs)
+with `CRABGEN_SQUARE_SEED_ZERO_263=1` and `CRABGEN_SQUARE_SIDE_263=3`.
+Point `$owner` at its new nine-file output directory.
+
+```powershell
+.\.venv\Scripts\python.exe test/vanilla/live263_square.py --window $owner --seed 0 --square test/runs/live263/full-zero/01-frozen --square test/runs/live263/full-zero/02-frozen --bounds -2 -2 0 0
+```
+
+The two full Java controls differed at 217,239 block positions across
+594 chunks. The smaller owner window at X and Z −2 through 0 touches
+four Anvil regions. At the tree revision all 13,824 quart samples and
+881,761 block states agreed with both controls. Another 372 blocks
+matched one control. The host differed at 2,506 positions where both
+controls agreed and 97 where they differed. Seven owners retained 662
+marks. The nine held 1,511 block ticks and two fluid ticks in total.
+No complete five-field record matched either trial.
+
+## Wet supports in the preview
+
+With the [26.3 biome filter and wet supports](https://github.com/RustoliaMC/Rustolia/commit/a849f58f660d416aca172c3cd5c1b5ea8880a270)
+the same positive 81-chunk preview had 7,015 pending marks across 28
+owners. All 124,416 quart biomes matched. The count of stable block
+differences fell by 13 to 7,833. The 874 unseen block variants remained.
+At least one trial matched all five fields for 23 owners. Relative to the
+first frozen trial the host lacked 742 block ticks and 512 fluid ticks
+and had 1,084 extra block ticks and two extra fluid ticks.

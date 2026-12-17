@@ -2,6 +2,7 @@
 
 import argparse
 from collections import Counter
+import hashlib
 import io
 from itertools import combinations
 import json
@@ -25,6 +26,7 @@ DEFAULT_TRIALS = [BASE / run / trial for run in ("full-one", "full-pilot")
 ARRAYS = ("blocks", "biomes")
 LISTS = ("posts", "block_ticks", "fluid_ticks")
 CLASSES = ("stable_equal", "stable_difference", "observed_variant", "unseen_variant")
+VAULT = (16361, -23, 16475)
 
 
 def classify(stable, matches):
@@ -136,6 +138,65 @@ def compare_events(chunk, key, observed, references, stream=None):
                 owner_count=len(observed), comparisons=comparisons)
 
 
+def sorted_compounds(value):
+    """Only reorder named fields. Keep the element type even on an empty list."""
+    if isinstance(value, nbtlib.Compound):
+        return nbtlib.Compound({k: sorted_compounds(value[k]) for k in sorted(value)})
+    if isinstance(value, nbtlib.List):
+        return type(value)(sorted_compounds(item) for item in value)
+    return value
+
+
+def payload(tag):
+    if tag is None:
+        return None
+    require(isinstance(tag, nbtlib.Compound), "Expected a compound payload")
+    buffer = io.BytesIO()
+    tag.write(buffer)
+    return buffer.getvalue()
+
+
+def compare_payload(chunk, key, observed, references, stream=None):
+    """Compare all bytes of the decoded compounds, with and without key-order differences."""
+    tags = [observed, *references]
+    ordered = [payload(tag) for tag in tags]
+    typed = [payload(sorted_compounds(tag)) for tag in tags]
+
+    def category(values):
+        return classify(len(set(values[1:])) == 1, values[0] in values[1:])
+
+    def describe(value):
+        return None if value is None else dict(size=len(value), sha256=hashlib.sha256(value).hexdigest())
+
+    comparisons = []
+    for i, reference in enumerate(references):
+        equal = typed[0] == typed[i + 1]
+        exact = ordered[0] == ordered[i + 1]
+        comparisons.append(dict(equal=equal, ordered_equal=exact, stock=describe(ordered[i + 1])))
+        if stream is not None and not exact:
+            write_detail(stream, dict(chunk=chunk, field=key, trial=i, equal=equal, ordered_equal=False,
+                                      owner=None if observed is None else observed.snbt(),
+                                      stock=None if reference is None else reference.snbt()))
+    return dict(category=category(typed), ordered_category=category(ordered),
+                owner=describe(ordered[0]), per_trial=comparisons)
+
+
+def structure_diagnostics(root, chunk):
+    structures = root["structures"]
+    require(isinstance(structures, nbtlib.Compound) and
+            all(isinstance(structures.get(k), nbtlib.Compound) for k in ("starts", "References")),
+            f"Invalid 26.3 structures compound at {chunk}")
+    result = dict(structures=structures)
+    if chunk == (VAULT[0] // 16, VAULT[2] // 16):
+        matches = [entity for entity in root["block_entities"]
+                   if tuple(entity[k] for k in "xyz") == VAULT]
+        require(len(matches) <= 1, f"Duplicate block entities at {VAULT}")
+        vault = matches[0] if matches else None
+        result["vault"] = vault
+        result["vault_config"] = vault.get("config") if vault and vault.get("id") == "minecraft:vault" else None
+    return result
+
+
 def summarize(rows, trial_count):
     totals = {}
     for key in ARRAYS:
@@ -155,10 +216,15 @@ def summarize(rows, trial_count):
                     ordered[i]["unequal_chunks"] += int(not group["ordered_equal"])
         totals[key] = dict(owner=sum(f["owner_count"] for f in fields),
                            chunks=Counter(f["category"] for f in fields), per_trial=ordered)
+    for key in ("structures", "vault", "vault_config"):
+        fields = [row[key] for row in rows if key in row]
+        if fields:
+            totals[key] = dict(chunks=Counter(f["category"] for f in fields),
+                               ordered_chunks=Counter(f["ordered_category"] for f in fields))
     return totals
 
 
-def audit(data, window, center, folders, stream=None):
+def audit(data, window, center, folders, stream=None, *, structures=False):
     folders = [p.resolve() for p in folders]
     require(2 <= len(folders) <= 8 and len(set(folders)) == len(folders),
             "Use two to eight distinct stopped frozen trials")
@@ -169,23 +235,34 @@ def audit(data, window, center, folders, stream=None):
     clock = None
     for chunk in chunks:
         root = owner_file(window, chunk)
+        stage = "trial_chambers" if structures else "biome_features"
+        require(root.get("rustolia:terrain") == stage, f"Expected owner stage {stage} at {chunk}")
         owner = decode(root, chunk, tables)
+        diagnostics = structure_diagnostics(root, chunk) if structures else {}
         stock = []
         for folder in folders:
-            source = square(folder, chunk)
+            source = square(folder, chunk, structures=structures)
             require(source.seed == 12345 and source.difficulty == "easy", f"Wrong trial at {folder}")
             if clock is None:
                 clock = source.time
             require(source.time == clock, f"Different frozen game time at {folder}")
             path = source.region / f"r.{chunk[0] // 32}.{chunk[1] // 32}.mca"
             require(8192 <= path.stat().st_size <= 12 * 1024 * 1024, f"Unexpected region size at {path}")
-            stock.append(decode(compare.read(source.region, *chunk), chunk, tables))
+            reference = compare.read(source.region, *chunk)
+            decoded = decode(reference, chunk, tables)
+            if structures:
+                decoded.update(structure_diagnostics(reference, chunk))
+            stock.append(decoded)
         row = dict(chunk=chunk, owner_stage=str(root.get("rustolia:terrain", "")),
                    owner_last_update=int(root["LastUpdate"]))
         for key in ARRAYS:
             row[key] = compare_cells(chunk, key, owner[key], [s[key] for s in stock], labels[key], stream)
         for key in LISTS:
             row[key] = compare_events(chunk, key, owner[key], [s[key] for s in stock], stream)
+        for key, tag in diagnostics.items():
+            row[key] = compare_payload(chunk, key, tag, [s[key] for s in stock], stream)
+        if "vault" in diagnostics:
+            row["vault_position"] = VAULT
         rows.append(row)
     return dict(version=1, data_version=5023, stock_seed=12345, stock_time=clock, center=center,
                 trials=[str(p) for p in folders], stock_pairs=list(combinations(range(len(folders)), 2)),
@@ -198,8 +275,12 @@ def main():
     parser.add_argument("--center", type=int, nargs=2, default=(1024, 1024), metavar=("X", "Z"))
     parser.add_argument("--data", type=Path, default=CACHE_ROOT / JAVA_26_3.version)
     parser.add_argument("--square", type=Path, action="append", help="stopped frozen square trial, repeatable")
+    parser.add_argument("--structures", action="store_true",
+                        help="compare trial_chambers owners to explicit structure-enabled squares")
     parser.add_argument("--details", type=Path, help="new local JSONL file under test/runs/live263")
     args = parser.parse_args()
+    if args.structures and not args.square:
+        parser.error("--structures requires explicit --square trials")
     try:
         trials = args.square or DEFAULT_TRIALS
         if args.details:
@@ -207,12 +288,12 @@ def main():
             require(BASE.resolve() in path.parents and path.suffix == ".jsonl" and not path.exists(),
                     "Use a new .jsonl file under test/runs/live263")
             with tempfile.TemporaryFile(mode="w+", encoding="utf-8", dir=path.parent) as stream:
-                result = audit(args.data, args.window, args.center, trials, stream)
+                result = audit(args.data, args.window, args.center, trials, stream, structures=args.structures)
                 stream.seek(0)
                 with path.open("x", encoding="utf-8") as output:
                     shutil.copyfileobj(stream, output)
         else:
-            result = audit(args.data, args.window, args.center, trials)
+            result = audit(args.data, args.window, args.center, trials, structures=args.structures)
     except (OSError, ValueError, KeyError, TypeError, IndexError, EOFError) as error:
         parser.exit(1, f"Window comparison failed: {error}\n")
     print(json.dumps(result, indent=2, sort_keys=True))

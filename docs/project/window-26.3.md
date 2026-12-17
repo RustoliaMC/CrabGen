@@ -185,3 +185,36 @@ trial already had air at the mushroom position before activation. The
 host provisionally places the mushroom, then removes it at activation.
 A later feature could observe that temporary block. Full scheduling
 parity requires identifying when the stock worker saw published light.
+
+## Movement into a retained column
+
+The [movement test](https://github.com/RustoliaMC/Rustolia/blob/4dbf1692/tests/crabgen_live/retained.rs)
+starts a frozen player at (1026, 1024). The first packet for (1024, 1024)
+contains the expected gravel. The owner still has 30 marks, zero block
+ticks and one fluid tick while the chunk is on the outer ring. A one-block
+step west brings it inside the 3 × 3 area. The test checks both that owner
+and the existing bubble column after moving west, east and west again.
+
+[Rustolia c6516dfa](https://github.com/RustoliaMC/Rustolia/commit/c6516dfab52065ae6053d1dda6bf53d04dbee669)
+plans queue-only transitions from the actual visible images. Its first
+successful runs were followed by an intermittent failure. The planner
+had all nine inputs and a valid replacement. The owner then rejected
+the three inputs at X = 1023, Z = 1023 through 1025. An overlapping
+stream can publish light on those holders between the two checks.
+
+[Rustolia 4dbf1692](https://github.com/RustoliaMC/Rustolia/commit/4dbf1692f1d8a244821fa6f1570b5b70f2a4ec25)
+replans once from current images when an input changed on the same
+holder. The owner validates the entire read set again. Active writers,
+replaced holders, dirty targets and unpacked queues still prevent an
+installation. A successful target no longer has its original fresh image
+and therefore cannot acquire the same ticks twice.
+
+All 16 consecutive loopback runs and the separate seven-test integration
+run passed at the [structure-enabled revision](rustolia-26.3.md#trial-chamber-request)
+with structures disabled for this scenario. The retained owner had zero
+marks, eight gravel ticks and two water ticks after each move and after
+saving a marker edit. The second owner retained its five bubble blocks
+and 19 water ticks. Both cold owner windows still matched the four
+structure-free controls, and the separate pilot matched six saves.
+Visible block changes, repeated concurrent changes and the execution
+of these queued ticks need further coverage.
