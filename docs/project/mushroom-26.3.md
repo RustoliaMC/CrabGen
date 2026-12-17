@@ -175,3 +175,61 @@ easy, structures off, the distance-two chunk held snow and snowy grass,
 raw brightness 15 and no marks. Pass that stopped trial as `--pending`
 to record the different placement history. It cannot establish that
 vanilla removed a naturally occurring mushroom at this coordinate.
+
+## Mushroom attempts before snow in the spruce window
+
+The [spruce order replay](square-26.3.md#replay-with-the-shared-host-window)
+retained 35 brown mushrooms on grass where each corresponding single-ticket
+save had snow or air. These include the earlier edge control at
+(16159, 69, 16537). The edge test established what can happen to one
+marked mushroom during activation. It cannot establish whether the
+earlier feature wrote a mushroom in each of these histories.
+
+Use the same verified spruce recordings, the pre-activation Rustolia
+captures and the four structure-free [frozen squares](square-26.3.md).
+The [checker](../../test/vanilla/live263_spruce.py) revalidates both
+recordings, compares 25 columns per traversal and follows the **same**
+35 positions through the four independent saves. Point `--two` to
+the two-processor pair and `--one` to the single-processor pair if
+using different locations. The checker targets these specific retained
+differences. A new traversal can require a separate characterization.
+
+```powershell
+.venv/Scripts/python.exe -B test/vanilla/live263_spruce.py --host $env:CRABGEN_SPRUCE_CAPTURE_263
+.venv/Scripts/python.exe -B -m unittest discover -s test/vanilla -p test_live263_spruce.py -v
+```
+
+The placement graph put `brown_mushroom_taiga` at step 9, slot 83.
+The later freeze pass runs at step 10. The checker reproduces the
+rarity and horizontal draws, uses each saved `MOTION_BLOCKING` height
+as a candidate Y and compares all 96 offset attempts per source.
+
+| Source | Visit ranks | Candidate origin | Matching positions |
+| --- | --- | --- | ---: |
+| (1010, 1033) | 2 and 2 | (16166, 69, 16535) | 21 |
+| (1013, 1031) | 12 and 9 | (16211, 69, 16505) | 14 |
+
+Each position matched the candidate offsets of exactly one of these
+sources. Each had grass beneath it in the host capture. In both
+recordings no neighboring light initialization had finished before
+either visit began. Two initializations overlapped the second visit
+and none overlapped the first. The 19 exposed positions all had saved
+brightness 15, a snow layer and snowy grass. The other 16 had spruce
+leaves above them and ended in air. Six of these had saved brightness
+10–12 and ten had 13–14.
+
+| Stock requests | Snow | Air | Brown mushrooms |
+| --- | ---: | ---: | ---: |
+| Single ticket, each recording | 19 | 16 | 0 |
+| Single-processor square, each recording | 16 | 19 | 0 |
+| Two-processor square, first recording | 0 | 29 | 6 |
+| Two-processor square, second recording | 16 | 19 | 0 |
+
+The six retained mushrooms occupied precisely the six dimmer air
+positions in the single-ticket saves. None of the six saves retained
+a postprocessing mark at any of the 35 positions. The saved heights
+and light are final observations. JFR does not show individual feature
+callbacks or publication of light sections. Keep [placement-time
+visibility](https://github.com/RustoliaMC/CrabGen/issues/228) open.
+Neither unconditional rejection nor a final-light survival test alone
+explains these results.

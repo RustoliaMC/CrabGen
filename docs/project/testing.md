@@ -300,6 +300,7 @@ not reuse recovered values as a new source log or as published terrain.
 
 For controlled source order, [replay both recorded forest traversals](feature-order-26.3.md#replay-the-recorded-orders-through-rustolia).
 Report the pre-activation replay separately from player delivery.
+Compare [taiga mushroom attempts](mushroom-26.3.md#mushroom-attempts-before-snow-in-the-spruce-window) with the same sites across six frozen saves.
 Use the [snowy spruce control](square-26.3.md#spruce-under-a-single-ticket) to compare a single ticket with a larger request.
 [Compare retained heights](feature-order-26.3.md#generation-heights-after-neighboring-feature-writes) before diagnosing placement offsets.
 

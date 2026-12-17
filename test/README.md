@@ -11,6 +11,7 @@ and their evidence.
 | [host_audit.py](integration/host_audit.py) | Record the [two checkouts and pinned Java provider](../docs/project/engine.md#record-a-host-test) before and after testing | Yes |
 | [check_dependencies.py](integration/check_dependencies.py) | Check the [reference consumer](../docs/project/engine.md#reference-consumer) and the engine-only dependency boundary in each provider configuration | Yes |
 | [live263_mounted.py](vanilla/live263_mounted.py) | [Step and verify a Java 26.3 owner after an edit](../docs/project/scheduled-ticks-26.3.md) | Yes |
+| [live263_spruce.py](vanilla/live263_spruce.py) | Check [35 spruce mushroom positions](../docs/project/mushroom-26.3.md#mushroom-attempts-before-snow-in-the-spruce-window) against two ticket recordings and four frozen squares | Yes |
 | [live263_wg.py](vanilla/live263_wg.py) | Check [retained Java 26.3 generation heights](../docs/project/feature-order-26.3.md#generation-heights-after-neighboring-feature-writes) independently of live mutations | Yes |
 | [live263_order_host.py](vanilla/live263_order_host.py) | [Check shared host histories](../docs/project/feature-order-26.3.md#replay-the-recorded-orders-through-rustolia) against both verified recordings and saves | Yes |
 | [live263_chamber.py](vanilla/live263_chamber.py) | Compare [chamber blocks and gravel requests](../docs/project/trial-window-26.3.md#chamber-order-controls) with recorded source order | Yes |
