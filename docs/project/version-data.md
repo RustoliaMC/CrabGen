@@ -99,6 +99,13 @@ fingerprint and, for reports, Java runtime version.
 
 ## Production boundary
 
+The [Rust reader](../../crates/crabgen-data/README.md) accepts both cache
+profiles. It checks the exact bytes of the pinned manifest, the sorted
+index fingerprint and each file digest before returning an immutable snapshot.
+Share one verified snapshot between workers. Local tests read every JSON
+file and checked the gzip signature of each template. These checks do not
+validate the meaning of every registry entry.
+
 The [version provider](version-support.md#game-implementation-contract)
 should read validated local inputs offline and bind immutable data once per
 profile. No JVM, Python process or network access belongs in a generation

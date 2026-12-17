@@ -1,0 +1,19 @@
+[package]
+name = "crabgen-data"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+description = "Verified local generation inputs for CrabGen"
+repository = "https://github.com/RustoliaMC/CrabGen"
+publish = false
+
+[dependencies]
+serde_json = { version = "1", features = ["float_roundtrip"] }
+sha2 = "0.11"
+thiserror = "2"
+
+[dev-dependencies]
+tempfile = { version = "3", default-features = false }
+
+[lints]
+workspace = true
