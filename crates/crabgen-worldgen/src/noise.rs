@@ -4,9 +4,11 @@
 //! weight is narrowed. Dot products, interpolation and layer accumulation
 //! are single precision. These boundaries are observable in the Java vectors.
 
+mod blended;
 mod normal;
 mod perlin;
 
+pub use blended::{BlendedNoise, BlendedParameters};
 pub use normal::{NoiseParameters, NormalNoise, Normalization};
 pub use perlin::{PerlinNoise, SmearedPerlinNoise};
 
@@ -39,6 +41,8 @@ pub enum NoiseError {
     PositiveLegacyOctave,
     /// The vertical smearing scale must be finite and nonnegative.
     SmearScale,
+    /// The named blended noise parameter is outside its vanilla codec range.
+    BlendedParameter(&'static str),
 }
 
 impl fmt::Display for NoiseError {
@@ -59,6 +63,7 @@ impl fmt::Display for NoiseError {
             Self::SmearScale => {
                 f.write_str("vertical smearing scale must be finite and nonnegative")
             }
+            Self::BlendedParameter(name) => write!(f, "invalid blended noise parameter {name}"),
         }
     }
 }

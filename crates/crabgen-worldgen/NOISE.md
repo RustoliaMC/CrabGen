@@ -64,3 +64,33 @@ cargo test -p crabgen-worldgen --locked --test stock_noise -- --ignored
 
 JDK 25 may report deprecation warnings for the legacy and smeared variants.
 Only standard output supplies the comparison data.
+
+## Blended terrain
+
+`BlendedNoise` implements the `old_blended_noise` density function. For
+the normal Overworld it takes a `minecraft:terrain` stream from the world's
+xoroshiro positional key. Supply a legacy stream instead when the game uses
+legacy random settings. Use the version's `BlendedParameters` and sample the
+result at block coordinates. The two 16-layer stacks supply the endpoints.
+The eight-layer stack chooses the mixing weight.
+
+The [JVM probe](tests/reference/BlendedVectors.java) compares the game's
+scalar and volume sampling paths on a 5 × 49 × 5 grid for each case. The
+[Rust tests](tests/blended.rs) check the 15 grid checksums, 150 individual
+float values and the next 15 random draws against the
+[transcript](tests/reference/blended-26.4.txt). Each row starts with a seed,
+profile and parent draw, then ten hexadecimal float bit patterns and a
+rolling checksum. The checksum provides regression coverage. Individual
+samples give stronger evidence of bitwise equality at their coordinates.
+
+To reproduce these samples, run the following inside the `try` block
+above after assigning `$classpath`. The probe initializes vanilla registries
+locally. It writes its transcript separately from Java diagnostic output.
+
+```powershell
+& "$env:JAVA_HOME/bin/java" -Xmx1g -cp $classpath "$reference/BlendedVectors.java" blended.txt
+if ($LASTEXITCODE -ne 0) { throw "Blended probe failed" }
+$actual = Get-Content -LiteralPath blended.txt
+$expected = Get-Content -LiteralPath "$reference/blended-26.4.txt"
+if (($actual -join "`n") -cne ($expected -join "`n")) { throw "Blended mismatch" }
+```
