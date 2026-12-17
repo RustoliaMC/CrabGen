@@ -19,8 +19,10 @@ and ordered postprocessing lists. A candidate position does not guarantee a
 structure will start there. Check [weighted retries and generation points](starts.md)
 against stock structure decisions over both pilot squares and their neighbors.
 Check the [saved structure input replay](structure-inputs.md) for the
-frozen pilot neighbors. [Decoration scheduling](decoration.md) verifies
-the ordered seeds separately from block changes.
+frozen pilot neighbors. Check [template geometry](templates.md) against the
+stock block state and structure transforms. [Decoration scheduling](decoration.md)
+verifies ordered seeds and [modifier traversal](decoration.md#modifier-replay)
+separately from block changes.
 
 Use the [shared scheduler comparison](scheduler.md#evidence) to check
 one region and concurrent worlds against a serial in-memory reference.

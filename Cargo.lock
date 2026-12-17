@@ -182,6 +182,7 @@ name = "crabgen-java-26-4"
 version = "0.1.0"
 dependencies = [
  "crabgen-data",
+ "crabgen-nbt",
  "crabgen-worldgen",
  "serde_json",
  "thiserror",
