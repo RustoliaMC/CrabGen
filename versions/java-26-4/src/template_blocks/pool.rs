@@ -65,9 +65,14 @@ pub(crate) fn visit<W: OreWorld, E: From<Error>>(
         return Err(Error::from(decoration::Error::Chunk(chunk)).into());
     }
     let [x, z] = chunk.map(|v| v * 16);
+    let (bottom, top) = if start.structure() == "minecraft:bastion_remnant" {
+        (1, 255)
+    } else {
+        (-63, 319)
+    };
     let clip = Bounds {
-        min: [x, -63, z],
-        max: [x + 15, 319, z + 15],
+        min: [x, bottom, z],
+        max: [x + 15, top, z + 15],
     };
     for child in start.children() {
         if !intersects(child, clip)? {

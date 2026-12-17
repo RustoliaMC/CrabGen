@@ -18,7 +18,8 @@ use crate::{
 use crabgen_data::{DataPack, blocks::BlockRegistry};
 use crabgen_nbt::{Compound, Tag};
 use crabgen_worldgen::random::{InvalidBound, LegacyRandom, RandomSource, WorldgenRandom};
-use rule::{Rule, Setup};
+use rule::Rule;
+pub(crate) use rule::Setup;
 
 /// Namespaced structure set shared by the six Overworld variants and the
 /// nonmatching Nether entry.
@@ -53,9 +54,9 @@ pub enum Error {
 type Random = WorldgenRandom<LegacyRandom>;
 
 #[derive(Debug)]
-struct Shape {
+pub(crate) struct Shape {
     id: String,
-    size: [i32; 3],
+    pub(crate) size: [i32; 3],
 }
 
 impl Shape {
@@ -75,6 +76,57 @@ impl Shape {
     }
 }
 
+/// Geometry shared by all ruined portal variants, drawn after the setup.
+#[derive(Debug)]
+pub(crate) struct Geometry {
+    normal: Vec<Shape>,
+    giant: Vec<Shape>,
+}
+
+impl Geometry {
+    pub(crate) fn load(data: &DataPack, registry: &BlockRegistry) -> Result<Self, Error> {
+        Ok(Self {
+            normal: Shape::load(data, registry, "", 10)?,
+            giant: Shape::load(data, registry, "giant_", 3)?,
+        })
+    }
+
+    pub(crate) fn draw(
+        &self,
+        chunk: [i32; 2],
+        random: &mut Random,
+    ) -> Result<(&Shape, Transform), Error> {
+        let pool = if random.next_float() < 0.05 {
+            &self.giant
+        } else {
+            &self.normal
+        };
+        let count = i32::try_from(pool.len()).map_err(|_| Error::Field("templates"))?;
+        let index =
+            usize::try_from(random.next_int_bound(count)?).map_err(|_| Error::Field("template"))?;
+        let shape = &pool[index];
+        let rotation = match random.next_int_bound(4)? {
+            0 => Rotation::None,
+            1 => Rotation::Clockwise90,
+            2 => Rotation::Clockwise180,
+            _ => Rotation::Counterclockwise90,
+        };
+        let mirror = if random.next_float() < 0.5 {
+            Mirror::None
+        } else {
+            Mirror::FrontBack
+        };
+        let [x, z] = chunk.map(|n| n * 16);
+        let transform = Transform {
+            origin: [x, 0, z],
+            pivot: [shape.size[0] / 2, 0, shape.size[2] / 2],
+            rotation,
+            mirror,
+        };
+        Ok((shape, transform))
+    }
+}
+
 /// Prepared template geometry, biome rules and placement for one seed.
 #[derive(Debug)]
 pub struct Portals<'a> {
@@ -82,8 +134,7 @@ pub struct Portals<'a> {
     biomes: &'a Biomes,
     placement: &'a RandomSpread,
     rules: Choices<Rule>,
-    normal: Vec<Shape>,
-    giant: Vec<Shape>,
+    geometry: Geometry,
     temperature: Temperature,
 }
 
@@ -105,8 +156,7 @@ impl<'a> Portals<'a> {
             biomes,
             placement: placements.get(SET).ok_or(Error::Field("structure_set"))?,
             rules: Rule::load(data, biomes)?,
-            normal: Shape::load(data, registry, "", 10)?,
-            giant: Shape::load(data, registry, "giant_", 3)?,
+            geometry: Geometry::load(data, registry)?,
             temperature: Temperature::new()?,
         })
     }
@@ -149,37 +199,12 @@ impl<'a> Portals<'a> {
         let setup = rule.select(&mut random)?;
         // Stock air-pocket probabilities are exactly zero or one. Neither
         // endpoint advances the layout stream.
-        let pool = if random.next_float() < 0.05 {
-            &self.giant
-        } else {
-            &self.normal
-        };
-        let count = i32::try_from(pool.len()).map_err(|_| Error::Field("templates"))?;
-        let index =
-            usize::try_from(random.next_int_bound(count)?).map_err(|_| Error::Field("template"))?;
-        let shape = &pool[index];
-        let rotation = match random.next_int_bound(4)? {
-            0 => Rotation::None,
-            1 => Rotation::Clockwise90,
-            2 => Rotation::Clockwise180,
-            _ => Rotation::Counterclockwise90,
-        };
-        let mirror = if random.next_float() < 0.5 {
-            Mirror::None
-        } else {
-            Mirror::FrontBack
-        };
-        let [x, z] = chunk.map(|n| n * 16);
-        let mut transform = Transform {
-            origin: [x, 0, z],
-            pivot: [shape.size[0] / 2, 0, shape.size[2] / 2],
-            rotation,
-            mirror,
-        };
+        let (shape, mut transform) = self.geometry.draw(chunk, &mut random)?;
         let base = transform.bounds(shape.size)?;
         let y = self.height(&mut random, setup.placement, base)?;
         transform.origin[1] = y;
         let mut resolve = self.biomes.noise_cursor();
+        let [x, _, z] = transform.origin;
         let id = resolve([x, y.div_euclid(4) * 4, z]);
         let Some(climate) = rule.climate.get(&id) else {
             return Ok(None);
@@ -201,7 +226,13 @@ impl<'a> Portals<'a> {
 }
 
 impl Setup {
-    fn tag(&self, cold: bool, shape: &Shape, transform: Transform, bounds: Bounds) -> Compound {
+    pub(crate) fn tag(
+        &self,
+        cold: bool,
+        shape: &Shape,
+        transform: Transform,
+        bounds: Bounds,
+    ) -> Compound {
         let [x, y, z] = transform.origin;
         let rotation = match transform.rotation {
             Rotation::None => "NONE",

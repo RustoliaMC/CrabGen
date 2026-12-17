@@ -180,6 +180,42 @@ fn stock_state_optics() {
 }
 
 #[test]
+fn end_sky_sources_follow_completed_neighbor_writes() {
+    let rules = fixture();
+    let mut worker = rules.worker();
+    let empty = vec![AIR; 65_536];
+    let mut center = empty.clone();
+    let mut west = empty.clone();
+    for y in 0..=63 {
+        center[cell(0, y, 8)] = ROCK;
+    }
+    for y in 0..=81 {
+        west[cell(15, y, 8)] = ROCK;
+    }
+    let relight = |worker: &mut Worker<'_>, cells: &[StateId]| {
+        let mut inputs = [empty.as_slice(); 9];
+        inputs[3] = &west;
+        inputs[4] = cells;
+        worker.end(inputs).unwrap()
+    };
+    let prior = relight(&mut worker, &center);
+    for y in 64..=81 {
+        center[cell(0, y, 8)] = ROCK;
+    }
+    let final_layers = relight(&mut worker, &center);
+    for y in 64..=82 {
+        let section = 1 + y / 16;
+        let byte = cell(0, y % 16, 8) / 2;
+        // Adjacent X=1 stays exposed. The even nibble goes dark up to the new top.
+        assert_eq!(prior[section].sky.as_ref().unwrap()[byte], 0xff);
+        assert_eq!(
+            final_layers[section].sky.as_ref().unwrap()[byte],
+            if y < 82 { 0xf0 } else { 0xff }
+        );
+    }
+}
+
+#[test]
 fn switching_dimensions_restores_boundaries_and_clears_sky() {
     let rules = fixture();
     let mut worker = rules.worker();

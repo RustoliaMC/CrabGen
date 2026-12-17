@@ -51,6 +51,7 @@ enum Level {
     Land,
     Ocean,
     Buried,
+    Nether,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -80,6 +81,14 @@ impl RuinedPortalBlocks {
     /// # Errors
     /// Propagates unavailable templates and invalid state data.
     pub fn overworld(data: &DataPack, registry: &BlockRegistry) -> Result<Self, Error> {
+        Self::load(data, registry, false)
+    }
+
+    pub(crate) fn load(
+        data: &DataPack,
+        registry: &BlockRegistry,
+        nether: bool,
+    ) -> Result<Self, Error> {
         let ids: Vec<_> = data
             .paths()
             .filter_map(|path| {
@@ -90,7 +99,7 @@ impl RuinedPortalBlocks {
             })
             .collect();
         let prepared = Prepared::load_many(data, registry, &ids)?;
-        let materials = Materials::new(data, registry, &prepared)?;
+        let materials = Materials::new(data, registry, &prepared, nether)?;
         let mut resources = BTreeMap::new();
         for (id, mut template) in ids.into_iter().zip(prepared) {
             materials.bind(registry, &mut template)?;
@@ -278,6 +287,7 @@ impl RuinedPortalBlocks {
             "on_land_surface" => Level::Land,
             "on_ocean_floor" => Level::Ocean,
             "underground" | "partly_buried" | "in_mountain" => Level::Buried,
+            "in_nether" => Level::Nether,
             _ => return Err(Error::Field("portal level")),
         };
         let props = child
@@ -288,7 +298,9 @@ impl RuinedPortalBlocks {
             Some(Tag::Byte(v @ (0 | 1))) => Ok(*v == 1),
             _ => Err(Error::Field(k)),
         };
-        if flag("replace_with_blackstone")? {
+        if flag("replace_with_blackstone")? != matches!(level, Level::Nether)
+            || self.materials.nether() != matches!(level, Level::Nether)
+        {
             return Err(Error::Field("nether portal"));
         }
         let Some(&Tag::Float(mossiness)) = props.get("mossiness") else {

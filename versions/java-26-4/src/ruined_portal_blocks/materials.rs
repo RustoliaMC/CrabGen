@@ -36,6 +36,7 @@ pub(super) struct Materials {
     bricks: [StateId; 2],
     slabs: [StateId; 3],
     weather: BTreeMap<StateId, Age>,
+    blackstone: BTreeMap<StateId, StateId>,
 }
 
 impl Materials {
@@ -43,6 +44,7 @@ impl Materials {
         data: &DataPack,
         registry: &BlockRegistry,
         templates: &[Prepared],
+        nether: bool,
     ) -> Result<Self, Error> {
         let state = |name: &str| {
             registry
@@ -111,7 +113,16 @@ impl Materials {
                 state("mossy_stone_brick_slab")?,
             ],
             weather: weathering(registry, templates)?,
+            blackstone: if nether {
+                blackstone(registry)?
+            } else {
+                BTreeMap::new()
+            },
         })
+    }
+
+    pub(super) fn nether(&self) -> bool {
+        !self.blackstone.is_empty()
     }
 
     pub(super) fn supports(&self, state: StateId, side: usize) -> Result<bool, Error> {
@@ -133,6 +144,7 @@ impl Materials {
             .chain(self.bricks)
             .chain(self.slabs)
             .chain(self.stairs.into_iter().flatten())
+            .chain(self.blackstone.values().copied())
         {
             template.bind(registry, id)?;
         }
@@ -143,6 +155,38 @@ impl Materials {
         }
         Ok(())
     }
+}
+
+// BlackstoneReplaceProcessor follows aging and the lava substitution.
+// Start from defaults and copy only stair facing, half, and slab type.
+fn blackstone(registry: &BlockRegistry) -> Result<BTreeMap<StateId, StateId>, Error> {
+    let mut result = BTreeMap::new();
+    for raw in (0..=u16::MAX).take(registry.state_count()) {
+        let id = StateId::new(raw);
+        let block = registry.state(id).ok_or(Error::Field("blackstone state"))?;
+        let name = match block.name().trim_start_matches("minecraft:") {
+            "stone" => "polished_blackstone",
+            "stone_bricks" | "mossy_stone_bricks" => "polished_blackstone_bricks",
+            "stone_brick_stairs" | "mossy_stone_brick_stairs" => "polished_blackstone_brick_stairs",
+            "stone_slab" | "smooth_stone_slab" => "polished_blackstone_slab",
+            "stone_brick_slab" | "mossy_stone_brick_slab" => "polished_blackstone_brick_slab",
+            "stone_brick_wall" | "mossy_stone_brick_wall" => "polished_blackstone_brick_wall",
+            "chiseled_stone_bricks" => "chiseled_polished_blackstone",
+            "cracked_stone_bricks" => "cracked_polished_blackstone_bricks",
+            "iron_bars" => "iron_chain",
+            _ => continue,
+        };
+        let mut target = registry
+            .default_state(name)
+            .ok_or(Error::Field("blackstone replacement"))?;
+        for (key, value) in block.properties() {
+            if matches!(key, "facing" | "half" | "type") {
+                target = feature_values::replace(registry, target, key, value)?;
+            }
+        }
+        result.insert(id, target);
+    }
+    Ok(result)
 }
 
 fn weathering(
@@ -268,6 +312,9 @@ impl<W: OreWorld> Processor<W> for Weather<'_> {
             if !info.has(states::UP) || !info.has(states::DOWN) {
                 current.state = self.blocks.lava;
             }
+        }
+        if let Some(&replacement) = self.blocks.blackstone.get(&current.state) {
+            current.state = replacement;
         }
         Ok(true)
     }

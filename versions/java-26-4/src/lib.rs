@@ -1,6 +1,7 @@
 //! Vanilla Java Edition 26.4 generation from verified local data.
 
 pub mod aquifer;
+pub mod bastion;
 pub mod beardifier;
 pub mod biomes;
 pub mod branches;
@@ -41,6 +42,7 @@ pub mod multiface;
 pub mod neighborhood;
 pub mod nether;
 pub mod nether_features;
+pub mod nether_ruins;
 pub mod ores;
 pub mod outcrops;
 pub mod pieces;

@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Vertical {
     Surface,
+    Nether,
     Ocean,
     Mountain,
     Underground,
@@ -18,6 +19,7 @@ impl Vertical {
     pub(super) fn name(self) -> &'static str {
         match self {
             Self::Surface => "on_land_surface",
+            Self::Nether => "in_nether",
             Self::Ocean => "on_ocean_floor",
             Self::Mountain => "in_mountain",
             Self::Underground => "underground",
@@ -33,8 +35,8 @@ pub(super) struct Climate {
 }
 
 #[derive(Debug)]
-pub(super) struct Setup {
-    pub placement: Vertical,
+pub(crate) struct Setup {
+    pub(super) placement: Vertical,
     pub can_be_cold: bool,
     pub properties: Compound,
     weight: f32,
@@ -50,10 +52,11 @@ fn float(row: &Value, field: &'static str) -> Result<f32, Error> {
 }
 
 impl Setup {
-    fn load(row: &Value) -> Result<Self, Error> {
+    pub(crate) fn load(row: &Value) -> Result<Self, Error> {
         let flag = |k: &'static str| row[k].as_bool().ok_or(Error::Field(k));
         let placement = match row["placement"].as_str() {
             Some("on_land_surface") => Vertical::Surface,
+            Some("in_nether") => Vertical::Nether,
             Some("on_ocean_floor") => Vertical::Ocean,
             Some("in_mountain") => Vertical::Mountain,
             Some("underground") => Vertical::Underground,

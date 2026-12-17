@@ -15,6 +15,7 @@ impl Vertical {
             }
         };
         match self {
+            Self::Nether => Err(Error::Field("Overworld portal placement")),
             Self::Mountain => interval(70, top - span),
             Self::Underground => interval(LOWEST, top - span),
             Self::Buried => Ok(top - span + interval(2, 8)?),

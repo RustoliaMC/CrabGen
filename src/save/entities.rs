@@ -24,6 +24,7 @@ use crabgen_nbt::{Compound, Document, Limits, Tag, TagType};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 
+mod bastion;
 mod city;
 mod end_crystal;
 mod hut;

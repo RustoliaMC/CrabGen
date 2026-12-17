@@ -105,6 +105,14 @@ impl Catalog {
     }
 
     pub(super) fn load(data: &DataPack, registry: &BlockRegistry) -> Result<Self, Error> {
+        Self::load_pools(data, registry, false)
+    }
+
+    pub(super) fn bastion(data: &DataPack, registry: &BlockRegistry) -> Result<Self, Error> {
+        Self::load_pools(data, registry, true)
+    }
+
+    fn load_pools(data: &DataPack, registry: &BlockRegistry, bastion: bool) -> Result<Self, Error> {
         let mut pools = BTreeMap::new();
         let mut loader = Loader {
             data,
@@ -118,7 +126,7 @@ impl Catalog {
             else {
                 continue;
             };
-            if id.starts_with("bastion/") {
+            if id != "empty" && id.starts_with("bastion/") != bastion {
                 continue;
             }
             let root = data.json(path)?;
@@ -141,7 +149,7 @@ impl Catalog {
                     height = height.max(shape.size[1]);
                     let rigid = match text(value, "projection")? {
                         "rigid" => true,
-                        "terrain_matching" => false,
+                        "terrain_matching" if !bastion => false,
                         _ => return Err(Error::Field("projection")),
                     };
                     let Tag::Compound(tag) = element_nbt(value)? else {

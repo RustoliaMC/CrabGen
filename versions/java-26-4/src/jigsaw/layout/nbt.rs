@@ -14,9 +14,8 @@ impl Builder<'_> {
             }
             children.push(piece.tag(self.rule.dry));
         }
-        // Every supported jigsaw family has a nonempty terrain adjustment.
-        bounds.min = bounds.min.map(|v| v - 12);
-        bounds.max = bounds.max.map(|v| v + 12);
+        bounds.min = bounds.min.map(|v| v - self.rule.inflation);
+        bounds.max = bounds.max.map(|v| v + self.rule.inflation);
         Generated::new(chunk, self.rule.name.clone(), bounds, children)
     }
 }
