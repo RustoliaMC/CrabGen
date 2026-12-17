@@ -1,3 +1,5 @@
+//! Command-line interface for planning a square world.
+
 use crabgen::ChunkPlan;
 use std::{env, process::ExitCode};
 
@@ -8,7 +10,7 @@ Usage: crabgen plan <side> [<center-x> <center-z>]
 All distances are in blocks. The center defaults to (0, 0).
 Example: crabgen plan 512 16384 16384";
 
-fn run(args: &[String]) -> Result<(), &'static str> {
+fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     match args.first().map(String::as_str) {
         None | Some("-h" | "--help") => println!("{HELP}"),
         Some("-V" | "--version") => println!("CrabGen {}", env!("CARGO_PKG_VERSION")),
@@ -29,7 +31,7 @@ fn run(args: &[String]) -> Result<(), &'static str> {
             println!("Chunk X {:?}    Chunk Z {:?}", plan.x(), plan.z());
             println!("{} chunks", plan.chunk_count());
         }
-        _ => return Err("Expected 'plan <side> [<center-x> <center-z>]'"),
+        _ => return Err("Expected 'plan <side> [<center-x> <center-z>]'".into()),
     }
     Ok(())
 }

@@ -1,0 +1,189 @@
+# Testing CrabGen against vanilla
+
+Use the [test tools](../../test/README.md) to compare repeat runs of stock
+Minecraft Java Edition 26.4. These scripts establish a reference for later
+Rust comparisons. They do not yet test CrabGen-generated saves. The comparator
+can inspect previously completed experiments without starting Java.
+
+## Set up the Python tools
+
+Run from the repository root with Python 3.10. These PowerShell commands create
+a local environment and run the fast Python tests.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r test/vanilla/requirements.txt
+python -m unittest discover -s test/vanilla -v
+```
+
+If PowerShell blocks activation, use `.\.venv\Scripts\python.exe` in place of
+`python` after creating the environment. On Linux, activate with
+`source .venv/bin/activate`. The server controller uses the standard library.
+The comparator and unit tests need the pinned packages.
+
+## Compare completed trials
+
+If you already have local runs, pass the directory containing `plan.json`
+and the numbered trial folders. Wait until every server has exited.
+
+```sh
+python test/vanilla/compare.py test/runs/pilot
+python test/vanilla/compare.py test/runs/onecpu
+```
+
+The comparator replaces `comparison.json` inside the selected directory. It
+reads the saved worlds without modifying them. A fresh checkout contains
+only [summary files](../../test/results/). To create your own detailed reports,
+run the trials below and use the new directory names.
+
+## Run fresh trials
+
+Use Java 25. Set `JAVA_HOME` to the JDK or pass an absolute executable path
+with `--java`. Place the official dedicated server at
+`test/vanilla/vanilla26.4server.jar` or supply its path with `--jar`.
+The runner verifies SHA-256 before launch.
+
+Use `--accept-eula` only after accepting the [Minecraft EULA](https://www.minecraft.net/eula).
+This records acceptance in each new trial directory. Allow about 1 GB of disk
+space for the two experiments. Each server runs locally on loopback with a
+3 GiB heap limit. Servers start one at a time.
+
+```sh
+python test/vanilla/vanilla.py --accept-eula --compare --out test/runs/repeat
+python test/vanilla/vanilla.py --accept-eula --compare --out test/runs/repeat-one --processors 1 --modes frozen frozen
+```
+
+Each output directory must be new. To repeat a run, choose another name.
+The first command runs normal, frozen, frozen, normal. The second runs twice
+with a single processor reported to the JVM. This setting does not guarantee
+serial execution.
+
+| Option | Default or effect |
+|---|---|
+| `--seed 12345` | Nonzero signed 64-bit seed |
+| `--center 16384 16384` | X and Z in blocks, away from initial spawn |
+| `--side 512` | Full side length in blocks, matching the [Rust planner](../user-guide/README.md) |
+| `--modes normal frozen` | Example of a custom trial sequence |
+| `--compare` | Audit completed saves after all trials exit |
+| `--out` | Required directory for this experiment |
+
+## What the experiment measures
+
+1. Start a fresh normal Overworld with structures enabled and automatic
+   empty-server pause disabled. For frozen trials, wait for acknowledgement
+   of `tick freeze` before requesting chunks.
+2. Record game time. Visit batches up to 16 × 16 chunks in row order. For each
+   batch, force-load it and check every requested chunk with `execute if loaded`.
+   Remove the tickets when every row reports ready.
+3. Flush the save, recheck game time and stop the server. Time must advance
+   in normal trials and remain constant during frozen generation. Inspect
+   each trial's `console.log` for startup errors, timeouts or save failures.
+4. Audit the saved seed, structures flag and requested chunks. Each chunk must
+   have the expected coordinates, DataVersion 5136, full status and all 24
+   Overworld sections. The comparator decodes 4,096 block states and 4,096
+   biome values per section. Palette order and compound key order are ignored.
+   List order is preserved. One entity comparison omits top-level UUIDs only.
+
+## Interpret the output
+
+- `plan.json` records the setup and trial order. Each trial has a `run.json`
+  with game time, per-batch timings and total runtime.
+- `comparison.json` reports differences between each pair. The `blocks` field
+  counts differing block positions. The `different_chunks.blocks` field counts
+  how many chunks contain them. These measure different things.
+- `coordinates`, `examples` and `transitions` help locate individual differences.
+  Consistent changes between tick modes warrant investigation. Repeated trials
+  can also differ within one mode.
+
+The reader targets inline zlib Anvil records from this pilot. It covers the
+requested Overworld selection only. Startup, command polling and saving affect
+timing. The [pilot report](vanilla-26.4.md) documents the original observations
+and limitations.
+
+## Qualification plan for 1.0.0
+
+The following suites are planned work. Keep the independent black-box
+comparison separate from unit tests that use production Rust code.
+
+| Suite | Inputs and checks | Pass condition |
+|---|---|---|
+| Unit and property | Coordinates, shape membership, seed parsing, RNG vectors, palette packing, malformed records | Expected values hold at boundaries and failures leave valid input untouched |
+| Storage | Known regions, compressed streams, sidecars, entities, POI, metadata, interruption at each publication step | Independent readback and consistent recovery, no unintended changes |
+| Single-world parallelism (J5) | One job, dimension and region, with one and multiple CPU workers | Independent generation tasks overlap on distinct workers when allowed. Serial execution completes with identical decoded results. |
+| Rust repeatability | Same world settings and inputs, different worker and tile counts, concurrent jobs, pauses, restart, debug and release on both operating systems | Zero differences in deterministic decoded output, including cross-region writes |
+| Vanilla compatibility | Repeated frozen reference runs and matching Rust selections, plus normal runs for simulation context | Stable fields agree exactly. Any variable behavior has an explained case and a regression check. |
+| [Vanilla save compatibility](version-support.md#vanilla-save-qualification) | Copies of native 26.4 saves from both Rust and stock Minecraft on each platform | Create, edit, extend, trim, compact, reopen and generate adjacent chunks without loss or unsolicited regeneration |
+| Interface | Same resolved request through CLI, batch, egui and local background control | Matching plans, output and errors. Reconnection preserves job identity and progress. |
+| Performance | [Square workloads and mixed jobs](performance.md) with independent output checks | Validated persisted output, bounded resource use and reproducible measurements |
+
+### Prove parallel work within a single job
+
+1. At P07, queue two independent synthetic chunk tasks in the same region.
+   With two workers, hold the first task at a test gate and require the
+   second to signal entry on a different worker before release. Bound the
+   wait and release both tasks on failure. Verify a dependent task starts
+   only after its prerequisites finish. Use synchronization events, never
+   sleeps or elapsed speedup, to prove overlap.
+2. Repeat with one worker and the gate disabled. Assert that at most one
+   task runs at a time and all tasks finish. Repeat with a larger pool and
+   a per-job cap of one. Verify the limit in both cases.
+3. At P09, trace overlapping terrain tasks for distinct requested chunks
+   in the 512-block square centered at (256, 256). Require the same job,
+   dimension and region on different workers. Exclude bootstrap work, I/O
+   and compression from this evidence. Compare intermediate terrain with
+   a one-worker run.
+4. At P11, repeat with full saves, also testing the four-region crossing at
+   (0, 0). Verify all 1,024 requested chunks in each case, compare decoded
+   results with one worker and check for duplicate commits. At P13, measure
+   [scaling](performance.md#single-world-scaling) without test gates.
+
+### Expand the reference harness
+
+1. Retain the existing 512-block pilot as a repeatable control. Add a
+   per-case manifest covering the exact version, JAR hash, world settings,
+   seed, dimensions, selection, traversal, tick mode and expected coverage.
+   Generate fixtures away from spawn and at both signed region boundaries.
+2. Extend the reference driver beyond its current normal Overworld and
+   nonzero numeric seed constraints. Verify the **saved** effective seed and
+   settings before comparison. Include negative and zero seeds, signed limits,
+   text seeds, structures disabled, all presets, caves, oceans, mountain
+   terrain, complex structures and dimension-specific features.
+3. Extend the independent reader to compare a fresh Rust save directly with
+   stock trials. Reject mismatched inputs, missing coordinates and incomplete
+   chunks. Record the comparison **before** opening any copy in Minecraft.
+   Add independent coverage for other compression modes and external payloads
+   before using those formats in release tests.
+4. Compare coordinates, full status, blocks and properties, biome values,
+   structures, heightmaps, lighting, scheduled work, postprocessing, loot,
+   block entities, entity population, POIs, spawn and world settings. Retain
+   raw diagnostics before normalizing representation differences.
+5. Test a disposable copy with the pinned stock server. Before first startup,
+   place distinctive test blocks at known positions in completed chunks on
+   the copy to detect silent regeneration. Check them after loading, saving,
+   restarting and generating adjacent terrain. Separately, save a vanilla edit,
+   stop the server, run the offline operation and check that the edit survives
+   restart. Exercise a refused live-world write and verify no bytes changed.
+
+### Investigate a mismatch
+
+Record the first differing coordinate or field path, expected and actual
+values, affected count and a minimal reproduction. For compression, palette
+ordering, compound key order or timestamps, explain which differences are
+representational and why the decoded value is unchanged. Treat entity UUIDs
+carefully. Preserve cross-references if identities are normalized. Do not
+discard all entities, scheduled ticks or whole regions.
+
+Repeat the stock case and compare normal and frozen runs before attributing
+a difference to gameplay. Vary only one factor in follow-up tests. A difference
+between two frozen saves alone does not establish its cause. Classify proven
+order dependence separately from unexplained divergence. Require matching
+invariants and an evidenced vanilla-compatible ordering for variable behavior.
+An unresolved correctness difference blocks release of that capability.
+
+For each result, record the revision, case, operating system, vanilla JAR hash,
+input fingerprints, comparison rules, summary and reproduction instructions.
+Link evidence from the [feature matrix](feature-matrix.md). Keep private paths,
+raw worlds and server distributions out of published results.
+
+[Project overview](README.md) · [Release checklist](roadmap.md#release-checklist) · [Documentation index](../README.md)

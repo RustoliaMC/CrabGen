@@ -1,0 +1,73 @@
+# CrabGen development guide
+
+CrabGen targets **vanilla Minecraft Java Edition 26.4** saves on **Windows
+and Linux x86-64**. The planned CPU generator runs without Minecraft. Use the
+stock server to establish expected world data, benchmark generation and
+check that a copy of a Rust-generated save opens and continues correctly.
+Server-specific exports are [deferred](version-support.md#deferred-exports).
+
+## Start here
+
+1. Read the [1.0.0 specification](specification-1.0.md) for scope and exclusions.
+2. Find the requirement and its current evidence in the
+   [feature matrix](feature-matrix.md).
+3. Use the [architecture](architecture.md) to identify the component responsible
+   and the [roadmap](roadmap.md) to check dependencies and exit criteria.
+4. Follow the [vanilla parity priorities](roadmap.md#vanilla-parity-first).
+   Start with the existing 512-block Overworld case. Deliver a tested slice
+   and update its documentation and evidence together.
+
+## Design guides
+
+| If you are working on… | Read |
+|---|---|
+| Component ownership, dependency direction, builds | [Architecture](architecture.md) |
+| Region files, compression, sidecars, safe writes and reuse | [Anvil library](anvil-library.md) |
+| Vanilla save compatibility, deferred exports and adding versions | [Version support](version-support.md) |
+| Multiple worlds, command workflows, recovery and local IPC | [Job management](job-management.md) |
+| Parallel generation inside one world and dimension | [Single-world scheduling](generation-pipeline.md#parallel-generation-within-one-world) |
+| Selection, traversal, neighborhood dependencies and stage ordering | [Generation pipeline](generation-pipeline.md) |
+| Measurement, fairness, memory and realistic workloads | [Performance plan](performance.md) |
+| Running the current black-box tests and qualifying the release | [Testing guide](testing.md) |
+| What stock Minecraft did in six runs | [26.4 pilot report](vanilla-26.4.md) |
+
+## What exists
+
+| Component | Responsibility |
+|---|---|
+| [Rust library](../../src/lib.rs) | Validate square bounds, convert blocks to inclusive chunk ranges and count intersecting chunks. |
+| [CLI](../user-guide/commands.md) | Parse `plan` arguments, call `ChunkPlan::square` and print the result. |
+| [Vanilla controller](../../test/vanilla/vanilla.py) | Drive fresh stock servers from the console in normal or frozen mode. |
+| [Save comparator](../../test/vanilla/compare.py) | Decode and compare the saved data for the requested coordinates across vanilla trials. |
+| [Historical HTML prototype](planner.html) | Explore early controls in a browser. Its sample command and diagram are historical design ideas only. |
+
+The current Rust library ends at a chunk plan. The Python experiments generate
+reference worlds through Minecraft. They establish how vanilla behaves before
+we compare a Rust generator against it.
+
+## User interfaces
+
+CrabGen will support a **CLI** for scripts, terminals and headless machines
+and an **egui desktop application** for point-and-click use. The CLI works
+today. The HTML prototype illustrates the proposed workflow. The egui
+application has yet to be implemented.
+
+Both interfaces will construct the same typed requests and call the Rust
+library directly. For example, entering a side of 512 and a center of
+(16,384, 16,384) in the GUI should produce the same 1,024-chunk plan as
+`crabgen plan 512 16384 16384`. A **Copy command** action should reproduce
+the selected settings in the CLI.
+
+Keep egui dependencies out of headless builds. Run long jobs outside the UI
+thread and share progress events, validation and defaults between interfaces.
+
+The first release focuses on forms, job controls, status and diagnostics.
+Maps, graphical previews and alternative traversal patterns are out of scope.
+
+## Working on the project
+
+Read the [engineering standards](../../AGENTS.md) for the required Rust checks.
+Use the [testing guide](testing.md) to repeat the vanilla experiment. Keep
+generated worlds and local server distributions outside Git.
+
+[Documentation index](../README.md) · [User guide](../user-guide/README.md)

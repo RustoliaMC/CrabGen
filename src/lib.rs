@@ -1,10 +1,31 @@
-//! Square world selections shared by the CrabGen CLI and future GUI.
+//! Square world selections shared by the `CrabGen` CLI and future GUI.
 
-use std::ops::RangeInclusive;
+use std::{fmt, ops::RangeInclusive};
 
 const WORLD_LIMIT: i64 = 29_999_984;
 const CHUNK_SIDE: i64 = 16;
 
+/// Why a square cannot be generated within the supported world bounds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlanError {
+    /// The requested side length was zero.
+    Empty,
+    /// At least one requested block lies outside the supported world.
+    OutOfBounds,
+}
+
+impl fmt::Display for PlanError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Empty => "Side length must be positive",
+            Self::OutOfBounds => "Square extends beyond the supported world bounds",
+        })
+    }
+}
+
+impl std::error::Error for PlanError {}
+
+/// Inclusive chunk ranges covering a requested square in the Overworld.
 #[derive(Debug, PartialEq, Eq)]
 pub struct ChunkPlan {
     x: RangeInclusive<i32>,
@@ -14,20 +35,36 @@ pub struct ChunkPlan {
 impl ChunkPlan {
     /// Cover every chunk intersecting a square of `side` blocks.
     /// The lower edge is center - floor(side / 2), matching the vanilla pilot.
-    pub fn square(side: u32, center_x: i32, center_z: i32) -> Result<Self, &'static str> {
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PlanError::Empty`] for a zero side or [`PlanError::OutOfBounds`]
+    /// if either axis extends outside `[-29_999_984, 29_999_984)` blocks.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use crabgen::ChunkPlan;
+    ///
+    /// let plan = ChunkPlan::square(512, 16_384, 16_384)?;
+    /// assert_eq!(plan.chunk_count(), 1_024);
+    /// # Ok::<(), crabgen::PlanError>(())
+    /// ```
+    pub fn square(side: u32, center_x: i32, center_z: i32) -> Result<Self, PlanError> {
         if side == 0 {
-            return Err("Side length must be positive");
+            return Err(PlanError::Empty);
         }
         let side = i64::from(side);
         let axis = |center: i32| {
             let start = i64::from(center) - side / 2;
             let end = start + side;
             if start < -WORLD_LIMIT || end > WORLD_LIMIT {
-                return Err("Square extends beyond the supported world bounds");
+                return Err(PlanError::OutOfBounds);
             }
-            let first = start.div_euclid(CHUNK_SIDE) as i32;
-            let last = (end - 1).div_euclid(CHUNK_SIDE) as i32;
-            Ok(first..=last)
+            let chunk = |block: i64| {
+                i32::try_from(block.div_euclid(CHUNK_SIDE)).map_err(|_| PlanError::OutOfBounds)
+            };
+            Ok(chunk(start)?..=chunk(end - 1)?)
         };
         Ok(Self {
             x: axis(center_x)?,
@@ -35,14 +72,20 @@ impl ChunkPlan {
         })
     }
 
+    /// West to east, including partially covered chunks.
+    #[must_use]
     pub fn x(&self) -> RangeInclusive<i32> {
         self.x.clone()
     }
 
+    /// North to south, including partially covered chunks.
+    #[must_use]
     pub fn z(&self) -> RangeInclusive<i32> {
         self.z.clone()
     }
 
+    /// Count requested chunks, excluding extra neighbors needed during generation.
+    #[must_use]
     pub fn chunk_count(&self) -> u64 {
         let width = |axis: &RangeInclusive<i32>| u64::from(axis.end().abs_diff(*axis.start())) + 1;
         width(&self.x) * width(&self.z)
@@ -55,7 +98,7 @@ mod tests {
 
     #[test]
     fn matches_vanilla_pilot() {
-        let plan = ChunkPlan::square(512, 16384, 16384).unwrap();
+        let plan = ChunkPlan::square(512, 16_384, 16_384).unwrap();
         assert_eq!(plan.x, 1008..=1039);
         assert_eq!(plan.z, 1008..=1039);
         assert_eq!(plan.chunk_count(), 1024);
@@ -69,15 +112,21 @@ mod tests {
         assert_eq!(plan.chunk_count(), 2);
         assert_eq!(ChunkPlan::square(1, -1, 0).unwrap().x, -1..=-1);
         assert_eq!(
-            ChunkPlan::square(10000, 0, 0).unwrap().chunk_count(),
-            391876
+            ChunkPlan::square(10_000, 0, 0).unwrap().chunk_count(),
+            391_876
         );
     }
 
     #[test]
     fn rejects_invalid_squares_without_overflow() {
-        assert!(ChunkPlan::square(0, 0, 0).is_err());
-        assert!(ChunkPlan::square(u32::MAX, i32::MIN, 0).is_err());
-        assert!(ChunkPlan::square(1, 0, 29_999_984).is_err());
+        assert_eq!(ChunkPlan::square(0, 0, 0), Err(PlanError::Empty));
+        assert_eq!(
+            ChunkPlan::square(u32::MAX, i32::MIN, 0),
+            Err(PlanError::OutOfBounds)
+        );
+        assert_eq!(
+            ChunkPlan::square(1, 0, 29_999_984),
+            Err(PlanError::OutOfBounds)
+        );
     }
 }

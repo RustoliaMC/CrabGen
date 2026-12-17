@@ -2,11 +2,39 @@
 name = "crabgen"
 version = "0.1.0"
 edition = "2024"
+license.workspace = true
 description = "Offline Minecraft Java Edition world generator and planning tools"
 publish = false
 
 [workspace]
 resolver = "3"
 
-[lints.rust]
+[workspace.package]
+license = "GPL-3.0-only"
+
+[lints]
+workspace = true
+
+[workspace.lints.rust]
 unsafe_code = "forbid"
+unused_must_use = "deny"
+missing_debug_implementations = "warn"
+missing_docs = "warn"
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+exit = "deny"
+mem_forget = "deny"
+clone_on_ref_ptr = "warn"
+redundant_clone = "warn"
+large_stack_arrays = "warn"
+large_stack_frames = "warn"
+lossy_float_literal = "warn"

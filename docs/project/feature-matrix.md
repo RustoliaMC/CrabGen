@@ -1,0 +1,71 @@
+# 1.0.0 feature and evidence matrix
+
+Use the IDs in the [specification](specification-1.0.md) when opening work.
+The milestone column names the delivery steps in the [roadmap](roadmap.md).
+The first table lists release requirements. Examples and API sketches do not count
+as implementations. Update each row with the implementing revision, tested
+scope and evidence as work lands.
+
+**Status at adoption.** The Rust library and CLI plan squares. Python can
+drive stock 26.4 and compare its pilot saves. The desktop prototype is HTML.
+There are no Rust-generated worlds or measured Rust generation rates yet.
+
+| ID | Capability | Status | Milestones | Evidence needed to close |
+|---|---|---|---|---|
+| W1 | Create a complete vanilla save | Unimplemented | P04, P11 | Stock 26.4 opens, saves, reopens and generates adjacent terrain without replacing finished chunks. Conflicting paths remain unchanged. |
+| W2 | Numeric, text and random seeds | Unimplemented | P01, P08 | Signed limits, zero, text including Unicode and a persisted random seed reproduce after restart. |
+| W3 | Three dimensions and four Overworld presets | Unimplemented | P08–P11 | Verify each supported profile, independent dimension sizes, spawn and portals across vanilla reloads. |
+| W4 | Standard world creation settings | Unimplemented | P04, P11 | Change each setting, check saved values and observable effects, reject conflicting combinations. |
+| W5 | Same-version expansion and skipping | Unimplemented | P04, P11 | Preserve pre-existing edits, handle supported partial neighbors and prove idempotence on repeat. |
+| W7 | Compatibility checks | Unimplemented | P01, P04 | Wrong version, unsupported content, ambiguous layout, live save or blending requirement rejected without mutation. |
+| S1 | Nine selection shapes | Partial | P06 | [Square planner](../../src/lib.rs) exists. Match exact coordinate fixtures for all shapes. |
+| S2 | Units, size forms, anchors and adjustments | Partial | P06 | CLI accepts side and center. Verify radius equivalence, X/Z radii, corners, spawn, border, expansion and contraction. |
+| S3 | Membership and one traversal | Partial | P06, P07 | Validate negative bounds, clipped masks, exact counts, no duplicates and unchanged membership across queue orders. |
+| S4 | Read-only planning and estimates | Partial | P06, P12 | Existing [plan command](../user-guide/commands.md) reports ranges and totals. Add effective inputs, remaining work, time and storage estimates with uncertainty. |
+| J1 | Multiple jobs and worlds | Unimplemented | P07 | Two worlds and a second dimension make concurrent progress with one pool. Conflicting writers are excluded. |
+| J2 | Lifecycle and recovery | Unimplemented | P07, P11 | Pause, restart, resume, cancel, duplicate and view history. Recover each injected failure exactly once. |
+| J3 | Resource management | Unimplemented | P07, P13 | Enforce limits, exercise compression choices, apply backpressure and pause before exhausting disk. |
+| J4 | Monitoring and configuration | Unimplemented | P07, P12 | Counters reconcile after resume. Intervals, silent mode, JSON, aggregate reporting and config reload work. |
+| J5 | Parallel generation within one job | Unimplemented | P07, P09, P11, P13 | Show overlapping generation on distinct workers in one region, identical decoded output with one and many workers, and [single-world scaling results](performance.md#single-world-scaling). |
+| I1 | CLI and egui feature equivalence | Partial | P01, P12 | CLI planner exists. Every workflow uses equivalent typed requests. Copied commands reproduce settings. |
+| I2 | Background process and local IPC | Unimplemented | P07, P12 | Second terminal reconnects and controls jobs. Disconnect is harmless. Other users and incompatible clients are rejected. |
+| M1 | Read-only inspection and verification | Unimplemented | P04, P05 | Identify corrupt or incomplete records without changes, including timestamps. Python reference tooling is separate. |
+| M2 | Trim | Unimplemented | P05, P06 | Inside, outside and inclusive inhabited-time tests. Dry-run and actual deletions agree. Stale plans fail. |
+| M3 | Compaction | Unimplemented | P03, P05 | Recover space without changing retained payloads or losing sidecars. Interrupt and reopen safely. |
+
+## Deferred work
+
+| ID | Capability | Status | Milestones | Evidence for future support |
+|---|---|---|---|---|
+| W6 | [Convenience exports](version-support.md#deferred-exports) for Fabric, Paper, Folia and Canvas | Unimplemented | Unscheduled | Verify each export opens, retains the generated data and survives a save and restart in the receiving software. |
+
+## Cross-cutting release requirements
+
+| Area | Evidence required | Delivery |
+|---|---|---|
+| Reusable storage | Independent [Anvil consumer](anvil-library.md), codec fixtures, integrity and recovery tests, packaging and license review | P02–P03 |
+| Version extensibility | Another test provider registers without editing common generation loops, interfaces or storage | P01, P04 |
+| Generation accuracy | Stock reference comparisons for each profile, documented normalization and an explanation for every unresolved difference | P08–P11, P13 |
+| Determinism | Identical decoded results across worker counts, job mix, resume, tiles, build profiles and supported operating systems for fixed inputs | P07–P13 |
+| Packaging | Headless and desktop artifacts tested on Windows and Linux x86-64 without server processes or development runtimes | P12–P13 |
+| Performance | Reproducible [workload reports](performance.md), memory and disk behavior, fairness and measured scaling | P13 |
+
+## Chunky workflow coverage
+
+Use [Chunky commands](https://github.com/pop4959/Chunky/wiki/Commands),
+[configuration](https://github.com/pop4959/Chunky/wiki/Configuration) and
+[task semantics](https://github.com/pop4959/Chunky/wiki/Tasks) as the comparison
+checklist. Compare user outcomes independently of plugin command syntax.
+
+| Chunky workflow | CrabGen equivalent | IDs |
+|---|---|---|
+| World, shape, center, radius, corners, spawn, world border, selection | World path and dimension plus a reviewable selection. Use coordinates where a server plugin would use player location. | W1, W3, S1–S4 |
+| Start, pause, continue, cancel | Individual and global controls with persistent jobs. Cancel keeps committed chunks. | J1, J2 |
+| Progress, quiet, silent, reload | Status, interval controls, silent output and validated config or job reload | J4 |
+| Trim | Preview and confirmed inside or outside removal, optional inhabited-time threshold | M2 |
+| Existing world | Fill gaps and verify existing records. No forced gameplay loading of complete chunks. | W5, M1 |
+| Pattern | One internal Hilbert traversal. Alternate patterns and CSV traversal are explicitly excluded. | S3 |
+
+Use the status vocabulary in [AGENTS.md](../../AGENTS.md). For a verified row
+link the test or report and list any unverified combinations. Keep observed
+vanilla variation distinct from a known CrabGen divergence.

@@ -44,4 +44,11 @@ Across the four default trials, 8,829 positions agreed within each mode and diff
 
 Use frozen vanilla to reduce post-generation changes. Keep normal vanilla as the end-to-end baseline. Test Rust determinism independently across worker counts. Preserve vanilla mismatches for investigation rather than adopting a blanket tolerance. One vanilla save cannot serve as a universal exact reference for this workload. The cause of the variation remains open. A useful follow-up is a repeated fixed-order, one-chunk-at-a-time request sequence with the same seed, separating edge and interior differences. The pilot did not measure long-run ticket retention or peak memory.
 
-[Default summary](results/pilot.json) · [One-CPU summary](results/onecpu.json) · [Default detailed comparison](runs/pilot/comparison.json) · [One-CPU detailed comparison](runs/onecpu/comparison.json) · [Reproduction instructions](README.md)
+## Evidence
+
+- [Default processor count](../../test/results/pilot.json)
+- [One reported processor](../../test/results/onecpu.json)
+- [Reproduce the comparison](testing.md)
+
+The detailed local reports live in `test/runs/pilot/comparison.json` and
+`test/runs/onecpu/comparison.json`. They stay with the generated worlds outside Git.

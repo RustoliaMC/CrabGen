@@ -1,0 +1,29 @@
+# CrabGen test tooling
+
+Run commands from the repository root. Rust unit tests and doctests stay
+beside the code in `src/`. This directory holds the independent vanilla tools
+and their evidence.
+
+| Location | Contents | In Git |
+|---|---|---|
+| [vanilla/vanilla.py](vanilla/vanilla.py) | Python controller for the stock 26.4 server | Yes |
+| [vanilla/compare.py](vanilla/compare.py) | Anvil save comparator | Yes |
+| [vanilla/test_crabgen.py](vanilla/test_crabgen.py) | Selection, state decoding and palette tests | Yes |
+| [vanilla/requirements.txt](vanilla/requirements.txt) | Pinned comparison and test dependencies | Yes |
+| [results/](results/) | Compact summaries for the published pilot | Yes |
+| `vanilla/vanilla26.4server.jar` | User-supplied Minecraft server | No |
+| `runs/<experiment>/` | Plans, trials, saves, logs and detailed reports | No |
+
+## Quick checks
+
+With the Python environment [set up](../docs/project/testing.md), run
+
+```sh
+cargo test --workspace --locked
+python -m unittest discover -s test/vanilla -v
+```
+
+These checks do not start a server. See the [testing guide](../docs/project/testing.md)
+for the full experiment and the [26.4 pilot report](../docs/project/vanilla-26.4.md)
+for the results. Keep the small summaries shareable by excluding local paths,
+credentials, server binaries and raw worlds.
