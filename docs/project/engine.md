@@ -253,3 +253,55 @@ nine sources for each destination separately would require 9,216 visits.
 These counts exclude upstream terrain generation and earlier feature
 history. Timing, memory use on real terrain and durable continuation at
 the border still need separate tests.
+
+## Continuing feature placement across requests
+
+Use [`FeatureStep`](../../crates/crabgen-engine/src/feature_263/history.rs)
+with the host's ordered list of sources for the new demand. A column's
+`Writers` value records which of its nine neighbors have already visited
+it. Bit zero is northwest, four is the column itself and eight is southeast.
+A visit sets a bit even if every placement attempt failed.
+
+1. Bind a snapshot to the world, version, seed, generation parameters
+   and data fingerprint. Load coverage for every position in the union
+   of source windows. Return an error for an unreadable record. A zero
+   mask can only represent pristine terrain. The engine rejects disagreement
+   among observed receivers of the same source. If all records are missing,
+   only the host can distinguish a new world from lost history.
+2. Reserve the working set given by `inputs()`. For each position load
+   the exact prior value with its frozen floor, pending effects and original
+   terrain updates. Each new visit mutates nine private columns. Previously
+   completed sources need no working copies.
+3. Keep the entire result private. Use `check_target` for requested
+   destinations. Preserve incomplete receivers as well as completed
+   destinations that have no active ticket. Recheck the full `read_set()`,
+   including unchanged receivers, against the same world, input revisions,
+   holder identities and demand. Commit masks, values and effects together.
+   On cancellation or a lost publication race, discard the candidate and
+   replan against the winning snapshot.
+
+Coverage alone cannot restore a tree or an ordered queue. Retain the
+partial values or a recoverable representation before eviction or restart.
+This library has no save journal. The caller also determines the order
+between competing requests. Worker completion order must never select it.
+
+The [independent host test](../../crates/crabgen-engine/tests/feature_history.rs)
+moves east across a region boundary. It compares every receiver against
+a serial list of source visits and exercises cancellation, a stale reader,
+a missing payload, incomplete coverage and retry.
+
+| Synthetic demand | New sources | Private inputs | Pristine inputs |
+| --- | ---: | ---: | ---: |
+| Initial 5 × 5 targets | 49 | 81 | 81 |
+| Move one column east | 7 | 27 | 9 |
+| Repeat the second request | 0 | 0 | 0 |
+
+```sh
+cargo test --locked -p crabgen-engine --no-default-features --features java-26-3 --test feature_history
+```
+
+The [Rustolia single-request control](https://github.com/RustoliaMC/Rustolia/blob/877ba35e978e6330399eb906ac867b8157f3ef89/CRABGEN.md#adjacent-tree-histories)
+also checks real placement against one mutable serial grid. See the
+[forest example](forest-26.3.md) for the effects of different orders.
+The movement counts above measure engine work with a synthetic payload.
+Live Rustolia publication and durable storage of this history remain open.

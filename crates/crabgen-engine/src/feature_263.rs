@@ -9,6 +9,10 @@
 //! immutable inputs, cancellation, worker limit and final publication.
 //! Structure progress and other shared resources need additional coordination.
 
+mod history;
+
+pub use history::{FeatureStep, HistoryError, Update, Writers};
+
 use crate::ChunkPos;
 use std::collections::{HashMap, HashSet};
 
