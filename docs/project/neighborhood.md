@@ -242,6 +242,29 @@ different trigger time. Two further differences involved trees replacing
 the upper halves of a large fern and a lilac. The exposed surviving half
 must receive the corresponding shape update.
 
+## Adding cave vegetation and speleothems
+
+`--caves` and `--caves-zero` use the same two areas, order, mineshafts and
+data format as the vegetation trials. Add [crevasses, icicles, dripstone
+and sulfur spikes](ice-caves.md), [lush cave patches and azalea
+roots](lush.md) and [hanging vines](multiface.md). Nested features run on
+the original stream against the current blocks. Sulfur pools and rooted
+sulfur springs remain excluded in this pass.
+
+Both comparisons passed on all recorded fields. The areas contained
+94 and 65 distinct feature slots respectively, plus two mineshaft slots.
+Rust checked every state, height, tick, mark, block entity and cart
+against the corresponding Java record.
+
+| Quantity | Seed 12345 | Seed 0 |
+| --- | ---: | ---: |
+| Slots including structure slots | 79,900 | 60,454 |
+| True results | 29,029 | 26,821 |
+| Counted draws | 14,315,918 | 11,538,693 |
+| Ordered marks | 134,105 | 74,686 |
+| Block ticks | 72,738 | 227,525 |
+| Water and lava ticks | 545 and 108 | 296 and 142 |
+
 ## Reproduction
 
 Use the [verified cache with reports](version-data.md) and the local
@@ -273,7 +296,7 @@ try {
     if ($LASTEXITCODE) { throw "Stock room square failed" }
     & "$env:JAVA_HOME/bin/java" -XX:ActiveProcessorCount=3 -Xmx2G -cp ".;$cp" NeighborhoodVectors mines.bin --mines
     if ($LASTEXITCODE) { throw "Stock mineshaft square failed" }
-    foreach ($name in 'vegetation','vegetation-zero') {
+    foreach ($name in 'vegetation','vegetation-zero','caves','caves-zero') {
         & "$env:JAVA_HOME/bin/java" -XX:ActiveProcessorCount=3 -Xmx2G -cp ".;$cp" NeighborhoodVectors "$name.bin" "--$name"
         if ($LASTEXITCODE) { throw "Stock $name square failed" }
     }
@@ -291,6 +314,8 @@ $env:CRABGEN_ROOM_SQUARE = Join-Path $run.FullName rooms.bin
 $env:CRABGEN_MINE_SQUARE = Join-Path $run.FullName mines.bin
 $env:CRABGEN_VEGETATION_SQUARE = Join-Path $run.FullName vegetation.bin
 $env:CRABGEN_VEGETATION_ZERO = Join-Path $run.FullName vegetation-zero.bin
+$env:CRABGEN_CAVE_SQUARE = Join-Path $run.FullName caves.bin
+$env:CRABGEN_CAVE_ZERO = Join-Path $run.FullName caves-zero.bin
 cargo test -p crabgen-java-26-4 --locked --release --lib neighborhood:: -- --include-ignored --nocapture --test-threads=2
 ```
 

@@ -114,8 +114,7 @@ impl DecorationChunk {
 impl Window<'_> {
     fn queue_block(&mut self, at: [i32; 3], state: StateId, delay: u32) -> Option<()> {
         let index = self.index(at[0], at[2])?;
-        let registry = self.features.source.blocks();
-        let block = registry.default_state(registry.state(state)?.name())?;
+        let block = *self.features.block_types.get(usize::from(state.get()))?;
         self.chunks[index]
             .pending
             .schedule_block(BlockTick { at, block, delay });

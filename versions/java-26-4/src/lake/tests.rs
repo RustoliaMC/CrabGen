@@ -1,4 +1,5 @@
 mod replay;
+mod sulfur;
 
 use super::*;
 use crate::{
@@ -25,8 +26,16 @@ fn lake() -> Lake {
         ]),
         protected: BTreeSet::from([BEDROCK]),
         unlined: BTreeSet::from([BEDROCK]),
-        lava: LAVA,
-        stone: ROCK,
+        lava: Materials {
+            fluid: LAVA,
+            barrier: ROCK,
+            forbidden_wall: None,
+        },
+        sulfur: Materials {
+            fluid: LAVA,
+            barrier: ROCK,
+            forbidden_wall: Some(BEDROCK),
+        },
         cave_air: AIR,
         void_air: AIR,
     }
@@ -41,6 +50,7 @@ enum Event {
 
 struct World<'a, F> {
     context: Option<&'a dyn PlacementContext>,
+    light: u8,
     input: F,
     writes: BTreeMap<Pos, StateId>,
     events: Vec<Event>,
@@ -50,6 +60,7 @@ impl<F: Fn(Pos) -> StateId> World<'_, F> {
     fn new(input: F) -> Self {
         Self {
             context: None,
+            light: 0,
             input,
             writes: BTreeMap::new(),
             events: Vec::new(),
@@ -98,6 +109,20 @@ impl<F: Fn(Pos) -> StateId> LakeWorld for World<'_, F> {
         self.events.push(Event::Tick(at, state, delay));
         Ok(())
     }
+}
+
+#[test]
+fn sulfur_wall_predicate_runs_before_any_writes() {
+    let lake = lake();
+    let mut rng = Random::new(Xoroshiro::new(0));
+    let mut blocked = World::new(|_| BEDROCK);
+    assert!(
+        !lake
+            .fill(&mut blocked, [0, 64, 0], &mut rng, lake.sulfur)
+            .unwrap()
+    );
+    assert_eq!(blocked.events, []);
+    assert!(matches!(rng.count(), 49 | 61 | 73 | 85));
 }
 
 #[test]

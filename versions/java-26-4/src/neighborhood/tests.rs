@@ -305,6 +305,30 @@ fn real_vegetation_zero() {
     );
 }
 
+#[test]
+#[ignore = "needs local 26.4 cache and NeighborhoodVectors --caves"]
+fn real_caves() {
+    compare_square(
+        "CRABGEN_CAVE_SQUARE",
+        Pass::Caves,
+        12345,
+        true,
+        (79_900, 29_029, 14_315_918),
+    );
+}
+
+#[test]
+#[ignore = "needs local 26.4 cache and NeighborhoodVectors --caves-zero"]
+fn real_caves_zero() {
+    compare_square(
+        "CRABGEN_CAVE_ZERO",
+        Pass::Caves,
+        0,
+        true,
+        (60_454, 26_821, 11_538_693),
+    );
+}
+
 fn read_slot(input: &mut impl Read) -> Slot {
     let code = take::<1>(input)[0];
     Slot {

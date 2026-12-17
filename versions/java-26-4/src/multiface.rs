@@ -1,4 +1,4 @@
-//! Java 26.4 glow lichen and sculk vein feature placement.
+//! Java 26.4 glow lichen, sculk vein and hanging vine placement.
 //!
 //! These are the two configured multiface growth features. Sculk patch
 //! charge propagation and gameplay spreading are separate operations.
@@ -160,17 +160,48 @@ struct Preset {
     variants: [StateId; 128],
 }
 
-/// Immutable compiled lookup for two configured features.
+/// Immutable compiled lookup for two multiface growth presets and hanging vines.
 #[derive(Debug)]
 pub struct Multiface {
     states: Box<[State]>,
     lichen: Preset,
     vein: Preset,
     void_air: StateId,
+    vines: [StateId; 5],
 }
 
 impl Multiface {
-    /// Whether the configured ID belongs to this feature family.
+    /// Place a single hanging vine against the first acceptable face.
+    /// The origin must be air. The order is up, north, south, west, east.
+    /// Only the supporting neighbor's opposite face is tested. This
+    /// placement never advances the feature random stream.
+    ///
+    /// # Errors
+    ///
+    /// Returns errors for invalid coordinates, missing live state or a
+    /// rejected block write. The origin is an absolute block position.
+    pub fn vine(&self, world: &mut impl DepositWorld, at: Pos) -> Result<bool, Error> {
+        if at
+            .iter()
+            .any(|v| !(i32::MIN + 1..=i32::MAX - 1).contains(v))
+        {
+            return Err(Error::Origin(at));
+        }
+        if self.read(world, at)?.kind != Kind::Air {
+            return Ok(false);
+        }
+        for (face, state) in [UP, NORTH, SOUTH, WEST, EAST].into_iter().zip(self.vines) {
+            if self.read(world, face.offset(at))?.attach & face.opposite().bit() != 0 {
+                if (-64..320).contains(&at[1]) {
+                    world.set_block(at, state)?;
+                }
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// Whether the ID is a configured multiface growth preset for [`Self::place`].
     #[must_use]
     pub fn supports(&self, id: &str) -> bool {
         matches!(id, LICHEN | VEIN)

@@ -25,6 +25,7 @@ against stock structure decisions over both pilot squares and their neighbors.
 Compare [mineshaft child tags and packed references](mineshafts.md) before
 interpreting spawner changes in stopped saves. Replay the
 [mineshaft writes and effects](mineshaft-blocks.md) on clipped targets.
+Test [ocean monument rooms and water updates](monument-blocks.md).
 Check [mineshafts with monster rooms](neighborhood.md#interleaving-mineshafts)
 before attributing a saved dungeon difference to the monster room algorithm.
 Check the [saved structure input replay](structure-inputs.md) for the
@@ -32,10 +33,10 @@ frozen pilot neighbors. Check [template geometry](templates.md) against the
 stock block state and structure transforms. [Decoration scheduling](decoration.md)
 verifies ordered seeds and [modifier traversal](decoration.md#modifier-replay)
 separately from block changes. Trace [nested selector decisions](branches.md)
-and [lava lake writes and block ticks](lake.md) independently. Check
+and [lava and sulfur pool writes and block ticks](lake.md) independently. Check
 [geode fluid queues](geode.md), [room chest and spawner NBT](rooms.md), [magma face coverage](magma.md),
 [column length and provider draws](columns.md), [iceberg rotations](icebergs.md),
-[ice cave placement](ice-caves.md), [trees and bee nests](trees.md),
+[speleothems](ice-caves.md), [lush patches and roots](lush.md), [trees and bee nests](trees.md),
 [multiface attachments](multiface.md)
 and the regional stream for [simple blocks](simple-blocks.md). Check [ore callbacks and ordered writes](ores.md)
 with controlled materials, then [overlapping real terrain](neighborhood.md)

@@ -67,11 +67,15 @@ class NeighborhoodVectors {
     private final NoiseBasedChunkGenerator generator;
     private final long seed;
     private final WorldGenLevel level;
-    enum Pass { ORES, DEPOSITS, FREEZE, LAKES, PLANTS, OCEAN, ROOMS, VEGETATION }
+    enum Pass { ORES, DEPOSITS, FREEZE, LAKES, PLANTS, OCEAN, ROOMS, VEGETATION, CAVES }
     private static final java.util.Set<String> VEGETATION = java.util.Set.of(
             "trees_snowy", "trees_taiga", "trees_water", "trees_birch", "trees_birch_and_oak_leaf_litter",
             "trees_plains", "trees_savanna", "forest_flowers", "seagrass_short", "seagrass_slightly_less_short",
             "glow_lichen", "sculk_vein");
+    private static final java.util.Set<String> CAVES = java.util.Set.of(
+            "ice_crevasse", "large_icicle", "icicle_cluster", "sulfur_spike", "sulfur_spike_cluster",
+            "pointed_dripstone", "dripstone_cluster", "large_dripstone", "rooted_azalea_tree",
+            "moss_patch", "moss_patch_ceiling", "lush_caves_clay", "vines");
     private final RegistryAccess.Frozen registry;
     private final RandomState state;
     private RandomSource regionRandom;
@@ -234,7 +238,9 @@ class NeighborhoodVectors {
                         || ocean && pass.compareTo(Pass.OCEAN) >= 0
                         || feature instanceof MonsterRoomFeature && pass.compareTo(Pass.ROOMS) >= 0
                         || pass.compareTo(Pass.VEGETATION) >= 0 && slot.feature().unwrapKey()
-                                .map(key -> VEGETATION.contains(key.identifier().getPath())).orElse(false);
+                                .map(key -> VEGETATION.contains(key.identifier().getPath())).orElse(false)
+                        || pass.compareTo(Pass.CAVES) >= 0 && slot.feature().unwrapKey()
+                                .map(key -> CAVES.contains(key.identifier().getPath())).orElse(false);
                 if (!enabled) continue;
                 if (biomes.stream().noneMatch(b -> b.value().getGenerationSettings().hasFeature(slot))) continue;
                 int index = group.indexMapping().applyAsInt(slot);
@@ -335,7 +341,7 @@ class NeighborhoodVectors {
 
     public static void main(String[] args) throws Exception {
         if (args.length < 1 || args.length > 2) {
-            throw new IllegalArgumentException("Expected new file [--deposits|--freeze|--lakes|--plants|--square|--rooms|--mines|--vegetation|--vegetation-zero]");
+            throw new IllegalArgumentException("Expected new file [--deposits|--freeze|--lakes|--plants|--square|--rooms|--mines|--vegetation|--vegetation-zero|--caves|--caves-zero]");
         }
         var pass = args.length == 1 ? Pass.ORES : switch (args[1]) {
             case "--deposits" -> Pass.DEPOSITS;
@@ -345,6 +351,7 @@ class NeighborhoodVectors {
             case "--square" -> Pass.OCEAN;
             case "--rooms", "--mines" -> Pass.ROOMS;
             case "--vegetation", "--vegetation-zero" -> Pass.VEGETATION;
+            case "--caves", "--caves-zero" -> Pass.CAVES;
             default -> throw new IllegalArgumentException(args[1]);
         };
         SharedConstants.tryDetectVersion();

@@ -1,9 +1,10 @@
-//! 26.4 ice cave features using live terrain and the counted placement stream.
+//! 26.4 crevasses and speleothems using live terrain and the counted placement stream.
 
 mod column;
 mod config;
 mod crevasse;
 mod large;
+mod spikes;
 #[cfg(test)]
 mod tests;
 
@@ -18,6 +19,14 @@ type Pos = [i32; 3];
 type Random = WorldgenRandom<Xoroshiro>;
 
 const LARGE: &str = "minecraft:large_icicle";
+const LARGE_DRIPSTONE: &str = "minecraft:large_dripstone";
+const DRIP_CLUSTER: &str = "minecraft:dripstone_cluster";
+const SULFUR_CLUSTER: &str = "minecraft:sulfur_spike_cluster";
+
+const DRIP_UP: &str = "minecraft:pointed_dripstone#/features/0/feature";
+const DRIP_DOWN: &str = "minecraft:pointed_dripstone#/features/1/feature";
+const SULFUR_UP: &str = "minecraft:sulfur_spike#/features/0/feature";
+const SULFUR_DOWN: &str = "minecraft:sulfur_spike#/features/1/feature";
 const CLUSTER: &str = "minecraft:icicle_cluster";
 const CREVASSE: &str = "minecraft:ice_crevasse";
 
@@ -52,6 +61,9 @@ pub enum Error {
     /// Failure in the outer placement chain.
     #[error(transparent)]
     Placement(#[from] decoration::Error),
+    /// A nested selector or placement failed.
+    #[error(transparent)]
+    Branch(#[from] crate::branches::Error),
     /// A random bound was invalid.
     #[error(transparent)]
     Random(#[from] InvalidBound),
@@ -64,6 +76,9 @@ const BARRIER: u8 = 1;
 const CARVABLE: u8 = 2;
 const STONE: u8 = 4;
 const LARGE_BASE: u8 = 8;
+const DRIP_BASE: u8 = 16;
+const SULFUR_BASE: u8 = 32;
+const POINTED: u8 = 64;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Material {
@@ -118,10 +133,13 @@ fn whole(n: f64) -> i32 {
 }
 
 /// Immutable states and providers for packed ice formations, hanging
-/// icicles and ice crevasses.
+/// icicles, ice crevasses, dripstone and sulfur spikes.
 #[derive(Debug)]
 pub struct IceCaves {
     large: config::Large,
+    large_dripstone: config::Large,
+    dripstone: spikes::Spikes,
+    sulfur: spikes::Spikes,
     cluster: config::Cluster,
     crevasse: config::Crevasse,
     cells: Box<[Cell]>,
@@ -134,10 +152,23 @@ pub struct IceCaves {
 }
 
 impl IceCaves {
-    /// Whether this namespaced configured feature ID is supported.
+    /// Whether this configured terminal ID is supported. Pointed dripstone
+    /// and sulfur spike selectors reach their inline IDs via [`crate::branches::Branches`].
     #[must_use]
     pub fn supports(&self, id: &str) -> bool {
-        matches!(id, LARGE | CLUSTER | CREVASSE)
+        matches!(
+            id,
+            LARGE
+                | CLUSTER
+                | CREVASSE
+                | LARGE_DRIPSTONE
+                | DRIP_CLUSTER
+                | SULFUR_CLUSTER
+                | DRIP_UP
+                | DRIP_DOWN
+                | SULFUR_UP
+                | SULFUR_DOWN
+        )
     }
 
     /// Run one feature at absolute X, Y, Z with immediately visible writes.
@@ -163,7 +194,12 @@ impl IceCaves {
             return Err(Error::Origin(at));
         }
         match id {
-            LARGE => self.large(world, at, random),
+            LARGE => self.large(world, at, &self.large, random),
+            LARGE_DRIPSTONE => self.large(world, at, &self.large_dripstone, random),
+            DRIP_CLUSTER => self.dripstone.cluster(self, world, at, random),
+            SULFUR_CLUSTER => self.sulfur.cluster(self, world, at, random),
+            DRIP_UP | DRIP_DOWN => self.dripstone.single(self, world, at, random),
+            SULFUR_UP | SULFUR_DOWN => self.sulfur.single(self, world, at, random),
             CLUSTER => self.cluster(world, at, random),
             CREVASSE => self.crevasse(world, at, random),
             _ => Err(Error::Feature(id.to_owned())),

@@ -94,7 +94,13 @@ fn controlled(blocks: &BlockRegistry, case: &str, level: i32, [x, y, z]: Pos) ->
     blocks.default_state(name).unwrap()
 }
 
-fn compare(lines: &mut Lines<'_>, header: &str, events: &[Event], success: bool, rng: &mut Random) {
+pub(super) fn compare(
+    lines: &mut Lines<'_>,
+    header: &str,
+    events: &[Event],
+    success: bool,
+    rng: &mut Random,
+) {
     for event in events {
         let value = match *event {
             Event::Write([x, y, z], id) => format!("write {x} {y} {z} {}", id.get()),

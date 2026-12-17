@@ -123,12 +123,9 @@ impl Freeze {
         let below = [x, y - 1, z];
         // Only one biome is sampled, but the two positions can differ in
         // temperature. Snow support sees the preceding water replacement.
-        let climate = *world
-            .biome(top)
-            .and_then(|name| self.climates.get(name))
-            .ok_or(Error::Biome(top))?;
-        if self.cold_and_dim(world, below, climate)? && self.read(world, below)?.0 == self.water {
-            world.set_block(below, self.ice)?;
+        let climate = self.climate(world, top)?;
+        if let Some(ice) = self.freezing_water(world, below, climate)? {
+            world.set_block(below, ice)?;
         }
         if climate.precipitation
             && self.cold_and_dim(world, top, climate)?
@@ -141,6 +138,35 @@ impl Freeze {
             }
         }
         Ok(())
+    }
+
+    fn climate(&self, world: &impl FreezeWorld, at: Pos) -> Result<Climate, Error> {
+        world
+            .biome(at)
+            .and_then(|name| self.climates.get(name))
+            .copied()
+            .ok_or(Error::Biome(at))
+    }
+
+    // LakeFeature checks water at the origin level and samples the biome
+    // at that same position. Both features disable the exposed-shore test.
+    pub(crate) fn lake_ice(
+        &self,
+        world: &impl FreezeWorld,
+        at: Pos,
+    ) -> Result<Option<StateId>, Error> {
+        self.freezing_water(world, at, self.climate(world, at)?)
+    }
+
+    fn freezing_water(
+        &self,
+        world: &impl FreezeWorld,
+        at: Pos,
+        climate: Climate,
+    ) -> Result<Option<StateId>, Error> {
+        let freezes =
+            self.cold_and_dim(world, at, climate)? && self.read(world, at)?.0 == self.water;
+        Ok(freezes.then_some(self.ice))
     }
 
     fn cold_and_dim(

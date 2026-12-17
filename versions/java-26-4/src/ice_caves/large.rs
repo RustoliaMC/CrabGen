@@ -1,7 +1,7 @@
 //! Wide paired ceiling and floor columns with a shared lateral wind.
 
 use super::{
-    Cell, Error, IceCaves, LARGE_BASE, Material, OreWorld, Pos, Random, RandomSource, STONE, local,
+    Cell, Error, IceCaves, Material, OreWorld, Pos, Random, RandomSource, STONE, StateId, local,
     whole,
 };
 use crate::{
@@ -95,6 +95,7 @@ impl Shape {
         rules: &IceCaves,
         world: &mut impl OreWorld,
         wind: Wind,
+        block: StateId,
         random: &mut Random,
     ) -> Result<(), Error> {
         let [x, y, z] = self.root;
@@ -130,7 +131,7 @@ impl Shape {
                     let existing = rules.read(world, target)?;
                     if existing.void_or_liquid() {
                         placed = true;
-                        IceCaves::write(world, target, rules.packed)?;
+                        IceCaves::write(world, target, block)?;
                     } else if placed && existing.has(STONE) {
                         break;
                     }
@@ -147,10 +148,11 @@ impl IceCaves {
         &self,
         world: &mut impl OreWorld,
         at @ [x, y, z]: Pos,
+        profile: &super::config::Large,
         random: &mut Random,
     ) -> Result<bool, Error> {
         let Some(column) = self.scan(world, at, 30, Cell::open, |s| {
-            s.has(LARGE_BASE) || s.material == Material::Lava
+            s.has(profile.replace) || s.id == profile.base || s.material == Material::Lava
         })?
         else {
             return Ok(false);
@@ -171,10 +173,10 @@ impl IceCaves {
             step,
             radius,
             bluntness: f64::from(range.draw(random)),
-            scale: f64::from(self.large.scale.draw(random)),
+            scale: f64::from(profile.scale.draw(random)),
         };
-        let mut down = draw([x, top - 1, z], -1, self.large.ceiling);
-        let mut up = draw([x, bottom + 1, z], 1, self.large.floor);
+        let mut down = draw([x, top - 1, z], -1, profile.ceiling);
+        let mut up = draw([x, bottom + 1, z], 1, profile.floor);
         let mut wind = Wind {
             y,
             delta: [0.0; 2],
@@ -182,7 +184,7 @@ impl IceCaves {
         };
         if radius >= 4 && down.bluntness >= f64::from(0.6_f32) && up.bluntness >= f64::from(0.6_f32)
         {
-            let speed = self.large.wind.draw(random);
+            let speed = profile.wind.draw(random);
             let angle = random.next_float() * PI;
             wind.delta = [f64::from(cos(angle) * speed), f64::from(sin(angle) * speed)];
         }
@@ -191,10 +193,10 @@ impl IceCaves {
         let ceiling = down.anchor(self, world, wind)?;
         let floor = up.anchor(self, world, wind)?;
         if ceiling {
-            down.place(self, world, wind, random)?;
+            down.place(self, world, wind, profile.base, random)?;
         }
         if floor {
-            up.place(self, world, wind, random)?;
+            up.place(self, world, wind, profile.base, random)?;
         }
         Ok(true)
     }

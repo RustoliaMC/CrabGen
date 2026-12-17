@@ -128,7 +128,7 @@ impl IceCaves {
     }
 }
 
-fn cluster_height(random: &mut Random, density: f32, height: i32, distance: i32) -> i32 {
+pub(super) fn cluster_height(random: &mut Random, density: f32, height: i32, distance: i32) -> i32 {
     if random.next_float() > density {
         return 0;
     }

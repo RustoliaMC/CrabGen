@@ -11,8 +11,10 @@ use crate::{
     freeze::{self, Freeze},
     geode::{self, Geode},
     heightmaps::{self, Heightmap, Heightmaps, Kind, Rules, VOLUME},
+    ice_caves::{self, IceCaves},
     icebergs::{self, Icebergs},
     lake::{self, Lake},
+    lush::{self, Lush},
     magma::{self, Magma},
     multiface::{self, Multiface},
     ores::{self, OreWorld, Ores},
@@ -76,6 +78,12 @@ pub enum Error {
     /// Mineshaft placement failed.
     #[error(transparent)]
     Mine(#[from] crate::mineshaft_blocks::Error),
+    /// A speleothem or crevasse placement failed.
+    #[error(transparent)]
+    Caves(#[from] ice_caves::Error),
+    /// A lush cave patch or root system failed.
+    #[error(transparent)]
+    Lush(#[from] lush::Error),
     /// A tree or fallen tree failed.
     #[error(transparent)]
     Tree(#[from] trees::Error),
@@ -188,12 +196,16 @@ pub struct Features<'a> {
     columns: Columns,
     icebergs: Icebergs,
     rooms: Rooms,
+    caves: IceCaves,
+    lush: Lush,
     trees: Trees,
     multiface: Multiface,
     ores: Ores,
     deposits: Deposits,
     freeze: Freeze,
     postprocess: postprocess::Rules,
+    block_types: Box<[StateId]>,
+    sulfur: StateId,
     void: StateId,
 }
 
@@ -219,6 +231,8 @@ pub enum Pass {
     Rooms,
     /// Add the seven pilot tree placements, flowers, seagrass and multiface growth.
     Vegetation,
+    /// Add crevasses, speleothems, hanging vines and lush cave patches and roots.
+    Caves,
 }
 
 impl<'a> Features<'a> {
@@ -238,6 +252,8 @@ impl<'a> Features<'a> {
             modifiers,
             icebergs: Icebergs::load(data, blocks)?,
             rooms: Rooms::load(data, blocks)?,
+            caves: IceCaves::load(data, blocks)?,
+            lush: Lush::load(data, blocks, &branches)?,
             trees: Trees::load(data, blocks, &branches)?,
             multiface: Multiface::load(data, blocks)?,
             columns: Columns::load(data, blocks, &branches)?,
@@ -250,6 +266,18 @@ impl<'a> Features<'a> {
             deposits: Deposits::load(data, blocks)?,
             freeze: Freeze::load(data, blocks)?,
             postprocess: postprocess::Rules::load(blocks)?,
+            block_types: (0..=u16::MAX)
+                .take(blocks.state_count())
+                .map(|n| {
+                    blocks
+                        .state(StateId::new(n))
+                        .and_then(|s| blocks.default_state(s.name()))
+                        .ok_or(Error::Registry("block type"))
+                })
+                .collect::<Result<_, _>>()?,
+            sulfur: blocks
+                .default_state("potent_sulfur")
+                .ok_or(Error::Registry("potent_sulfur"))?,
             void: blocks
                 .default_state("void_air")
                 .ok_or(Error::Registry("void_air"))?,
@@ -535,16 +563,16 @@ impl Window<'_> {
             .heights
             .replace(&mut chunk.live, &mut chunk.terrain.blocks, cell, state)
             .ok_or(ores::Error::Write(at))?;
-        if !chunk.pending.entities.is_empty() && old != state {
-            let blocks = self.features.source.blocks();
-            if blocks
-                .state(old)
-                .map(crabgen_data::blocks::BlockState::name)
-                != blocks
-                    .state(state)
-                    .map(crabgen_data::blocks::BlockState::name)
+        // Heightmap replacement validated both state IDs. Preserve a
+        // block entity across property changes of the same block type.
+        let types = &self.features.block_types;
+        let block = types[usize::from(state.get())];
+        if block != types[usize::from(old.get())] {
+            chunk.pending.entities.remove(&at);
+            if block == self.features.sulfur
+                && let Some(tag) = lake::potent_sulfur(self.features.source.blocks(), at, state)
             {
-                chunk.pending.entities.remove(&at);
+                chunk.pending.entities.insert(at, tag);
             }
         }
         if let Some(target) = self
