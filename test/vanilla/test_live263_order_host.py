@@ -12,10 +12,10 @@ import live263_order_host as host
 from live263_order import Visit, square
 
 
-def write_columns(path, positions):
+def write_columns(path, positions, seed=0):
     # The fixture is assembled independently from the reader's shape constants.
     with path.open("wb") as out:
-        out.write(struct.pack("<8siqI", b"CG263ORD", 5023, 0, len(positions)))
+        out.write(struct.pack("<8siqI", b"CG263ORD", 5023, seed, len(positions)))
         for x, z in positions:
             out.write(struct.pack("<ii", x, z))
             out.write(struct.pack("<I", 1))
@@ -29,6 +29,23 @@ class HostTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.folder = Path(temp.name)
         self.file = self.folder / "capture"
+
+    def test_spruce_seed_and_coordinates_are_checked_separately(self):
+        control = host.order.SPRUCE
+        points = [(x, z) for z in range(1030, 1035) for x in range(1009, 1014)]
+        write_columns(self.file, points, seed=12345)
+        result = [pos for pos, _, _ in host.columns(self.file, 2, {17: 5}, control)]
+        self.assertEqual(result, points)
+        with self.assertRaisesRegex(ValueError, "seed"):
+            list(host.columns(self.file, 2, {17: 5}))
+        write_columns(self.file, host.CHUNKS, seed=12345)
+        with self.assertRaisesRegex(ValueError, "column"):
+            list(host.columns(self.file, 2, {17: 5}, control))
+        self.file.write_bytes("".join(f"{x} {z}\n" for z in range(1029, 1036)
+                                      for x in range(1008, 1015)).encode())
+        host.check_order(self.file, "x-fast", self.folder, control)
+        with self.assertRaisesRegex(ValueError, "source order"):
+            host.check_order(self.file, "x-fast", self.folder)
 
     def test_x_fast_and_matching_observed_bytes(self):
         lines = [f"{x} {z}\n" for z in range(-15, -8) for x in range(7)]
@@ -104,6 +121,10 @@ class HostTests(unittest.TestCase):
         self.assertEqual(stats["prefix_keys"], 0)
         self.assertEqual(stats["first_key_mismatch"]["host"][4:], (1, 0))
         self.assertEqual(stats["saved_timings"], [dict(delay=0, priority=0, count=2)])
+        comparison.add((3, -12), queue, [saved[0], ["minecraft:gravel", 50, 70, -188, 2, 0]])
+        stats = comparison.report()
+        self.assertEqual(stats["host_only_types"], {"minecraft:air": 1})
+        self.assertEqual(stats["stock_only_types"], {"minecraft:gravel": 1})
 
     def test_tick_length_index_position_id_and_priority(self):
         good = ["3", "-12", "0", "50", "70", "-188", "minecraft:air", "1", "0"]

@@ -37,6 +37,23 @@ class OrderTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Incomplete"):
             order.select(stages["features"])
 
+    def test_owner_comparison_uses_each_recorded_clock_and_exact_target(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            (folder / "plan.json").write_text("{}", encoding="utf-8")
+            for control in (order.FOREST, order.CHAMBER, order.SPRUCE):
+                with patch.object(order, "metadata", side_effect=[(2, 0, 0), (3, 0, 0)]), \
+                        patch.object(order, "registry", return_value=({}, {"forest": 1}, {})), \
+                        patch.object(order, "chunk_row", return_value={"category": "unseen_variant"}) as compare:
+                    result = order.compare_owner(folder, folder / "owner", folder / "data", control)
+                self.assertEqual(result["category"], "unseen_variant")
+                self.assertEqual(compare.call_args.args[1], control.target)
+                self.assertEqual(compare.call_args.kwargs["structures"], control.structures)
+                inputs = compare.call_args.args[2]
+                self.assertEqual([s.time for s in inputs], [2, 3])
+                self.assertEqual([s.region for s in inputs],
+                                 [order.region_folder(folder / name) for name in order.TRIALS])
+
     def test_structure_controls_require_start_and_references(self):
         key = "minecraft:trial_chambers"
         x, z = order.CHAMBER.target

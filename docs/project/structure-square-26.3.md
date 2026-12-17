@@ -189,3 +189,15 @@ the host lacked 8,126 block ticks and 6,155 fluid ticks and added 7,057
 and 137. The [player's chamber window](trial-window-26.3.md#after-dry-lichen-support-changes)
 matched all fluid ticks. That smaller result does not extend to the
 entire structured square.
+
+## Frozen terrain heights
+
+The [three-square rerun](square-26.3.md#three-squares-with-frozen-terrain-heights)
+matched all five generation fields in at least one control for 457
+structured chunks. The 199 block entities still matched by position.
+Their outer list order differed on 64 owners. Structure comparisons
+matched on 1,022 owners with the documented normalization and 1,016 in
+the original order. Relative to the first frozen control, the host
+lacked 7,939 block and 6,065 fluid requests and added 6,919 block and
+137 fluid requests. The 41,929 pending marks on 220 owners still need
+activation coverage.

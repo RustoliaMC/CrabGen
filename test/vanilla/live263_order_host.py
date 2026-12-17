@@ -28,9 +28,17 @@ BLOCKS, QUARTS = 16 * 384 * 16, 4 * 96 * 4
 RECORD_SIZE = COORDS.size + 4 * (BLOCKS + QUARTS)
 
 
-def check_order(path, scene, evidence):
+def chunks(control):
+    if control == order.FOREST:
+        return CHUNKS
+    return tuple(sorted(order.square(control.target, 2), key=lambda p: (p[1], p[0])))
+
+
+def check_order(path, scene, evidence, control=order.FOREST):
     if scene == "x-fast":
-        expected = "".join(f"{x} {z}\n" for z in range(-15, -8) for x in range(7)).encode("ascii")
+        tx, tz = control.target
+        expected = "".join(f"{x} {z}\n" for z in range(tz - 3, tz + 4)
+                           for x in range(tx - 3, tx + 4)).encode("ascii")
     else:
         require(scene in order.TRIALS, "Unknown order control")
         expected = order.limited_read(evidence / scene / "order.txt", 1024)
@@ -58,13 +66,14 @@ def biome_map(path, names):
     return mapping
 
 
-def columns(path, state_count, biomes):
-    require(path.stat().st_size == HEADER.size + len(CHUNKS) * RECORD_SIZE,
+def columns(path, state_count, biomes, control=order.FOREST):
+    expected = chunks(control)
+    require(path.stat().st_size == HEADER.size + len(expected) * RECORD_SIZE,
             f"Wrong host column length at {path}")
     with path.open("rb") as stream:
-        require(HEADER.unpack(stream.read(HEADER.size)) == (b"CG263ORD", JAVA_26_3.data_version, 0, len(CHUNKS)),
+        require(HEADER.unpack(stream.read(HEADER.size)) == (b"CG263ORD", JAVA_26_3.data_version, control.seed, len(expected)),
                 "Wrong host format, release, seed or column count")
-        for pos in CHUNKS:
+        for pos in expected:
             require(COORDS.unpack(stream.read(COORDS.size)) == pos, f"Expected host column {pos}")
             blocks = np.frombuffer(stream.read(4 * BLOCKS), dtype="<u4", count=BLOCKS)
             require(blocks.max() < state_count, f"Unknown state ID at {pos}")
@@ -84,8 +93,8 @@ class Requests:
     count: int = 0
 
 
-def read_ticks(path, known):
-    requests = {pos: Requests() for pos in CHUNKS}
+def read_ticks(path, known, control=order.FOREST):
+    requests = {pos: Requests() for pos in chunks(control)}
     require(path.stat().st_size <= 16 * 1024**2, f"Unexpected tick file size at {path}")
     with path.open("r", encoding="utf-8") as stream:
         for line, row in enumerate(stream, 1):
@@ -140,6 +149,8 @@ class Ticks:
     raw: Counter = field(default_factory=Counter)
     first: Counter = field(default_factory=Counter)
     saved: Counter = field(default_factory=Counter)
+    missing: Counter = field(default_factory=Counter)
+    extra: Counter = field(default_factory=Counter)
     first_gap: dict | None = None
 
     def add(self, pos, requests, stock):
@@ -162,6 +173,9 @@ class Ticks:
         self.raw.update(requests.timings)
         self.first.update(requests.first.values())
         self.saved.update(row[4:] for row in saved)
+        saved_keys = {row[:4] for row in saved}
+        self.missing.update(key[0] for key in saved_keys - requests.first.keys())
+        self.extra.update(key[0] for key in requests.first.keys() - saved_keys)
         if not same_keys and self.first_gap is None:
             self.first_gap = dict(chunk=pos, index=prefix,
                                   host=selected[prefix] if prefix < len(selected) else None,
@@ -169,6 +183,7 @@ class Ticks:
 
     def report(self):
         return dict(self.counts, first_key_mismatch=self.first_gap,
+                    stock_only_types=self.missing, host_only_types=self.extra,
                     request_timings=timing_rows(self.raw), first_timings=timing_rows(self.first),
                     saved_timings=timing_rows(self.saved))
 
@@ -191,15 +206,15 @@ class Window:
                     block_ticks=self.ticks.report())
 
 
-def compare_scene(folder, source, evidence, tables, known, mapping):
-    check_order(folder / "order.txt", folder.name, evidence)
-    requests = read_ticks(folder / "block_ticks.tsv", known)
+def compare_scene(folder, source, evidence, tables, known, mapping, control=order.FOREST):
+    check_order(folder / "order.txt", folder.name, evidence, control)
+    requests = read_ticks(folder / "block_ticks.tsv", known, control)
     windows = {t: {"center": Window(), "full": Window()} for t in order.TRIALS}
-    for pos, blocks, quarts in columns(folder / "columns.bin", len(tables[2]), mapping):
+    for pos, blocks, quarts in columns(folder / "columns.bin", len(tables[2]), mapping, control):
         for trial, areas in windows.items():
             saved = order.read_column(order.region_folder(source / trial), pos, tables)
             areas["full"].add(pos, blocks, quarts, requests[pos], saved)
-            if pos == order.TARGET:
+            if pos == control.target:
                 areas["center"].add(pos, blocks, quarts, requests[pos], saved)
     names = {value: name for name, value in tables[1].items()}
     return {trial: {area: w.report(tables[2], names) for area, w in areas.items()}
@@ -241,24 +256,24 @@ def full_bounds(features, full, target=order.TARGET):
                 holders=holders)
 
 
-def inspect(host, source, evidence, data, blocks):
+def inspect(host, source, evidence, data, blocks, control=order.FOREST):
     # Re-validate stage coverage, independence, metadata and original save
     # hashes before interpreting any ordered replay as a stock comparison.
-    order.inspect(source, evidence, data, verify=True)
+    order.inspect(source, evidence, data, verify=True, control=control)
     bounds = {}
     for trial in order.TRIALS:
         observations = order.limited_read(evidence / trial / "observed.tsv", 2 * 1024**2)
-        visits = order.parse(observations.decode("ascii"))
-        bounds[trial] = full_bounds(visits["features"], visits["full"])
+        visits = order.parse(observations.decode("ascii"), control)
+        bounds[trial] = full_bounds(visits["features"], visits["full"], control.target)
     tables = registry(data)
     known = block_names(blocks, tables[2])
     mapping = biome_map(host / "biomes.tsv", tables[1])
     return {
-        "data_version": JAVA_26_3.data_version, "seed": 0, "target": order.TARGET,
+        "data_version": JAVA_26_3.data_version, "seed": control.seed, "target": control.target,
         "full_bounds": bounds,
         "stage": "host before activation vs stopped saves",
         "evidence_sha256": digest(evidence / "summary.json"),
-        "comparisons": {scene: compare_scene(host / scene, source, evidence, tables, known, mapping)
+        "comparisons": {scene: compare_scene(host / scene, source, evidence, tables, known, mapping, control)
                         for scene in HOSTS},
     }
 
@@ -279,15 +294,18 @@ def require_matched(report):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", required=True, type=Path, help="directory containing the three host replays")
-    parser.add_argument("--source", type=Path, default=order.STUDY / "one")
-    parser.add_argument("--evidence", type=Path, default=order.STUDY / "evidence")
+    parser.add_argument("--spruce", action="store_true", help="use the seed 12345 spruce control")
+    parser.add_argument("--source", type=Path)
+    parser.add_argument("--evidence", type=Path)
     parser.add_argument("--blocks", type=Path, default=BASE / "repeat/blocks.tsv")
     parser.add_argument("--data", type=Path, default=CACHE_ROOT / JAVA_26_3.version)
     parser.add_argument("--require-matched", action="store_true",
                         help="fail on any corresponding state, quart or retained block queue mismatch")
     args = parser.parse_args()
     try:
-        report = inspect(args.host, args.source, args.evidence, args.data, args.blocks)
+        control = order.SPRUCE if args.spruce else order.FOREST
+        report = inspect(args.host, args.source or control.study / "one",
+                         args.evidence or control.study / "evidence", args.data, args.blocks, control)
         if args.require_matched:
             require_matched(report)
     except (OSError, ValueError, IndexError, KeyError, TypeError, EOFError, struct.error) as error:

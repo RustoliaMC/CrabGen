@@ -22,7 +22,8 @@ import compare
 import live263_forest as forest
 from check_live263 import cells, registry
 from live263 import BASE, tool
-from live263_activation import marks, queues
+from live263_activation import Trial, marks, queues
+from live263_square import chunk_row
 from live263_check import digest, files, require
 from prepare_data import CACHE_ROOT, JAVA_26_3, ROOT
 
@@ -43,6 +44,7 @@ class Control:
     seed: int
     structures: bool
     witnesses: tuple[tuple[int, int], ...]
+    folder: str | None = None
 
     @property
     def spawn_chunk(self):
@@ -50,14 +52,16 @@ class Control:
 
     @property
     def study(self):
-        return BASE / "chamber-order" if self.structures else STUDY
+        return BASE / self.folder if self.folder else STUDY
 
 
 FOREST = Control(TARGET, (-32, 69, 0), 0, False, WITNESSES)
 PAIRS = {"disk": ((1022, 1030), (1023, 1029)), "stone": ((1022, 1028), (1023, 1027)),
          "lapis": ((1021, 1030), (1022, 1029))}
 CHAMBER = Control((1022, 1029), (96, 145, -32), 12345, True,
-                  tuple(p for pair in PAIRS.values() for p in pair))
+                  tuple(p for pair in PAIRS.values() for p in pair), "chamber-order")
+SPRUCE = Control((1011, 1032), (96, 145, -32), 12345, False,
+                 ((1011, 1031), (1011, 1032)), "spruce-order")
 
 
 def square(center, radius):
@@ -275,7 +279,7 @@ def compare_saves(folders, data, control=FOREST):
             examples[str(p)] = delta
             for name, column in zip(TRIALS, (a, b), strict=True):
                 probes[name][p] = column["blocks"]
-    if control.structures:
+    if control != FOREST:
         return dict(totals=totals, witnesses=examples)
     roots = {}
     for name, lookup in probes.items():
@@ -284,6 +288,19 @@ def compare_saves(folders, data, control=FOREST):
         roots[name] = dict(oak_columns=forest.columns(block), birch=[block((34, y, -176)) for y in range(89, 94)],
                            northern_leaf=block((34, 92, -177)))
     return dict(totals=totals, witnesses=examples, roots=roots)
+
+
+def compare_owner(source, folder, data, control):
+    """Compare a single captured owner against both separately verified ticket saves."""
+    plan = json.loads(limited_read(source / "plan.json", 65536))
+    sources = []
+    for name in TRIALS:
+        path = source / name
+        time, _, _ = metadata(path, plan, control)
+        sources.append(Trial(region_folder(path), control.target, control.seed, time, "easy"))
+    tables = registry(data)
+    labels = {"blocks": tables[2], "biomes": {i: name for name, i in tables[1].items()}}
+    return chunk_row(folder, control.target, sources, tables, labels, structures=control.structures)
 
 
 def forest_runs(source, folder, terrain):
@@ -411,24 +428,29 @@ def rocks(source, evidence, data, terrain, output):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--chamber", action="store_true", help="use the seed 12345 trial chamber control")
+    studies = parser.add_mutually_exclusive_group()
+    studies.add_argument("--chamber", action="store_true", help="use the seed 12345 trial chamber control")
+    studies.add_argument("--spruce", action="store_true", help="use the seed 12345 snowy spruce control")
     parser.add_argument("--source", type=Path)
     parser.add_argument("--out", type=Path)
     parser.add_argument("--data", type=Path, default=CACHE_ROOT / JAVA_26_3.version)
     parser.add_argument("--verify", action="store_true", help="recheck the retained observations without Java")
+    parser.add_argument("--owner", type=Path, help="compare a flat owner capture at the requested chunk")
     parser.add_argument("--forest", type=Path, help="also compare an existing isolated forest control during verification")
     parser.add_argument("--rocks", type=Path, help="write or verify a table of underground changes with --verify")
     parser.add_argument("--terrain", type=Path, default=BASE / "terrain", help="terrain baseline for --forest or --rocks")
     args = parser.parse_args()
-    control = CHAMBER if args.chamber else FOREST
+    control = CHAMBER if args.chamber else SPRUCE if args.spruce else FOREST
     args.source = args.source or control.study / "one"
     args.out = args.out or control.study / "evidence"
-    if args.chamber and (args.forest or args.rocks):
+    if control != FOREST and (args.forest or args.rocks):
         parser.error("--forest and --rocks apply only to the seed-zero control")
-    if (args.forest or args.rocks) and not args.verify:
-        parser.error("--forest and --rocks require --verify")
+    if (args.forest or args.rocks or args.owner) and not args.verify:
+        parser.error("--forest, --rocks and --owner require --verify")
     try:
         result = inspect(args.source, args.out, args.data, args.verify, control)
+        if args.owner:
+            result["owner"] = compare_owner(args.source, args.owner, args.data, control)
         if args.forest:
             result["northern_tick_runs"] = forest_runs(args.source.resolve(), args.forest, args.terrain)
         if args.rocks:

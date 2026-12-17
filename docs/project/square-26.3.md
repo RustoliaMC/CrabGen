@@ -345,3 +345,139 @@ lacked 91,537 block ticks and 2,127 fluid ticks and added 92,849 and 15.
 Both seed-zero controls retained 16 marks missing from the host.
 The [forest control](forest-26.3.md) checks placement history separately. These counts include all generation
 stages before simulation and cannot attribute a difference to one stage.
+
+## Three squares with frozen terrain heights
+
+The [generation-height check](feature-order-26.3.md#recheck-both-recordings-with-generation-heights)
+also ran through ordinary Rustolia generation without supplying a recorded
+source order. The isolated host was
+[`bceb00c0`](https://github.com/RustoliaMC/Rustolia/commit/bceb00c0d3bee7d9be2dbd7b65abfa0d4003507b)
+with the published 26.3 engine `9c319b1d02d116aed787e9d1947768b86523c454`.
+The [player run](trial-window-26.3.md#chamber-order-controls) describes
+the library build. The same executable captured all three squares before
+the host upgrade to contract 0.2. Each capture used four fresh passes,
+with up to twelve workers. The spruce study below ran separately.
+
+Each column covers 1,024 chunks and 100,663,296 block positions.
+A chunk match requires blocks, quarts, ordered marks, block ticks and
+fluid ticks to agree with **one and the same** stock trial. Structure
+and block entity diagnostics are counted separately.
+
+| Field | 12345, structures off | 0, structures off | 12345, structures on |
+| --- | ---: | ---: | ---: |
+| Frozen trials | 4 | 2 | 2 |
+| Chunks matching every trial | 401 | 124 | 392 |
+| Chunks matching at least one trial | 550 | 141 | 457 |
+| Stable block differences | 36,307 | 175,520 | 45,119 |
+| Unseen block variants | 1,576 | 41,435 | 715 |
+| Matching quart samples | 1,572,864 | 1,572,864 | 1,572,864 |
+| Owners with remaining marks | 94 | 173 | 220 |
+| Remaining marks | 18,424 | 31,039 | 41,929 |
+| Block / fluid requests | 67,763 / 12,288 | 213,137 / 1,785 | 67,407 / 44,967 |
+| Block / fluid queues matching every trial | 765 / 903 | 241 / 881 | 757 / 824 |
+
+The previous structure-free 12345 run on the same engine matched 516
+chunks and had 37,755 stable block differences. For the other columns
+the comparison points are the [earlier seed-zero capture](#linked-activation-across-fresh-owners)
+and the [earlier structured square](structure-square-26.3.md#after-dry-lichen-and-passive-receiver-checks).
+Those baselines also differ in activation code. Count the net changes
+across those revisions without attributing every change to heights.
+
+| Change from the earlier capture | 12345 off | 0 off | 12345 on |
+| --- | ---: | ---: | ---: |
+| Chunks newly matching a trial | 35 | 97 | 31 |
+| Chunks losing their last match | 1 | 0 | 1 |
+| Chunks with fewer stable block differences | 136 | 653 | 138 |
+| Chunks with more stable block differences | 6 | 101 | 8 |
+
+Both 12345 runs lost the match at (1011, 1032). All 96 new stable
+differences involved snow, snowy grass or spruce leaves. At seed zero
+the largest increase was 593 stable positions in (−3, 1). At the same
+seed the host retained 45 more marks overall and still lacked 16 marks
+present in both controls. Keep these individual regressions visible
+when comparing totals.
+
+## Spruce under a single ticket
+
+At (1011, 1032) the two new single-ticket saves differed from the
+four original structure-free squares at 96, 96, 99 and 96 block
+positions. Each also retained 33 block requests absent from the
+corresponding square. The squares retained 9, 9, 12 and 9 requests
+absent from the individual ticket. Relative order among shared keys
+differed in all four cases.
+
+The [same generation-height build](#three-squares-with-frozen-terrain-heights)
+matched **both** single-ticket saves at this chunk in all five fields.
+The earlier structure-free build differed in 96 blocks and in its
+block tick queue. The ordinary host request and the forced square
+exercise different admission histories. Keep the 512-block differences
+in the square totals even when a smaller request reproduces the owner.
+
+The new stock trials kept the same settings and seed 12345 with
+structures disabled. Their center fields agreed. Across the 25 local
+FULL chunks, the saves differed at 2,345 block positions and eight
+block queues. Of the 49 sources, 37 changed rank. Of 84 reversed
+pairs, 30 shared at least one receiver. These observations do not
+establish that request size alone caused the differences.
+
+Use the [single-ticket recording procedure](feature-order-26.3.md#reproduce)
+with a fresh `test/runs/live263/spruce-order` directory, `--seed 12345`
+and `--center 16184 16520`. Keep the side at 16 and use one processor,
+easy difficulty and two frozen trials. Then return to the repository
+root. Set `$owner` to the structure-free seed 12345 capture directory
+used by the [square comparison](#first-complete-forced-capture).
+
+```powershell
+$python = ".venv/Scripts/python.exe"
+& $python -B test/vanilla/live263_order.py --spruce
+& $python -B test/vanilla/live263_order.py --spruce --verify --owner $owner
+```
+
+The `owner` result compares the requested chunk only. Check its
+`category` and `matching_trials`. A successful read still reports
+differences. For each traversal, compare the complete 25-chunk area
+separately with the order replay below.
+
+### Replay with the shared host window
+
+The [host diagnostic](https://github.com/RustoliaMC/Rustolia/blob/d5d1bbfa0431daebc3c7efb8fd3a731aff14902e/src/generation/crabgen/shadow/history.rs)
+used CrabGen [6ef06cb](https://github.com/RustoliaMC/CrabGen/commit/6ef06cb1c4b2497dff609b6e00a6cb8fd7378382).
+It was tested on Rustolia `bceb00c0d3bee7d9be2dbd7b65abfa0d4003507b`
+with local adapter and test changes committed as
+`97de7aeaf0a018ceac4350c02d3c31f56bf0a043` and
+`d5d1bbfa0431daebc3c7efb8fd3a731aff14902e`.
+All 95 selected host tests passed. This included the three chamber pairs,
+a repeat of the [seed-zero forest check](feature-order-26.3.md#recheck-both-recordings-with-generation-heights),
+typed cache failures and rejected light inputs.
+
+With the host [forest replay environment](feature-order-26.3.md#replay-the-recorded-orders-through-rustolia)
+set up, point `CRABGEN_SPRUCE_263` to the absolute path of
+`test/runs/live263/spruce-order/evidence`. Set
+`CRABGEN_SPRUCE_CAPTURE_263` to a new absolute directory under Rustolia's
+`target/probes`. From the isolated Rustolia checkout run the recorded
+control. Return to CrabGen for the comparison.
+
+```powershell
+cargo test --locked --release -p rustolia --lib observed_feature_orders_snowy_spruce -- --ignored --nocapture --test-threads=1
+```
+
+```powershell
+.venv/Scripts/python.exe -B test/vanilla/live263_order_host.py --spruce --host $env:CRABGEN_SPRUCE_CAPTURE_263
+```
+
+| Traversal and save | Center block differences | Block differences across 25 chunks | Identical block queues |
+| --- | ---: | ---: | ---: |
+| First recording and first save | 0 | 54 | 23 |
+| Second recording and second save | 0 | 54 | 23 |
+| Either recording and opposite save | 0 | 2,399 | 15 |
+| X advancing fastest and first save | 96 | 10,276 | 5 |
+| X advancing fastest and second save | 96 | 9,780 | 5 |
+
+All 38,400 biome samples agreed per comparison. In each corresponding
+replay, 35 brown mushrooms remained where the save had 19 single snow
+layers and 16 air blocks. The grass beneath the 19 snow layers also
+differed in its snowy property. All shared block requests agreed in order
+and timing. The host retained 8,000 and 7,788 distinct requests before
+activation. Each save also held 47 gravel requests with delay two. The
+replay does not include the activation pass that can schedule them.
+The strict `--require-matched` check must still fail on this window.
