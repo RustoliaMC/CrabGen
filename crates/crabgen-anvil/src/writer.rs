@@ -1,7 +1,7 @@
 //! Creation of a compact region and any required sidecars in a fresh directory.
 
 use crate::{
-    ChunkPos, Compression, EXTERNAL, Error, ErrorKind, HEADER, RegionPos, SECTOR,
+    ChunkPos, Compression, EXTERNAL, Error, ErrorKind, HEADER, RegionPos, SECTOR, fsops::mutate,
     reader::require_absent,
 };
 use std::{
@@ -9,6 +9,13 @@ use std::{
     io::{Seek, SeekFrom, Write},
     path::{Path, PathBuf},
 };
+
+#[derive(Clone, Copy)]
+enum Payload {
+    Decoded,
+    Encoded,
+    External,
+}
 
 /// Fresh region builder. Each position can be written once. Records are packed
 /// in submission order. Use a private staging directory and publish the whole
@@ -33,11 +40,10 @@ impl RegionWriter {
     pub fn create(path: impl AsRef<Path>) -> Result<Self, Error> {
         let path = path.as_ref();
         let pos = RegionPos::parse(path)?;
-        let mut file = File::create_new(path).map_err(|err| Error::io(path, None, err))?;
+        let mut file = mutate(path, None, || File::create_new(path))?;
         // A dropped writer could leave a sector-aligned file with an all-zero
         // header. Mark its first location invalid until finish writes the table.
-        file.write_all(&[0, 0, 0, 1])
-            .map_err(|err| Error::io(path, None, err))?;
+        mutate(path, None, || file.write_all(&[0, 0, 0, 1]))?;
         Ok(Self {
             path: path.to_owned(),
             pos,
@@ -61,7 +67,7 @@ impl RegionWriter {
         compression: Compression,
         bytes: &[u8],
     ) -> Result<(), Error> {
-        self.append(pos, timestamp, compression, bytes, false)
+        self.append(pos, timestamp, compression, bytes, Payload::Decoded)
     }
 
     /// Append previously encoded bytes verbatim with a timestamp in Unix seconds.
@@ -79,7 +85,27 @@ impl RegionWriter {
         compression: Compression,
         bytes: &[u8],
     ) -> Result<(), Error> {
-        self.append(pos, timestamp, compression, bytes, true)
+        self.append(pos, timestamp, compression, bytes, Payload::Encoded)
+    }
+
+    pub(crate) fn retain_timestamp(&mut self, slot: u16, value: u32) {
+        let offset = HEADER / 2 + usize::from(slot) * 4;
+        self.header[offset..offset + 4].copy_from_slice(&value.to_be_bytes());
+    }
+
+    pub(crate) fn retain(&mut self, entry: crate::Entry, bytes: &[u8]) -> Result<(), Error> {
+        let payload = if entry.external {
+            Payload::External
+        } else {
+            Payload::Encoded
+        };
+        self.append(
+            entry.pos,
+            entry.timestamp,
+            entry.compression,
+            bytes,
+            payload,
+        )
     }
 
     fn append(
@@ -88,7 +114,7 @@ impl RegionWriter {
         timestamp: u32,
         compression: Compression,
         bytes: &[u8],
-        encoded: bool,
+        source: Payload,
     ) -> Result<(), Error> {
         let error = |kind| Error::new(&self.path, Some(pos), kind);
         if self.failed {
@@ -106,7 +132,7 @@ impl RegionWriter {
             return Err(error(ErrorKind::InvalidLength));
         }
         let data;
-        let payload = if encoded || compression == Compression::None {
+        let payload = if !matches!(source, Payload::Decoded) || compression == Compression::None {
             bytes
         } else {
             data = compression.encode(bytes).map_err(error)?;
@@ -118,7 +144,9 @@ impl RegionWriter {
             .ok_or_else(|| error(ErrorKind::InvalidLength))?
             .div_ceil(SECTOR);
         let sidecar = pos.sidecar(&self.path);
-        let (count, length, codec, inline) = if let Ok(count) = u8::try_from(span) {
+        let (count, length, codec, inline) = if let Ok(count) = u8::try_from(span)
+            && !matches!(source, Payload::External)
+        {
             require_absent(&sidecar, pos)?;
             (count, size + 1, compression as u8, payload)
         } else {
@@ -127,10 +155,14 @@ impl RegionWriter {
         };
         self.file
             .seek(SeekFrom::Start(u64::from(self.next) * u64::from(SECTOR)))
-            .and_then(|_| self.file.write_all(&length.to_be_bytes()))
-            .and_then(|()| self.file.write_all(&[codec]))
-            .and_then(|()| self.file.write_all(inline))
             .map_err(|err| Error::io(&self.path, Some(pos), err))?;
+        let [a, b, c, d] = length.to_be_bytes();
+        mutate(&self.path, Some(pos), || {
+            self.file.write_all(&[a, b, c, d, codec])
+        })?;
+        if !inline.is_empty() {
+            mutate(&self.path, Some(pos), || self.file.write_all(inline))?;
+        }
         // At most 1,024 slots of 255 sectors each fit easily in a 24-bit offset.
         let location = (self.next << 8) | u32::from(count);
         self.header[index..index + 4].copy_from_slice(&location.to_be_bytes());
@@ -152,20 +184,21 @@ impl RegionWriter {
         if self.failed {
             return Err(Error::new(&self.path, None, ErrorKind::FailedWrite));
         }
+        mutate(&self.path, None, || {
+            self.file.set_len(u64::from(self.next) * u64::from(SECTOR))
+        })?;
         self.file
-            .set_len(u64::from(self.next) * u64::from(SECTOR))
-            .and_then(|()| self.file.rewind())
-            .and_then(|()| self.file.write_all(&self.header))
-            .and_then(|()| self.file.flush())
-            .and_then(|()| self.file.sync_all())
-            .map_err(|err| Error::io(&self.path, None, err))
+            .rewind()
+            .map_err(|err| Error::io(&self.path, None, err))?;
+        mutate(&self.path, None, || self.file.write_all(&self.header))?;
+        mutate(&self.path, None, || self.file.flush())?;
+        mutate(&self.path, None, || self.file.sync_all())
     }
 }
 
 fn write_sidecar(path: &Path, pos: ChunkPos, bytes: &[u8]) -> Result<(), Error> {
-    let mut file = File::create_new(path).map_err(|err| Error::io(path, Some(pos), err))?;
-    file.write_all(bytes)
-        .and_then(|()| file.flush())
-        .and_then(|()| file.sync_all())
-        .map_err(|err| Error::io(path, Some(pos), err))
+    let mut file = mutate(path, Some(pos), || File::create_new(path))?;
+    mutate(path, Some(pos), || file.write_all(bytes))?;
+    mutate(path, Some(pos), || file.flush())?;
+    mutate(path, Some(pos), || file.sync_all())
 }
