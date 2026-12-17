@@ -69,9 +69,9 @@ and maximum health modifiers, takes full adjusted health and can break
 doors. UUID-derived private draws keep CrabGen's results repeatable.
 Stock assigns a fresh private seed at runtime, so identical world seeds
 can produce different private bonuses. The probe supplies that seed
-explicitly. Chicken and zombie nautilus riders still return a typed
-unsupported-vehicle error. The equipment path assumes ordinary dates
-outside the Halloween event.
+explicitly. [Chicken and zombie nautilus riders](riders.md) save the
+passenger state observed at vehicle insertion. The equipment path
+assumes ordinary dates outside the Halloween event.
 
 ## Reproduce the comparison
 
@@ -102,6 +102,6 @@ drowned and zombie villagers. For each species or weapon there are 32
 seeds per non-hard setting and 768 on hard. The comparison checks
 equipment components, health, pickup, handedness, the difficulty-sensitive
 attribute entries and the next region draw. It separates 96 creation
-rejections and 22 unsupported vehicles from 4,202 successful residents.
-Ten of the successes are zombie leaders. These counts describe targeted
-tests, not natural spawn frequencies.
+rejections and 22 mounted residents from 4,202 unmounted residents.
+Ten of the unmounted residents are zombie leaders. These counts describe
+the targeted fixture.

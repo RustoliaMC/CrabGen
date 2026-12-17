@@ -138,8 +138,8 @@ Minecraft. The matching biome and structure fields do not establish block
 accuracy. Both areas still have differences in lighting, heightmaps,
 postprocessing, scheduled work and entities. Snowy villages remain
 unplaced in the first area's dependency rings. Abandoned forest and
-savanna camps remain unplaced in the second area. Unhandled creature
-species and unsupported passenger combinations abort the trial.
+savanna camps remain unplaced in the second area. The original trials
+predate [chicken and zombie nautilus riders](riders.md).
 
 Each block entity list is compared in order. In addition, the checker
 compares the entire payload by absolute position. The first area had

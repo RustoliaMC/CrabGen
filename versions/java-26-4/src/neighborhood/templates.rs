@@ -220,7 +220,7 @@ impl Templates {
                 start,
                 &mut self.sea_progress,
                 random,
-                |world, event| apply_effect(world, event, difficulty),
+                |world, event| marine_effect(world, event, &self.village),
             ),
             "minecraft:mansion" => {
                 self.mansions
@@ -256,6 +256,26 @@ impl Templates {
         }?;
         Ok(())
     }
+}
+
+fn marine_effect(
+    world: &mut Window<'_>,
+    event: Effect,
+    rules: &template_entities::VillageRules,
+) -> Result<(), Error> {
+    let Effect::Drowned(at) = event else {
+        return effect(world, event);
+    };
+    let index = world.index(at[0], at[2]).ok_or(Error::Effect(at))?;
+    let biome = world.biome(at).ok_or(Error::Effect(at))?.to_owned();
+    let profile = rules
+        .riders
+        .drowned(&mut world.region, rules.difficulty, &biome)?;
+    world.chunks[index]
+        .pending
+        .residents
+        .push(TemplateMob::Drowned { at, profile });
+    Ok(())
 }
 
 fn scattered(id: &str) -> bool {
@@ -321,14 +341,6 @@ fn feature(
 }
 
 pub(super) fn effect(world: &mut Window<'_>, effect: Effect) -> Result<(), Error> {
-    apply_effect(world, effect, Difficulty::default())
-}
-
-fn apply_effect(
-    world: &mut Window<'_>,
-    effect: Effect,
-    difficulty: Difficulty,
-) -> Result<(), Error> {
     let index =
         |world: &Window<'_>, at: [i32; 3]| world.index(at[0], at[2]).ok_or(Error::Effect(at));
     match effect {
@@ -372,14 +384,7 @@ fn apply_effect(
                 .residents
                 .push(TemplateMob::Mansion { at, profile });
         }
-        Effect::Drowned(at) => {
-            let i = index(world, at)?;
-            let profile = Drowned::draw_at(&mut world.region, difficulty)?;
-            world.chunks[i]
-                .pending
-                .residents
-                .push(TemplateMob::Drowned { at, profile });
-        }
+        Effect::Drowned(_) => return Err(Error::Field("missing marine marker context")),
         Effect::Changed(_) => (), // Every new record is already dirty.
         event => return springs::apply(world, &event),
     }

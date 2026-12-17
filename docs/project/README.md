@@ -57,7 +57,7 @@ offline on **Windows and Linux x86-64**. Server-specific exports are
 | [Game profiles](../../src/profile.rs) | Bind coverage to a dimension, version and resolved vanilla seed and settings. |
 | [CLI](../user-guide/commands.md) and [egui](../../src/bin/crabgen-gui/main.rs) | Plan nine shapes, create individual saves or [concurrent batches](scheduler.md#concurrent-world-creation), list versions, benchmark terrain, inspect metadata and verify records. |
 | [Group transactions](journal.md) | Coordinate recoverable edits to one region across terrain, entities, POIs and sidecars. |
-| [Difficulty and structure residents](difficulty.md) | Apply fresh local difficulty during monument and template placement, including Nether bastions. |
+| [Difficulty and structure residents](difficulty.md) | Apply fresh local difficulty during monument and template placement, including Nether bastions and [mounted zombies](riders.md). |
 | [Stopped-save sessions](session.md) | Validate the 26.4 writer profile and exclude overlapping Java and Rust writers. |
 | [Save reader](../../src/save.rs) | Read stock save metadata, check sections and [decode palettes](../../src/palette.rs). |
 | [NBT](../../crates/crabgen-nbt/README.md) | Read and write bounded binary data and compressed world metadata. |

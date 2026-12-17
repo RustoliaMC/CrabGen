@@ -1,6 +1,8 @@
 //! Stock 26.4 template entity payloads at placement time.
 
 mod mansion;
+mod riders;
+pub use riders::{Mount, RiderRules};
 mod settlement;
 #[cfg(test)]
 mod tests;
@@ -36,9 +38,6 @@ pub enum Error {
     /// Unsupported village pool species.
     #[error("unsupported village resident {0}")]
     Species(String),
-    /// A vehicle and passenger record are required.
-    #[error("unsupported zombie vehicle {0}")]
-    Vehicle(&'static str),
     /// The random source did not accept the equipment bound.
     #[error(transparent)]
     Random(#[from] InvalidBound),
@@ -242,8 +241,10 @@ pub enum Weapon {
 }
 
 /// Region-derived zombie attributes and equipment for newly placed residents.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
 pub struct ZombieTraits {
+    /// Vehicle if the rider must be saved as a passenger.
+    pub mount: Option<Mount>,
     /// The private entity stream can roll a leader bonus on hard difficulty.
     pub difficulty: Difficulty,
     /// May pick up equipment and items.
@@ -279,22 +280,31 @@ impl Drowned {
     ///
     /// # Errors
     ///
-    /// Stop the placement on a rejected draw or an unsupported jockey.
+    /// Stop the placement on a rejected draw.
     /// After a failure the stream must not be reused.
     pub fn draw(region: &mut impl RandomSource) -> Result<Self, Error> {
         Self::draw_at(region, Difficulty::default())
     }
 
-    /// Finalize a drowned accepted by the structure marker.
+    /// Finalize a drowned in a temperate ocean. To use the actual marker
+    /// biome and river exclusions, call [`RiderRules::drowned`].
     ///
     /// # Errors
-    /// Rejects a disallowed difficulty, failed draws or unsupported mounts.
+    /// Rejects a disallowed difficulty or failed draws.
     pub fn draw_at(region: &mut impl RandomSource, difficulty: Difficulty) -> Result<Self, Error> {
+        Self::draw_in(region, difficulty, riders::Habitat::OCEAN)
+    }
+
+    fn draw_in(
+        region: &mut impl RandomSource,
+        difficulty: Difficulty,
+        habitat: riders::Habitat,
+    ) -> Result<Self, Error> {
         if !difficulty.allows("minecraft:drowned") {
             return Err(Error::Field("peaceful drowned"));
         }
         let traits = SpawnTraits::draw(region);
-        let (baby, mut zombie) = zombie_rolls(region, difficulty)?;
+        let (baby, mut zombie) = zombie_rolls(region, difficulty, habitat.farm)?;
         let weapon = if f64::from(region.next_float()) > 0.9 {
             let item = if region.next_int_bound(16)? < 10 {
                 Weapon::Trident
@@ -311,8 +321,8 @@ impl Drowned {
         });
         zombie.enchantments = Enchantments::draw(difficulty, hand, None, region)?;
         let shell = region.next_float() < 0.03;
-        if weapon == Some(Weapon::Trident) && region.next_float() < 0.5 && !baby {
-            return Err(Error::Vehicle("minecraft:zombie_nautilus"));
+        if weapon == Some(Weapon::Trident) && region.next_float() < 0.5 && !baby && !habitat.river {
+            zombie.mount = Some(Mount::nautilus(habitat.coral, region)?);
         }
         Ok(Self {
             traits,
@@ -327,16 +337,25 @@ impl Drowned {
 fn zombie_rolls(
     region: &mut impl RandomSource,
     difficulty: Difficulty,
+    farm: &'static str,
 ) -> Result<(bool, ZombieTraits), Error> {
     let can_pick_up_loot = region.next_float() < 0.55 * difficulty.multiplier();
     let baby = region.next_float() < 0.05;
-    if baby && f64::from(region.next_float()) >= 0.05 && f64::from(region.next_float()) < 0.05 {
-        return Err(Error::Vehicle("minecraft:chicken"));
-    }
+    // WorldGenRegion returns no existing chickens. Only a failed search
+    // chance reaches the second draw for a newly created chicken.
+    let mount = if baby
+        && f64::from(region.next_float()) >= 0.05
+        && f64::from(region.next_float()) < 0.05
+    {
+        Some(Mount::chicken(farm, region)?)
+    } else {
+        None
+    };
     let can_break_doors = region.next_float() < 0.1 * difficulty.multiplier();
     Ok((
         baby,
         ZombieTraits {
+            mount,
             difficulty,
             can_pick_up_loot,
             can_break_doors,

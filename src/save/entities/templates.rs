@@ -148,6 +148,8 @@ impl Entity<'static> {
 
     /// Build a persistent ocean ruin drowned after its first load. Use
     /// UUID-derived private bonuses so fresh results are reproducible.
+    /// For a jockey, the supplied UUID belongs to the passenger and the
+    /// returned root is its chicken or zombie nautilus.
     ///
     /// # Errors
     ///
@@ -187,38 +189,54 @@ impl Entity<'static> {
             ("FreezingTime".into(), Tag::Int(-1)),
             ("FrostbiteConversionTime".into(), Tag::Int(-1)),
         ]);
-        zombie_attributes(&mut fields, private)?;
-        let mut equipment = Compound::new();
-        if let Some(weapon) = profile.weapon {
-            let item = match weapon {
-                Weapon::FishingRod => "minecraft:fishing_rod",
-                Weapon::Trident => "minecraft:trident",
-            };
-            equipment.insert("mainhand".into(), stack(item));
+        let mount = profile.zombie.mount;
+        if matches!(
+            mount,
+            Some(crabgen_java_26_4::template_entities::Mount::Chicken { .. })
+        ) {
+            super::riders::chicken_snapshot(&mut fields)?;
+        } else {
+            zombie_attributes(&mut fields, private)?;
+            drowned_equipment(&mut fields, profile)?;
         }
-        profile
-            .zombie
-            .enchantments
-            .apply(&mut equipment)
-            .ok_or(Error::Template("drowned equipment"))?;
-        if profile.shell {
-            equipment.insert("offhand".into(), stack("minecraft:nautilus_shell"));
-            fields.insert(
-                "drop_chances".into(),
-                Tag::Compound(Compound::from([("offhand".into(), Tag::Float(2.0))])),
-            );
-        }
-        if !equipment.is_empty() {
-            fields.insert("equipment".into(), Tag::Compound(equipment));
-        }
-        Ok(Self {
-            id: DROWNED,
-            uuid,
-            position: [x + 0.5, y, z + 0.5],
-            rotation: [0.0; 2],
-            fields,
-        })
+        super::riders::finish(
+            Self {
+                id: DROWNED,
+                uuid,
+                position: [x + 0.5, y, z + 0.5],
+                rotation: [0.0; 2],
+                fields,
+            },
+            mount,
+        )
     }
+}
+
+fn drowned_equipment(fields: &mut Compound, profile: Drowned) -> Result<(), Error> {
+    let mut equipment = Compound::new();
+    if let Some(weapon) = profile.weapon {
+        let item = match weapon {
+            Weapon::FishingRod => "minecraft:fishing_rod",
+            Weapon::Trident => "minecraft:trident",
+        };
+        equipment.insert("mainhand".into(), stack(item));
+    }
+    profile
+        .zombie
+        .enchantments
+        .apply(&mut equipment)
+        .ok_or(Error::Template("drowned equipment"))?;
+    if profile.shell {
+        equipment.insert("offhand".into(), stack("minecraft:nautilus_shell"));
+        fields.insert(
+            "drop_chances".into(),
+            Tag::Compound(Compound::from([("offhand".into(), Tag::Float(2.0))])),
+        );
+    }
+    if !equipment.is_empty() {
+        fields.insert("equipment".into(), Tag::Compound(equipment));
+    }
+    Ok(())
 }
 
 pub(super) fn stack(id: &str) -> Tag {

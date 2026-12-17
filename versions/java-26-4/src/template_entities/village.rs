@@ -3,12 +3,10 @@ use crate::spawn_traits::{Armor, Difficulty, Enchantments};
 
 use super::{Compound, Error, RandomSource, SpawnTraits, Tag};
 use crate::{
-    placement,
     population::Creature,
     population_rules::{Appearance, farm_profile},
 };
 use crabgen_data::DataPack;
-use std::collections::BTreeSet;
 
 #[cfg(test)]
 mod tests;
@@ -106,8 +104,7 @@ pub enum VillageProfile {
 #[derive(Debug)]
 pub struct VillageRules {
     pub(crate) difficulty: crate::spawn_traits::Difficulty,
-    warm: BTreeSet<String>,
-    cold: BTreeSet<String>,
+    pub(crate) riders: super::RiderRules,
 }
 
 impl VillageRules {
@@ -126,8 +123,7 @@ impl VillageRules {
     pub fn load(data: &DataPack) -> Result<Self, Error> {
         Ok(Self {
             difficulty: crate::spawn_traits::Difficulty::default(),
-            warm: placement::biomes(data, "#minecraft:spawns_warm_variant_farm_animals")?,
-            cold: placement::biomes(data, "#minecraft:spawns_cold_variant_farm_animals")?,
+            riders: super::RiderRules::load(data)?,
         })
     }
 
@@ -140,7 +136,7 @@ impl VillageRules {
     /// # Errors
     ///
     /// Rejects bad fields, unknown species, inconsistent finalization flags,
-    /// missing biome information and unsupported jockeys.
+    /// and missing biome information.
     pub fn resident(
         &self,
         nbt: Compound,
@@ -176,7 +172,7 @@ impl VillageRules {
                 rolls = Some(traits(&nbt, id, region)?);
                 (
                     "minecraft:zombie_villager",
-                    zombie(region, self.difficulty)?,
+                    zombie(region, self.difficulty, self.riders.farm(biome)?)?,
                 )
             }
             "minecraft:cow" => self.animal(Creature::Cow, biome, region)?,
@@ -202,15 +198,7 @@ impl VillageRules {
         biome: &str,
         region: &mut impl RandomSource,
     ) -> Result<(&'static str, VillageProfile), Error> {
-        let farm = if self.cold.contains(biome) {
-            "minecraft:cold"
-        } else if self.warm.contains(biome) {
-            "minecraft:warm"
-        } else if biome.starts_with("minecraft:") {
-            "minecraft:temperate"
-        } else {
-            return Err(Error::Field("biome"));
-        };
+        let farm = self.riders.farm(biome)?;
         Ok((
             kind.id(),
             VillageProfile::Animal(farm_profile(kind, farm, region)?),
@@ -312,8 +300,12 @@ fn horse(region: &mut impl RandomSource) -> Result<VillageProfile, Error> {
     })
 }
 
-fn zombie(region: &mut impl RandomSource, difficulty: Difficulty) -> Result<VillageProfile, Error> {
-    let (baby, mut zombie) = super::zombie_rolls(region, difficulty)?;
+fn zombie(
+    region: &mut impl RandomSource,
+    difficulty: Difficulty,
+    farm: &'static str,
+) -> Result<VillageProfile, Error> {
+    let (baby, mut zombie) = super::zombie_rolls(region, difficulty, farm)?;
     zombie.armor = Armor::draw(difficulty, region)?;
     let probability = if difficulty == Difficulty::Hard {
         0.05

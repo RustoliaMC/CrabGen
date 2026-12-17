@@ -29,6 +29,7 @@ mod city;
 mod end_crystal;
 mod hut;
 mod mansion;
+mod riders;
 mod settlement;
 mod templates;
 #[cfg(test)]
@@ -99,7 +100,10 @@ pub fn stable_uuid(
     hash.update((id.len() as u64).to_be_bytes());
     hash.update(id.as_bytes());
     hash.update(ordinal.to_be_bytes());
-    let mut bytes: [u8; 32] = hash.finalize().into();
+    uuid_words(hash.finalize().into())
+}
+
+fn uuid_words(mut bytes: [u8; 32]) -> [i32; 4] {
     bytes[6] = 0x80 | (bytes[6] & 0x0f);
     bytes[8] = 0x80 | (bytes[8] & 0x3f);
     let (words, _) = bytes.as_chunks::<4>();
@@ -272,7 +276,8 @@ impl Entity<'static> {
 /// # Errors
 ///
 /// Rejects invalid chunk coordinates, nonfinite positions or angles, wrong
-/// ownership, repeated UUIDs within the slot and conflicting base fields.
+/// ownership, malformed passenger identities, repeated UUIDs within the slot
+/// and conflicting base fields.
 pub fn encode(chunk: [i32; 2], entities: Vec<Entity<'_>>) -> Result<Option<Document>, Error> {
     if chunk
         .into_iter()
@@ -313,32 +318,10 @@ pub fn encode(chunk: [i32; 2], entities: Vec<Entity<'_>>) -> Result<Option<Docum
         if !seen.insert(entity.uuid) {
             return Err(invalid("duplicate UUID"));
         }
-        let mut fields = entity.fields;
-        let [motion, fire, ground] = templates::base(entity.id, &mut fields)?;
-        for (key, value) in [
-            ("id", Tag::String(entity.id.into())),
-            ("UUID", Tag::IntArray(entity.uuid.to_vec())),
-            (
-                "Pos",
-                Tag::List(TagType::Double, entity.position.map(Tag::Double).into()),
-            ),
-            ("Motion", motion),
-            (
-                "Rotation",
-                Tag::List(TagType::Float, entity.rotation.map(Tag::Float).into()),
-            ),
-            ("Air", Tag::Short(300)),
-            ("Fire", fire),
-            ("Invulnerable", Tag::Byte(0)),
-            ("OnGround", ground),
-            ("PortalCooldown", Tag::Int(0)),
-            ("fall_distance", Tag::Double(0.0)),
-        ] {
-            if fields.insert(key.into(), value).is_some() {
-                return Err(invalid("payload overrides a base field"));
-            }
+        if let Some(passengers) = entity.fields.get("Passengers") {
+            riders::register(passengers, &mut seen, index)?;
         }
-        entries.push(Tag::Compound(fields));
+        entries.push(entry(entity, index)?);
     }
     let root = Compound::from([
         ("DataVersion".into(), Tag::Int(JAVA_26_4.data_version())),
@@ -349,4 +332,34 @@ pub fn encode(chunk: [i32; 2], entities: Vec<Entity<'_>>) -> Result<Option<Docum
         name: String::new(),
         root,
     }))
+}
+
+fn entry(entity: Entity<'_>, index: usize) -> Result<Tag, Error> {
+    let invalid = |reason| Error::Entry { index, reason };
+    let mut fields = entity.fields;
+    let [motion, fire, ground] = templates::base(entity.id, &mut fields)?;
+    for (key, value) in [
+        ("id", Tag::String(entity.id.into())),
+        ("UUID", Tag::IntArray(entity.uuid.to_vec())),
+        (
+            "Pos",
+            Tag::List(TagType::Double, entity.position.map(Tag::Double).into()),
+        ),
+        ("Motion", motion),
+        (
+            "Rotation",
+            Tag::List(TagType::Float, entity.rotation.map(Tag::Float).into()),
+        ),
+        ("Air", Tag::Short(300)),
+        ("Fire", fire),
+        ("Invulnerable", Tag::Byte(0)),
+        ("OnGround", ground),
+        ("PortalCooldown", Tag::Int(0)),
+        ("fall_distance", Tag::Double(0.0)),
+    ] {
+        if fields.insert(key.into(), value).is_some() {
+            return Err(invalid("payload overrides a base field"));
+        }
+    }
+    Ok(Tag::Compound(fields))
 }

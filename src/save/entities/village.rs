@@ -14,6 +14,7 @@ impl Entity<'static> {
     /// Encode a village or outpost resident after the first load. Preserve the
     /// template's motion, ground flags, equipment and non-random attributes.
     /// Zombie villagers receive reproducible UUID-derived private attributes.
+    /// A mounted resident is returned as its chicken with a passenger.
     ///
     /// # Errors
     ///
@@ -74,13 +75,20 @@ pub(super) fn village(
     if !source.is_empty() {
         return Err(Error::Template("unexpected village payload"));
     }
-    Ok(Entity {
-        id,
-        uuid,
-        position,
-        rotation,
-        fields,
-    })
+    let mount = match resident.profile() {
+        VillageProfile::Zombie { zombie, .. } => zombie.mount,
+        _ => None,
+    };
+    super::riders::finish(
+        Entity {
+            id,
+            uuid,
+            position,
+            rotation,
+            fields,
+        },
+        mount,
+    )
 }
 
 fn keep(
@@ -284,6 +292,9 @@ fn zombie(
         ),
         ("ConversionTime".into(), Tag::Int(-1)),
     ]);
+    if flags.mount.is_some() {
+        return super::riders::chicken_snapshot(fields);
+    }
     zombie_attributes(
         fields,
         private.ok_or(Error::Template("private zombie rolls"))?,

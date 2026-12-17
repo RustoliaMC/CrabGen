@@ -48,13 +48,14 @@ fn controls_held_items_and_keeps_the_next_draw() {
 }
 
 #[test]
-fn unsupported_mounts_abort_before_serialization() {
-    for (seed, id) in [
-        (155, "minecraft:zombie_nautilus"),
-        (191, "minecraft:chicken"),
+fn mounted_draws_match_stock() {
+    for (seed, id, next) in [
+        (155, "minecraft:zombie_nautilus", -8_684_726_263_128_806_539),
+        (191, "minecraft:chicken", -7_483_301_280_617_498_533),
     ] {
-        assert!(
-            matches!(Drowned::draw(&mut Xoroshiro::new(seed)),Err(Error::Vehicle(name)) if name==id)
-        );
+        let mut region = Xoroshiro::new(seed);
+        let profile = Drowned::draw(&mut region).unwrap();
+        assert_eq!(profile.zombie.mount.unwrap().id(), id);
+        assert_eq!(region.next_long(), next);
     }
 }

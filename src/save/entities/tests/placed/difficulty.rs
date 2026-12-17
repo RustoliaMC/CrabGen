@@ -166,17 +166,21 @@ fn controlled_residents() {
                 .map(|resident| village(&resident, [0; 4], Some(private())).unwrap()),
             other => panic!("unexpected resident {other}"),
         };
-        if row["vehicle"] == Tag::Byte(1) {
-            assert!(matches!(result, Err(template_entities::Error::Vehicle(_))));
-            totals[1] += 1;
-            continue;
-        }
         let entity = result.unwrap();
         assert_eq!(
             Tag::Long(region.next_long()),
             row["after"],
             "{mob} {level:?} {seed}"
         );
+        if row["vehicle"] == Tag::Byte(1) {
+            assert!(matches!(
+                entity.id,
+                "minecraft:chicken" | "minecraft:zombie_nautilus"
+            ));
+            assert_eq!(entity.fields["Passengers"].as_list().unwrap().len(), 1);
+            totals[1] += 1;
+            continue;
+        }
         compare_fields(
             mob,
             seed,
