@@ -201,7 +201,7 @@ impl VillageRules {
     clippy::cast_possible_truncation,
     reason = "coordinates are floored inside checked world bounds"
 )]
-fn position(nbt: &Compound) -> Result<[i32; 3], Error> {
+pub(crate) fn position(nbt: &Compound) -> Result<[i32; 3], Error> {
     let Some([Tag::Double(x), Tag::Double(y), Tag::Double(z)]) =
         nbt.get("Pos").and_then(Tag::as_list)
     else {

@@ -14,7 +14,7 @@ import nbtlib
 import numpy as np
 
 import compare
-from vanilla import ROOT, SHA256, Console, batches
+from vanilla import ROOT, SHA256, Console, batches, bounds
 from check_proto import GENERATION, require
 
 
@@ -26,7 +26,7 @@ def profile(world):
     generation = nbtlib.load(world / GENERATION)
     settings = generation["data"]
     seed = int(settings["seed"])
-    require(seed in (0, 12345) and generation["DataVersion"] == 5136, "Wrong trial profile")
+    require(generation["DataVersion"] == 5136, "Wrong trial profile")
     return seed, bool(settings["generate_structures"])
 
 
@@ -39,6 +39,7 @@ def audit(world):
     require(level["LevelName"] == "CrabGen decoration probe" and level["DataVersion"] == 5136,
             "Wrong level metadata")
     seed, structures = profile(world)
+    require(seed in (0, 12345), "Wrong trial seed")
     first = -16 if seed == 0 else 1008
     audit_support(world, first)
     print(f"Seed {seed}, structures {structures}, chunks {first} through {first+31}", flush=True)
@@ -93,14 +94,28 @@ def compare_entities(totals, a, b):
             totals["unequal"] += 1
 
 
-def difference(world, reference, first, report):
+def planned_area(plan, seed):
+    require(plan["version"] == "26.4" and plan["sha256"] == SHA256
+            and plan["data_version"] == 5136 and plan["seed"] == seed, "Wrong vanilla plan")
+    x, z = plan["center"]
+    area = [list(bounds(c, plan["side"])) for c in (x, z)]
+    require(plan["area"] == area and all(0 <= b - a < 32 for a, b in area),
+            "Unexpected or oversized planned bounds")
+    return area
+
+
+def difference(world, reference, first, report, area=None):
+    if area is None:
+        area = [[first, first + 31], [first, first + 31]]
+    (west, east), (north, south) = area
+    count = (east - west + 1) * (south - north + 1)
     require(profile(world) == profile(reference), "Generation settings differ")
     fields, transitions, coordinates = Counter(), Counter(), {}
     totals = Counter()
     entities = Counter()
     examples = []
-    for z in range(first, first + 32):
-        for x in range(first, first + 32):
+    for z in range(north, south + 1):
+        for x in range(west, east + 1):
             ids = {}
             left, a = compare.chunk(world, (x, z), 5136, ids)
             right, b = compare.chunk(reference, (x, z), 5136, ids)
@@ -121,7 +136,7 @@ def difference(world, reference, first, report):
             if changed:
                 fields.update(changed)
                 coordinates[f"{x},{z}"] = sorted(changed)
-    result = dict(first=first, chunks=1024, cells=1024 * 98304, blocks=totals["blocks"],
+    result = dict(first=first, area=area, chunks=count, cells=count * 98304, blocks=totals["blocks"],
                   biomes=totals["biomes"], different_chunks=fields, transitions=transitions,
                   examples=examples, coordinates=coordinates, block_entities=entities)
     with report.open("x", encoding="utf8") as out:
@@ -220,7 +235,9 @@ def trial(source, folder, first, args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("world", type=Path)
-    parser.add_argument("reference", type=Path, help="Stopped 512-block trial of the same profile")
+    parser.add_argument("reference", type=Path, help="Stopped trial of the same profile")
+    parser.add_argument("--offline-plan", type=Path,
+                        help="Use a vanilla plan.json for an offline comparison without launching Java")
     parser.add_argument("--exact", action="store_true", help="Fail if any compared fields differ")
     parser.add_argument("--jar", type=Path, default=ROOT / "vanilla26.4server.jar")
     parser.add_argument("--java", default=str(Path(os.environ["JAVA_HOME"]) / "bin/java")
@@ -233,9 +250,17 @@ def main():
     if args.witness and not args.accept_eula:
         parser.error("--witness requires --accept-eula")
     world = args.world.absolute()
-    first = audit(world)
+    if args.offline_plan:
+        if args.accept_eula or args.witness:
+            parser.error("--offline-plan cannot run stock or change a witness copy")
+        plan = json.loads(args.offline_plan.read_text(encoding="utf8"))
+        area = planned_area(plan, profile(world)[0])
+        first = None
+        BASE.mkdir(parents=True, exist_ok=True)
+    else:
+        first, area = audit(world), None
     folder = Path(tempfile.mkdtemp(prefix="comparison-", dir=BASE))
-    result = difference(world, args.reference, first, folder / "offline.json")
+    result = difference(world, args.reference, first, folder / "offline.json", area)
     if args.exact:
         require(not result["different_chunks"], "Unexpected repeatability differences")
     if args.accept_eula:

@@ -252,7 +252,7 @@ pub enum Pass {
     Ocean,
     /// Add both monster room placements, including loot and spawners.
     Rooms,
-    /// Add the seven pilot tree placements, flowers, seagrass and multiface growth.
+    /// Add tree placements, flowers, seagrass and multiface growth.
     Vegetation,
     /// Add crevasses, speleothems, hanging vines and lush cave patches and roots.
     Caves,

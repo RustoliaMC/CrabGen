@@ -6,7 +6,23 @@ use crabgen_worldgen::random::{WorldgenRandom, Xoroshiro};
 type Pos = [i32; 3];
 type Random = WorldgenRandom<Xoroshiro>;
 
-const PILOT_SELECTORS: [&str; 10] = [
+const SELECTORS: [&str; 26] = [
+    "minecraft:seagrass_mid",
+    "minecraft:seagrass_tall",
+    "minecraft:birch_tall",
+    "minecraft:dark_forest_vegetation",
+    "minecraft:mushroom_island_vegetation",
+    "minecraft:trees_flower_forest",
+    "minecraft:trees_badlands",
+    "minecraft:trees_grove",
+    "minecraft:meadow_trees",
+    "minecraft:trees_windswept_hills",
+    "minecraft:swamp_oak",
+    "minecraft:trees_sparse_jungle",
+    "minecraft:trees_jungle",
+    "minecraft:bamboo_vegetation",
+    "minecraft:trees_old_growth_pine_taiga",
+    "minecraft:trees_old_growth_spruce_taiga",
     "minecraft:trees_snowy",
     "minecraft:trees_taiga",
     "minecraft:trees_water",
@@ -59,7 +75,7 @@ impl Features<'_> {
             _ if pass >= Pass::Ocean && self.icebergs.supports(id) => Handler::Ice,
             _ if pass >= Pass::Ocean && self.columns.supports(id) => Handler::Column,
             _ if pass >= Pass::Vegetation && self.multiface.supports(id) => Handler::Multiface,
-            _ if pass >= Pass::Vegetation && PILOT_SELECTORS.contains(&id) => Handler::Branch,
+            _ if pass >= Pass::Vegetation && SELECTORS.contains(&id) => Handler::Branch,
             _ if pass >= Pass::Caves && self.caves.supports(id) => Handler::Caves,
             "minecraft:vines" if pass >= Pass::Caves => Handler::Vine,
             "minecraft:pointed_dripstone"

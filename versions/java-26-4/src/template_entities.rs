@@ -5,6 +5,7 @@ mod settlement;
 mod tests;
 mod trial;
 mod village;
+pub(crate) use village::position as placement_position;
 pub use village::{Resident, VillageProfile, VillageRules};
 
 use crate::spawn_traits::SpawnTraits;

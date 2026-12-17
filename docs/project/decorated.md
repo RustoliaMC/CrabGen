@@ -111,7 +111,8 @@ establish safe edits of arbitrary pre-existing worlds.
 ## Adding structures and live creature groups
 
 The integrated trial now interleaves [igloos](template-blocks.md),
-[shipwrecks and cold ruins](marine-blocks.md) and
+[shipwrecks and both ocean ruin families](marine-blocks.md),
+[ruined portals](ruined-portal-blocks.md) and
 [trial chambers](trial-blocks.md) with ores, mineshafts and other features.
 Apply the resulting [template effects](template-entities.md) immediately
 in placement order. Preserve moved piece bounds on the owner chunk.
@@ -191,6 +192,49 @@ loads of the marked copy preserved all 1,024 target counters and every
 one of the 244 block entity payloads by position. Both loads changed
 870 blocks from the offline world, including 519 water blocks becoming
 bubble columns.
+
+## Snowy village and warm ocean ruin
+
+The expanded sweep handles live village residents, ruined portals and
+both ocean ruin families. The [tree catalog](trees.md) covers more forests
+and [population rules](population-rules.md) cover 19 initial creature types.
+This does not establish their placement in every possible biome.
+
+Generate two new test squares with the [experimental create command](../user-guide/commands.md#create).
+The examples assume the repository root and a release binary on PATH.
+For each reference use the private [runner](testing.md) with a fresh
+destination. Only supply `--accept-eula` if you accept the Minecraft EULA.
+
+```sh
+crabgen create test/runs/decorated-dev/cli-03-snow 224 16112 16720 --seed 12345 --spawn-at-center --threads 3 --data test/runs/data-dev/26.4
+python test/vanilla/vanilla.py --out test/runs/snow-village --seed 12345 --side 224 --center 16112 16720 --processors 3 --modes frozen --accept-eula
+python test/vanilla/check_decorated.py test/runs/decorated-dev/cli-03-snow test/runs/snow-village/01-frozen/world --offline-plan test/runs/snow-village/plan.json
+
+crabgen create test/runs/decorated-dev/cli-03-warm 64 -12757728 10322064 --seed 0 --spawn-at-center --threads 3 --data test/runs/data-dev/26.4
+python test/vanilla/vanilla.py --out test/runs/warm-ruin --seed 0 --side 64 --center -12757728 10322064 --processors 3 --modes frozen --accept-eula
+python test/vanilla/check_decorated.py test/runs/decorated-dev/cli-03-warm test/runs/warm-ruin/01-frozen/world --offline-plan test/runs/warm-ruin/plan.json
+```
+
+`--offline-plan` checks the version, bundle hash, seed and recomputed
+bounds before comparing the two stopped saves. It never starts Java or
+modifies a world. It writes an exclusive JSON report under
+`test/runs/decorated-dev`. Each case used three workers for Rust and
+three JVM processors in a separate frozen run on Windows x86-64.
+
+| Area | Targets | Blocks different | Chunks with different blocks | Exact block entities by position |
+| --- | ---: | ---: | ---: | ---: |
+| Snowy village and ruined portal | 196 | 7,048 | 94 | 105 of 105 |
+| Warm ocean ruin | 16 | 252 | 4 | 6 of 6 |
+
+Both runs matched biome cells, structure metadata, POIs and entity type
+counts by chunk. The snowy village had 11 villagers, four cows, three
+cats, two sheep and an iron golem. Snow, spruce foliage and ore composition
+differed. The warm ruin contained five brushable blocks and a loot chest.
+Kelp, seagrass and bubble columns accounted for many of the differences.
+With UUIDs removed, seven entity chunks differed in the village area
+and one at the warm ruin. Ordered block entity lists, ticks and pending
+postprocessing still differ. These checks compare before the Rust save
+has been opened by Minecraft.
 
 ## First target-only results
 
