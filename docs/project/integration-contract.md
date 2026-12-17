@@ -23,7 +23,7 @@ release, generator or algorithm on a failed invocation.
 ## Installation and binding
 
 Use one direct dependency. Pin a full commit and retain the Cargo lockfile.
-The following 0.2 revision includes every operation in this guide and the
+The following 0.2 revision predates experimental private recovery and includes the
 [engine-only reference consumer](engine.md#reference-consumer). The
 [qualification report](contract-validation-26.3.md) distinguishes the
 first 0.1 pin from the subsequent cache and ordering additions. Read the
@@ -159,7 +159,7 @@ exact release, data version and generation graph. `dimension()` and
 | `stage(Biomes)` | Executable | Executable | Unsupported |
 | `stage(Terrain)` | Executable | Executable | Unsupported |
 | Other stages including `Features`, light, `Spawn` and `Full` | Unsupported | Unsupported | Unsupported |
-| `support(Operation::FeaturePlan)` | Executable by the experimental host planner | Unsupported | Unsupported |
+| `support(Operation::FeaturePlan)` and `support(Operation::FeatureRecovery)` | Executable by the experimental host planner | Unsupported | Unsupported |
 | `support(Operation::Activation)` | Partial | Partial | Unsupported |
 
 `stage(s)` is shorthand for `support(Operation::Stage(s))`. A stage
@@ -340,6 +340,63 @@ block writes. Include every affected owner and its revision in one commit.
 The current structure-free planner provides no synchronization for shared
 piece state.
 
+#### Recovering private feature columns
+
+Use `Operation::FeatureRecovery` only on a fresh, structure-free Java 26.3
+binding and check `capabilities().require(...)` before admission. This
+experimental operation restores privately staged data for host callbacks.
+It does not implement the vanilla Features stage.
+
+1. Keep an ordered record of **accepted** sources from pristine terrain.
+   Append `FeatureStep::accepted_sources()` in order in the same atomic
+   commit as its updates. The slice excludes previously committed visits
+   and includes new visits with no block changes. Do not record dispatch,
+   completion, canceled work or the order of disjoint batches.
+2. Bind that record to stable save identity, release, settings, seed, data
+   fingerprint, placement implementation and host revision. The host owns
+   integrity, persistence, independent per-receiver masks and any eviction
+   policy. A mask cannot establish the order of two overlapping writers.
+   Missing order, an invalid checkpoint or unreproducible callbacks rule
+   out this recovery path. Never infer the order from a final block image.
+3. Pass the verified prefix and unique, nonempty receiver list to
+   `feature_263::RecoveryPlan::new(history, requested, limits, read)`.
+   `RecoveryLimits` caps prefix length (`max_history`), replay visits
+   (`max_sources`) and distinct loaded columns (`max_inputs`), including
+   pristine targets. The host separately budgets bytes, scratch, worker
+   time and pending outputs. Invalid windows, duplicates and exceeded
+   limits fail before reading masks or loading data.
+4. Scanning backward, select any earlier source that could have read or
+   written a needed column. Include all nine of its inputs recursively.
+   `sources()` returns that subset in forward order. `read` supplies an
+   independent `Writers` snapshot for each required column. Check against
+   the **whole** prefix, even for columns used only as scratch.
+   `read_set()` lists each observation once, requested receivers first.
+5. `execute(load_pristine, place)` loads the original terrain of each
+   required position exactly once on success. Restore the generation
+   heights, biomes, terrain marks, state flags and other immutable inputs.
+   Execute every supplied callback once per attempt under the same window
+   rules as `FeaturePlan`. All reads and effects must depend only on the
+   nine columns and reproducible inputs, including the original random
+   streams and phase-specific observations. Do not use current light,
+   worker completion order, plugin callbacks or published chunks as inputs.
+6. Success returns one `Update<T>` per requested receiver in request order.
+   This can include pristine, partial and complete private values. Incidental
+   columns may be missing later writes and are discarded. Revalidate the
+   complete read set, ordered prefix, host revisions and demand before
+   replacing any private value. An error or stale check discards the whole
+   attempt. **Never** append a replay to the log, deliver it to a player,
+   fire callbacks externally or reschedule the reconstructed tick requests.
+
+`RecoveryError::Empty`, `Duplicate` and `Limit(RecoveryLimit)` require
+corrected inputs or budgets. A limit names `History`, `Sources` or
+`Inputs`. Do not truncate the prefix. `Plan` retains the original
+`PlanError`. `Read` retains the failing receiver and cause. `Conflict`
+identifies the stale receiver and both masks. Use `class()` to route
+these errors and `RunError` for execution failures. See the
+[recovery example and measured orders](engine.md#recovering-an-evicted-boundary).
+
+#### Rotation helper
+
 One temporary helper, `iceberg_rotation(angle)`, returns `(cosine,sine)`
 for radians in [0, 5π/2], and two NaNs outside it. Retain both random draws
 forming the double and reuse the pair for that rotation. Reject invalid
@@ -496,7 +553,7 @@ supported request interface may explicitly report partial coverage.
 | Classification | Contract 0.2 surface and migration |
 | --- | --- |
 | **Supported** | Tested external interfaces described here. `CONTRACT_VERSION`, `PROFILES`, `profile`, `Profile`, `Step`, `Stage`, `Capabilities`, `Dimension`, `Preset`, `StructureMode`, `TerrainInputs`, `Operation`, `Support`, `open_data`, `DataError`, `Error`, `ErrorClass` and `Retry`. The documented binding, registry and coordinate operations on `DataPack`, `BlockRegistry`, `StateId`, `Biomes`, `BiomeId`, `WorldId`, `ChunkPos`, `World`, `Binding` and `Worker`. The documented `StartChunk`, `Start`, `References`, `QuartChunk`, `Terrain`, `Heightmaps` and height `Kind` views. `activation::Planner` and its public request and result records for the declared partial operation. |
-| **Experimental** | `feature_263` including `FeaturePlan`, `FeatureWindow`, `FeatureStep`, `Writers`, `Update`, `PlanError`, `RunError` and `HistoryError`. Requires external source history and placement logic. Expect revision as placement and structure progress move into the engine. `Start::tag` exposes only a pre-placement representation. |
+| **Experimental** | `feature_263` including `FeaturePlan`, `FeatureWindow`, `FeatureStep`, `Writers`, `Update`, `PlanError`, `RunError`, `HistoryError`, `RecoveryPlan`, `RecoveryLimits`, `RecoveryLimit` and `RecoveryError`. Requires external source history and placement logic. Expect revision as placement and structure progress move into the engine. `Start::tag` exposes only a pre-placement representation. |
 | **Transitional** | `BiomeZoom` until a bound lookup covers host use. `iceberg_rotation` until CrabGen places features. The provider-specific `activation_263` module including `Rules`, predicate helpers, record aliases and error variants. Migrate to `World::activation_planner`, `activation` types and engine error routing. |
 | **Internal** | Everything else, even if reachable through a re-export. Examples include provider modules, raw cache readers, direct router and sampler construction, `Start::contribute`, internal density inputs and implementation types behind result fields. Use the documented fields without importing their implementation crates. |
 

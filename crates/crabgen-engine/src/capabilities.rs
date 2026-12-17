@@ -50,6 +50,8 @@ pub enum Operation {
     Stage(Stage),
     /// Coordinate caller-supplied decoration on private structure-free inputs.
     FeaturePlan,
+    /// Reconstruct private feature inputs from a verified host history.
+    FeatureRecovery,
     /// Bounded transitions during promotion after the full status.
     Activation,
 }
@@ -161,13 +163,15 @@ impl Capabilities {
     pub fn support(self, operation: Operation) -> Support {
         match operation {
             Operation::Stage(stage) => self.stage(stage),
-            Operation::FeaturePlan
+            Operation::FeaturePlan | Operation::FeatureRecovery
                 if self.profile.release == "26.3" && self.structures == StructureMode::Disabled =>
             {
                 Support::Executable
             }
             Operation::Activation if self.profile.release == "26.3" => Support::Partial,
-            Operation::FeaturePlan | Operation::Activation => Support::Unsupported,
+            Operation::FeaturePlan | Operation::FeatureRecovery | Operation::Activation => {
+                Support::Unsupported
+            }
         }
     }
 
@@ -184,11 +188,13 @@ impl Capabilities {
         let release = self.profile.release;
         match operation {
             Operation::Stage(stage) => Err(Error::Unsupported { release, stage }),
-            Operation::FeaturePlan | Operation::Activation => Err(Error::Unavailable {
-                release,
-                operation,
-                support,
-            }),
+            Operation::FeaturePlan | Operation::FeatureRecovery | Operation::Activation => {
+                Err(Error::Unavailable {
+                    release,
+                    operation,
+                    support,
+                })
+            }
         }
     }
 }
@@ -212,6 +218,10 @@ mod tests {
                 .collect::<Vec<_>>();
             assert_eq!(plain.stage(Stage::Features), Support::Unsupported);
             assert_eq!(plain.stage(Stage::Full), Support::Unsupported);
+            assert_eq!(
+                plain.support(Operation::FeatureRecovery),
+                plain.support(Operation::FeaturePlan)
+            );
             assert!(profile.step(Stage::Features).is_some());
             assert!(profile.step(Stage::Full).is_some());
             match profile.release {

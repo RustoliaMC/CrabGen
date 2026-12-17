@@ -415,3 +415,45 @@ also checks real placement against one mutable serial grid. See the
 [forest example](forest-26.3.md) for the effects of different orders.
 The movement counts above measure engine work with a synthetic payload.
 Live Rustolia publication and durable storage of this history remain open.
+
+## Recovering an evicted boundary
+
+When an accepted source window is evicted, keep its independent writer
+masks and the verified order of the committed prefix. Check the
+[recovery preconditions](integration-contract.md#recovering-private-feature-columns)
+before using the optional `feature_263` planner. Hosts without that
+evidence must retain their private columns.
+
+```rust
+use crabgen_engine::{Operation, feature_263::{RecoveryLimits, RecoveryPlan}};
+
+world.capabilities().require(Operation::FeatureRecovery)?;
+let limits = RecoveryLimits { max_history: 256, max_sources: 128, max_inputs: 512 };
+let plan = RecoveryPlan::new(&history, &missing, limits, read_committed_mask)?;
+let recovered = plan.execute(load_pristine, place_privately)?;
+// Revalidate the generation binding, history revision and plan.read_set().
+// Replace only the requested private values in one host transaction.
+```
+
+The host functions above have the same roles as in the
+[executable test](../../crates/crabgen-engine/tests/feature_recovery.rs).
+It uses a synthetic column whose eastern writes depend on its western
+input and preserves duplicate marks. A live implementation must retain
+all placement inputs and effects. The caller chooses appropriate budgets.
+
+After [verifying both forest recordings](feature-order-26.3.md#reproduce),
+run the engine test from the repository root.
+
+```powershell
+$env:CRABGEN_ORDER_263 = (Resolve-Path test/runs/live263/forest-order/evidence).Path
+cargo test --locked -p crabgen-engine --no-default-features --features java-26-3 --test feature_recovery -- --include-ignored --nocapture
+```
+
+The seed-zero recordings each contain 49 visits affecting 81 private
+columns. For a shift east, 18 existing columns have to be available
+alongside nine new columns. The first recording needed 46 earlier visits
+and 78 inputs to restore the boundary. The second needed 38 visits and
+68 inputs. After seven new visits, all 27 affected values matched
+uninterrupted execution. A second eviction recovered all 90 positions.
+The counts come from the recorded stock orders. The effect comparison
+here exercises the synthetic host, separately from vanilla block parity.

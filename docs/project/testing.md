@@ -293,6 +293,11 @@ and performance independently.
 
 ### Live generation in Rustolia
 
+To test [private history recovery](engine.md#recovering-an-evicted-boundary),
+restore the boundary from each recorded visit order. Compare resumed
+effects and all 90 private values against uninterrupted execution. Do
+not reuse recovered values as a new source log or as published terrain.
+
 For controlled source order, [replay both recorded forest traversals](feature-order-26.3.md#replay-the-recorded-orders-through-rustolia).
 Report the pre-activation replay separately from player delivery.
 Use the [snowy spruce control](square-26.3.md#spruce-under-a-single-ticket) to compare a single ticket with a larger request.

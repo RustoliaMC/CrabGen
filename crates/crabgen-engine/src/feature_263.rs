@@ -10,8 +10,10 @@
 //! Structure progress and other shared resources need additional coordination.
 
 mod history;
+mod recovery;
 
 pub use history::{FeatureStep, HistoryError, Update, Writers};
+pub use recovery::{RecoveryError, RecoveryLimit, RecoveryLimits, RecoveryPlan};
 
 use crate::ChunkPos;
 use std::collections::{HashMap, HashSet};

@@ -255,10 +255,9 @@ mod current {
             first.capabilities().stage(Stage::NoiseBiomes),
             Support::Unsupported
         );
-        first
-            .capabilities()
-            .require(Operation::FeaturePlan)
-            .unwrap();
+        for op in [Operation::FeaturePlan, Operation::FeatureRecovery] {
+            first.capabilities().require(op).unwrap();
+        }
         let at = ChunkPos(1022, 1029);
         assert_eq!(
             first.structure_starts(at).unwrap_err().class(),
@@ -276,12 +275,9 @@ mod current {
             StructureMode::Enabled,
             TerrainInputs::FreshWithReferences,
         );
-        assert!(
-            other
-                .capabilities()
-                .require(Operation::FeaturePlan)
-                .is_err()
-        );
+        for op in [Operation::FeaturePlan, Operation::FeatureRecovery] {
+            assert!(other.capabilities().require(op).is_err());
+        }
         let mut structured = other.worker();
         let outside = ChunkPos(i32::MAX, 0);
         for error in [
@@ -392,6 +388,10 @@ fn graph_stages_do_not_enable_unsupported_workers() {
     check(&world, StructureMode::Disabled, TerrainInputs::Unavailable);
     assert_eq!(
         world.capabilities().support(Operation::Activation),
+        Support::Unsupported
+    );
+    assert_eq!(
+        world.capabilities().support(Operation::FeatureRecovery),
         Support::Unsupported
     );
     assert_eq!(

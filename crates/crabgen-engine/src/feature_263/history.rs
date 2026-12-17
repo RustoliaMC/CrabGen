@@ -91,6 +91,7 @@ pub struct FeatureStep {
     observed: Vec<(ChunkPos, Writers)>,
     progress: HashMap<ChunkPos, Progress>,
     pending: Option<FeaturePlan>,
+    accepted: Vec<ChunkPos>,
 }
 
 impl FeatureStep {
@@ -161,6 +162,7 @@ impl FeatureStep {
             observed,
             progress,
             pending,
+            accepted: fresh,
         })
     }
 
@@ -177,10 +179,18 @@ impl FeatureStep {
         self.pending.as_ref().map_or(&[], FeaturePlan::inputs)
     }
 
+    /// New visits in the original logical order, including no-op placements.
+    /// Append this slice to the host history only when all updates commit.
+    /// Never derive this order from the scheduling of disjoint batches.
+    #[must_use]
+    pub fn accepted_sources(&self) -> &[ChunkPos] {
+        &self.accepted
+    }
+
     /// Number of new source visits.
     #[must_use]
     pub fn source_count(&self) -> usize {
-        self.pending.as_ref().map_or(0, |p| p.sources.len())
+        self.accepted.len()
     }
 
     /// Check coverage after a successful step, including earlier writes.
