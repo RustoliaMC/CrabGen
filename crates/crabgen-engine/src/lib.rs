@@ -61,6 +61,9 @@ pub fn profile(version: &str) -> Option<Profile> {
         .copied()
 }
 
+#[cfg(feature = "java-26-3")]
+pub mod feature_263;
+
 mod world;
 
 #[cfg(feature = "java-26-3")]

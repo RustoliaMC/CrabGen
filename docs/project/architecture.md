@@ -185,6 +185,11 @@ written to B. Computing both targets from independent pristine copies can
 lose that history. Test A then B and B then A against the corresponding
 stock orders. Never force the two orders to yield the same world.
 
+The [26.3 feature plan](engine.md#ordered-feature-windows) stages
+structure-free windows in caller order and exposes disjoint windows
+together. It covers one execution. Carry unfinished borders and any
+shared start mutations into dependent requests.
+
 Execute independent work in parallel. Coordinate overlapping writes through
 the host using the provider's dependencies. On failure or cancellation,
 discard uncommitted mutations and affected structure progress together.

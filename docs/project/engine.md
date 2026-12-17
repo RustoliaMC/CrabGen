@@ -204,3 +204,52 @@ bit correctly failed. The tests reject incomplete windows,
 swapped and foreign inputs, omitted reference stages and invalid supplied
 traversals. This is an engine test. Rustolia's structure-enabled path
 still uses its original provider.
+
+## Ordered feature windows
+
+The [Java 26.3 feature plan](../../crates/crabgen-engine/src/feature_263.rs)
+groups the source chunks of a structure-free placement request. It
+accepts a caller-supplied order. It does not pick a vanilla traversal,
+run the feature code or own a worker pool. See the
+[forest control](forest-26.3.md) for a case where reversing that order
+changes both the trees and the number of random draws.
+
+1. Call `FeaturePlan::new` once with the ordered sources. A source reads
+   and writes the nine columns in its 3 × 3 window. Every later visit
+   sharing a column waits for the earlier batch. Disjoint windows can
+   run on the host's existing workers.
+2. Call `check_target` for every requested destination. It requires
+   all nine direct writers. The caller is responsible for earlier
+   placement history and for ordering resources outside the window.
+   Shared structure starts require separate coordination.
+3. Budget storage using `inputs()`. The current plan holds all unique
+   inputs until it succeeds or fails. Include the read border and
+   scratch space. Use a single world binding, validate the input
+   revisions and keep original generation floors and marks.
+4. Call `execute` with a loader and batch callback. Load a private copy
+   of each column once. Within a batch, `source()` selects the seed and
+   `columns()` borrows nine mutable values, X fastest, center at index
+   four. Keep ordered effects with their destination. Complete and join
+   all dispatched work before returning from the callback.
+5. Return an error to cancel. No columns are returned on failure.
+   Side effects outside the private data cannot be rolled back, so
+   delay external writes and publication. On success, only finalize a
+   covered target after checking every input and the current demand
+   again. The output also contains a partially decorated border.
+
+The [external tests](../../crates/crabgen-engine/tests/feature_plan.rs)
+exercise concurrent disjoint windows, opposite source orders, negative
+coordinates, invalid boundaries, incomplete coverage, failed loaders
+and a canceled placement followed by a clean retry.
+
+```sh
+cargo test --locked -p crabgen-engine --no-default-features --features java-26-3 --test feature_plan -- --nocapture
+```
+
+For a synthetic 32 × 32 destination square in X-fast source order, 34 × 34
+sources touched 36 × 36 distinct columns. The plan ran 1,156 visits in
+133 batches with at most 12 independent windows in a batch. Replaying
+nine sources for each destination separately would require 9,216 visits.
+These counts exclude upstream terrain generation and earlier feature
+history. Timing, memory use on real terrain and durable continuation at
+the border still need separate tests.
