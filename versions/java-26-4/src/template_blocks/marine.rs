@@ -1,10 +1,58 @@
-//! Neighbor changes and waterlogging needed by shipwrecks and ocean ruins.
+//! Neighbor changes and waterlogging for marine templates and portals.
 
 use super::{BlockRegistry, Effect, Error, OreWorld, Placement, Pos, StateId, states};
 use crate::simple_blocks::support::{STURDY, faces::classify};
 
 const SIDES: [&str; 4] = ["north", "east", "south", "west"];
 const STEPS: [Pos; 4] = [[0, 0, -1], [1, 0, 0], [0, 0, 1], [-1, 0, 0]];
+
+/// Wall states indexed by horizontal connection and tall-side masks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) struct Wall {
+    base: StateId,
+    wet: bool,
+    sides: u8,
+    tall: u8,
+    post: bool,
+}
+
+impl Wall {
+    fn new<'a>(
+        base: StateId,
+        property: impl Fn(&'static str) -> Option<&'a str>,
+    ) -> Result<Self, Error> {
+        let mut wall = Self {
+            base,
+            wet: property("waterlogged") == Some("true"),
+            sides: 0,
+            tall: 0,
+            post: property("up") == Some("true"),
+        };
+        for (side, key) in SIDES.into_iter().enumerate() {
+            match property(key) {
+                Some("none") => continue,
+                Some("low") => {}
+                Some("tall") => wall.tall |= 1 << side,
+                _ => return Err(Error::Field("wall side")),
+            }
+            wall.sides |= 1 << side;
+        }
+        Ok(wall)
+    }
+
+    fn needs_post(self, cover: bool, upper: Option<Self>) -> bool {
+        const NORTH_SOUTH: u8 = 0b0101;
+        const EAST_WEST: u8 = 0b1010;
+        if upper.is_some_and(|w| w.post) || !matches!(self.sides, NORTH_SOUTH | EAST_WEST | 0b1111)
+        {
+            return true;
+        }
+        if self.tall & NORTH_SOUTH == NORTH_SOUTH || self.tall & EAST_WEST == EAST_WEST {
+            return false;
+        }
+        cover || upper.is_some()
+    }
+}
 
 #[derive(Clone, Copy, Debug)]
 struct Stair {
@@ -17,6 +65,8 @@ struct Stair {
 enum Shape {
     Stair(Stair),
     Fence([[StateId; 2]; 4]),
+    Pane([[StateId; 2]; 4]),
+    Wall(Wall),
     Gate(usize),
     Door { upper: bool, opposite: StateId },
     Falling,
@@ -32,6 +82,13 @@ pub(super) struct Neighbor {
 }
 
 impl Neighbor {
+    pub(super) fn wall(self) -> Option<Wall> {
+        if let Shape::Wall(wall) = self.shape {
+            Some(wall)
+        } else {
+            None
+        }
+    }
     fn waterloggable(name: &str) -> bool {
         matches!(
             name,
@@ -110,12 +167,12 @@ impl Neighbor {
                 ],
             }),
             _ if name.ends_with("_fence") && name != "nether_brick_fence" => {
-                let mut sides = [[id; 2]; 4];
-                for (i, key) in SIDES.iter().enumerate() {
-                    sides[i] = [with(key, "false")?, with(key, "true")?];
-                }
-                Shape::Fence(sides)
+                Shape::Fence(connections(registry, id)?)
             }
+            _ if name.ends_with("_pane") || name == "iron_bars" => {
+                Shape::Pane(connections(registry, id)?)
+            }
+            _ if name.ends_with("_wall") => Shape::Wall(Wall::new(info.default, property)?),
             _ if name.ends_with("_fence_gate") => Shape::Gate(facing()?),
             _ if name.ends_with("_door") => {
                 let upper = property("half") == Some("upper");
@@ -152,6 +209,15 @@ impl Neighbor {
     }
 }
 
+fn connections(registry: &BlockRegistry, id: StateId) -> Result<[[StateId; 2]; 4], Error> {
+    let mut result = [[id; 2]; 4];
+    for (i, key) in SIDES.iter().enumerate() {
+        let with = |value: &str| crate::feature_values::replace(registry, id, key, value);
+        result[i] = [with("false")?, with("true")?];
+    }
+    Ok(result)
+}
+
 impl<W: OreWorld, F: FnMut(&mut W, Effect) -> Result<(), Error>> Placement<'_, W, F> {
     pub(super) fn marine_shape(
         &mut self,
@@ -175,13 +241,20 @@ impl<W: OreWorld, F: FnMut(&mut W, Effect) -> Result<(), Error>> Placement<'_, W
         }
         let result = match current.shape {
             Shape::Stair(stair) if step[1] == 0 => self.stair(at, stair)?,
-            Shape::Fence(variants) if step[1] == 0 => {
+            Shape::Fence(variants) | Shape::Pane(variants) if step[1] == 0 => {
                 let side = STEPS
                     .iter()
                     .position(|&p| p == step)
                     .ok_or(Error::Field("side"))?;
-                variants[side][usize::from(neighbor.attaches(side ^ 2))]
+                let attach = if matches!(current.shape, Shape::Pane(_)) {
+                    matches!(neighbor.shape, Shape::Pane(_) | Shape::Wall(_))
+                        || neighbor.support & (STURDY << (side ^ 2)) != 0
+                } else {
+                    neighbor.attaches(side ^ 2)
+                };
+                variants[side][usize::from(attach)]
             }
+            Shape::Wall(wall) if step[1] >= 0 => self.update_wall(at, wall, step, &neighbor)?,
             Shape::Door { upper, .. } if step[1] == if upper { -1 } else { 1 } => {
                 match neighbor.shape {
                     Shape::Door {
@@ -227,6 +300,44 @@ impl<W: OreWorld, F: FnMut(&mut W, Effect) -> Result<(), Error>> Placement<'_, W
         Ok(result)
     }
 
+    fn update_wall(
+        &self,
+        [x, y, z]: Pos,
+        mut wall: Wall,
+        step: Pos,
+        neighbor: &Neighbor,
+    ) -> Result<StateId, Error> {
+        if step[1] == 0 {
+            let side = STEPS
+                .iter()
+                .position(|&d| d == step)
+                .ok_or(Error::Field("wall side"))?;
+            let connects = matches!(neighbor.shape, Shape::Pane(_) | Shape::Wall(_))
+                || matches!(neighbor.shape,Shape::Gate(facing) if facing%2!=side%2)
+                || neighbor.support & (STURDY << (side ^ 2)) != 0;
+            if connects {
+                wall.sides |= 1 << side;
+            } else {
+                wall.sides &= !(1 << side);
+            }
+        }
+        let above = self.read([x, y + 1, z])?;
+        let catalog = &self.template.catalog;
+        let cover = catalog.states.get(above)?.has(states::DOWN);
+        let upper = catalog.neighbor(above)?.wall();
+        wall.tall = if cover {
+            wall.sides
+        } else {
+            upper.map_or(0, |w| w.sides) & wall.sides
+        };
+        wall.post = wall.needs_post(cover, upper);
+        catalog
+            .walls
+            .get(&wall)
+            .copied()
+            .ok_or(Error::Field("wall state"))
+    }
+
     fn stair(&self, at: Pos, stair: Stair) -> Result<StateId, Error> {
         let shape = |dir: usize| -> Result<Shape, Error> {
             let adjacent = std::array::from_fn(|i| at[i] + STEPS[dir][i]);
@@ -244,5 +355,34 @@ impl<W: OreWorld, F: FnMut(&mut W, Effect) -> Result<(), Error>> Placement<'_, W
             }
         }
         Ok(stair.variants[0])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn straight_walls_have_no_post_unless_supported_above() {
+        let wall = Wall {
+            base: StateId::new(0),
+            wet: false,
+            sides: 0b0101,
+            tall: 0,
+            post: false,
+        };
+        assert!(!wall.needs_post(false, None));
+        assert!(wall.needs_post(true, None));
+        let tall = Wall {
+            tall: wall.sides,
+            ..wall
+        };
+        assert!(!tall.needs_post(true, None));
+        assert!(tall.needs_post(true, Some(Wall { post: true, ..wall })));
+        let corner = Wall {
+            sides: 0b0110,
+            ..wall
+        };
+        assert!(corner.needs_post(false, None));
     }
 }
