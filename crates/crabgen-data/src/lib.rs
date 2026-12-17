@@ -1,4 +1,4 @@
-//! A verified snapshot of local vanilla Java Edition 26.4 generation inputs.
+//! A verified snapshot of local vanilla Java Edition 26.3 or 26.4 generation inputs.
 //!
 //! Open a cache once before scheduling work. All lookups then read its
 //! original, verified bytes even if the files on disk change.
@@ -6,7 +6,9 @@
 //! ```no_run
 //! use crabgen_data::DataPack;
 //!
-//! let pack = DataPack::open("test/runs/data-dev/26.4")?;
+//! let pack = DataPack::open_for("test/runs/data-dev/26.3", "26.3")?;
+//! assert_eq!(pack.version(), "26.3");
+//! assert_eq!(pack.data_version(), 5023);
 //! let normal = pack.worldgen("world_preset", "minecraft:normal")?;
 //! assert!(normal.get("dimensions").is_some());
 //! # Ok::<(), crabgen_data::Error>(())
@@ -22,10 +24,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// Java Edition release for these inputs.
+/// Default Java Edition release used by [`DataPack::open`].
 pub const VERSION: &str = "26.4";
 
-/// Save format identifier for the release.
+/// Save format identifier of the default release.
 pub const DATA_VERSION: i32 = 5136;
 
 /// A cache load, integrity check or lookup failed.
@@ -40,8 +42,19 @@ pub enum Error {
         /// Underlying I/O error.
         source: io::Error,
     },
+    /// The requested release has no authenticated cache profiles.
+    #[error("unsupported generation data release {0:?}")]
+    UnsupportedVersion(String),
+    /// The cache is pinned to a different release than the caller requested.
+    #[error("expected Java {expected} generation data, found a Java {found} cache")]
+    VersionMismatch {
+        /// Release selected by the caller.
+        expected: String,
+        /// Release identified by the pinned manifest.
+        found: &'static str,
+    },
     /// Only the exact manifests produced by the pinned extractor are accepted.
-    #[error("unrecognized or invalid Java {VERSION} generation manifest at {}", .0.display())]
+    #[error("unrecognized or invalid Java generation manifest at {}", .0.display())]
     Manifest(PathBuf),
     /// A file or directory is a link, special file or unexpected entry.
     #[error("unexpected cache entry {}", .0.display())]
@@ -68,12 +81,14 @@ pub enum Error {
     },
 }
 
-/// Immutable data from a single validated Java 26.4 cache.
+/// Immutable data from a single validated release cache.
 ///
 /// Share this with workers through references or an `Arc`. Parsing the
 /// resources into generation-specific data structures belongs to the version
 /// provider.
 pub struct DataPack {
+    version: &'static str,
+    data_version: i32,
     fingerprint: String,
     reports: bool,
     files: BTreeMap<String, Box<[u8]>>,
@@ -82,6 +97,8 @@ pub struct DataPack {
 impl fmt::Debug for DataPack {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("DataPack")
+            .field("version", &self.version)
+            .field("data_version", &self.data_version)
             .field("fingerprint", &self.fingerprint)
             .field("reports", &self.reports)
             .field("file_count", &self.files.len())
@@ -90,7 +107,7 @@ impl fmt::Debug for DataPack {
 }
 
 impl DataPack {
-    /// Verify a local cache produced by `test/vanilla/prepare_data.py`,
+    /// Verify a Java 26.4 cache produced by `test/vanilla/prepare_data.py`,
     /// with or without optional Java reports. Loads all members into memory.
     ///
     /// # Errors
@@ -98,7 +115,31 @@ impl DataPack {
     /// Rejects unknown manifests, missing or modified files, links, unexpected
     /// entries, oversized data or filesystem failures.
     pub fn open(path: impl AsRef<Path>) -> Result<Self, Error> {
-        cache::load(path.as_ref(), &cache::PROFILES)
+        Self::open_for(path, VERSION)
+    }
+
+    /// Verify an explicit Java release's local cache with or without reports.
+    /// The caller selects `"26.3"` or `"26.4"` before any cache data is read.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::UnsupportedVersion`] for unknown releases and
+    /// [`Error::VersionMismatch`] for another release's pinned manifest.
+    /// All integrity and filesystem errors described by [`Self::open`] apply.
+    pub fn open_for(path: impl AsRef<Path>, release: &str) -> Result<Self, Error> {
+        cache::load(path.as_ref(), release, &cache::PROFILES)
+    }
+
+    /// Java Edition release identified by the authenticated manifest.
+    #[must_use]
+    pub const fn version(&self) -> &'static str {
+        self.version
+    }
+
+    /// Save data version identified by the authenticated manifest.
+    #[must_use]
+    pub const fn data_version(&self) -> i32 {
+        self.data_version
     }
 
     /// SHA-256 fingerprint of the sorted generation file index.

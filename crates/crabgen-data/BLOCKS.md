@@ -1,8 +1,13 @@
-# Java 26.4 block state registry
+# Java 26.3 and 26.4 block state registry
 
 Load `blocks::BlockRegistry` from a [verified cache](README.md) prepared
 with [`--reports`](../../docs/project/version-data.md#prepare-a-cache).
-The registry uses `reports/blocks.json` and needs no running server.
+The registry uses `reports/blocks.json` and needs no running server. Load the
+desired release with `DataPack::open_for(path, release)` and call
+`BlockRegistry::load(&pack)`. Before sharing state IDs, verify
+`registry.is_for(&pack)`. A registry constructed from arbitrary JSON via
+`BlockRegistry::from_report` has no authenticated release and always fails
+this check.
 
 - Resolve common names with `default_state` before generating blocks. Use
   `state_id(name, &properties)` for exact states. The namespace defaults to
@@ -26,15 +31,20 @@ Construction checks all combinations, defaults and ID continuity.
 ## Verification
 
 Run `cargo test -p crabgen-data --locked --test blocks` for synthetic fixtures.
-With the local reports in `test/runs/data-dev/26.4`, run the full report check.
+With reports in `test/runs/data-dev/26.3` and `test/runs/data-dev/26.4`,
+run the full report check.
 
 ```sh
 cargo test -p crabgen-data --locked --release --test blocks -- --ignored
 ```
 
-The [test](tests/blocks.rs) compares all 37,840 state IDs for 1,311 blocks
-with the report. It resolves each state from both complete properties and
-its compact palette representation. In a separate check of the
+The [test](tests/blocks.rs) compares 35,723 state IDs for 1,286 blocks in
+26.3 and 37,840 state IDs for 1,311 blocks in 26.4 with their own reports.
+It resolves each state from both complete properties and its compact
+palette representation. The default deepslate ID differs between releases,
+so even a valid index in both reports can refer to a different state.
+
+In a separate check of the 26.4
 [first frozen pilot save](../../docs/project/vanilla-26.4.md)
 (`02-frozen`, chunks 1008–1039 on each axis), 83,177 entries were bare
 names of propertyless blocks, 16,627 were bare names of blocks with

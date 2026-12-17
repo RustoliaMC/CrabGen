@@ -1,4 +1,4 @@
-//! Java Edition 26.4 block states, resolved once from the local blocks report.
+//! Java Edition 26.3 and 26.4 block states, resolved once from the local blocks report.
 //!
 //! Resolve names before generation and use [`StateId`] in hot loops. When
 //! serializing a section, look up each distinct ID once per palette.
@@ -6,8 +6,9 @@
 //! ```no_run
 //! use crabgen_data::{DataPack, blocks::BlockRegistry};
 //!
-//! let pack = DataPack::open("test/runs/data-dev/26.4")?;
+//! let pack = DataPack::open_for("test/runs/data-dev/26.3", "26.3")?;
 //! let registry = BlockRegistry::load(&pack)?;
+//! assert!(registry.is_for(&pack));
 //! let id = registry.state_id("minecraft:oak_log", [("axis", "x")])?;
 //! let state = registry.state(id).expect("resolved in this registry");
 //! assert_eq!(state.name(), "minecraft:oak_log");
@@ -104,7 +105,7 @@ impl<'a> BlockState<'a> {
         &self.block.name
     }
 
-    /// Whether this state is represented by a bare name in the 26.4 palette.
+    /// Whether this row is its block's default in the loaded report.
     #[must_use]
     pub fn is_default(self) -> bool {
         self.id == self.block.default
@@ -119,7 +120,7 @@ impl<'a> BlockState<'a> {
         })
     }
 
-    /// Properties to emit in a 26.4 palette. Default states use no properties.
+    /// Compact palette properties. Default states use no properties.
     pub fn palette_properties(self) -> impl ExactSizeIterator<Item = (&'a str, &'a str)> {
         let count = if self.is_default() {
             0
@@ -133,6 +134,7 @@ impl<'a> BlockState<'a> {
 /// Immutable bidirectional block state lookup for a single report.
 #[derive(Debug)]
 pub struct BlockRegistry {
+    source: Option<(&'static str, String)>,
     blocks: Vec<Block>,
     locations: Box<[Location]>,
 }
@@ -144,7 +146,18 @@ impl BlockRegistry {
     ///
     /// Returns an error when the block report is missing or invalid.
     pub fn load(pack: &DataPack) -> Result<Self, Error> {
-        Self::from_report(&pack.json("reports/blocks.json")?)
+        let mut registry = Self::from_report(&pack.json("reports/blocks.json")?)?;
+        registry.source = Some((pack.version(), pack.fingerprint().to_owned()));
+        Ok(registry)
+    }
+
+    /// True only for a registry loaded from this exact verified release and
+    /// cache fingerprint. Reports parsed with [`Self::from_report`] are unbound.
+    #[must_use]
+    pub fn is_for(&self, pack: &DataPack) -> bool {
+        self.source.as_ref().is_some_and(|(version, fingerprint)| {
+            *version == pack.version() && fingerprint == pack.fingerprint()
+        })
     }
 
     /// Validate a parsed block report. This checks consistency but does not
@@ -192,7 +205,11 @@ impl BlockRegistry {
                 }
             })
             .collect::<Result<_, _>>()?;
-        Ok(Self { blocks, locations })
+        Ok(Self {
+            source: None,
+            blocks,
+            locations,
+        })
     }
 
     /// Number of distinct named blocks.

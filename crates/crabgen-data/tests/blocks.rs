@@ -138,10 +138,38 @@ fn malformed_reports_are_rejected() {
 #[ignore = "requires test/runs/data-dev/26.4 with reports"]
 fn every_stock_state_resolves_both_ways() {
     let pack = DataPack::open("../../test/runs/data-dev/26.4").unwrap();
-    let registry = BlockRegistry::load(&pack).unwrap();
+    stock_registry(&pack, 1311, 37_840, 35_891);
+}
+
+#[test]
+#[ignore = "requires test/runs/data-dev/26.3 with reports"]
+fn every_26_3_state_resolves_both_ways() {
+    let pack = DataPack::open_for("../../test/runs/data-dev/26.3", "26.3").unwrap();
+    stock_registry(&pack, 1286, 35_723, 33_774);
+}
+
+#[test]
+#[ignore = "requires both releases with reports"]
+fn block_registry_binding_rejects_cross_release_and_unverified_reports() {
+    let older = DataPack::open_for("../../test/runs/data-dev/26.3", "26.3").unwrap();
+    let newer = DataPack::open("../../test/runs/data-dev/26.4").unwrap();
+    let states = BlockRegistry::load(&older).unwrap();
+    assert!(!states.is_for(&newer));
+    assert!(states.is_for(&older));
+    let report = older.json("reports/blocks.json").unwrap();
+    assert!(!BlockRegistry::from_report(&report).unwrap().is_for(&older));
+}
+
+fn stock_registry(pack: &DataPack, blocks: usize, states: usize, deepslate: u16) {
+    let registry = BlockRegistry::load(pack).unwrap();
+    assert!(registry.is_for(pack));
     let report = pack.json("reports/blocks.json").unwrap();
-    assert_eq!(registry.block_count(), 1311);
-    assert_eq!(registry.state_count(), 37_840);
+    assert_eq!(registry.block_count(), blocks);
+    assert_eq!(registry.state_count(), states);
+    assert_eq!(
+        registry.default_state("deepslate"),
+        Some(StateId::new(deepslate))
+    );
     let mut visited = 0;
     for (name, block) in report.as_object().unwrap() {
         for row in block["states"].as_array().unwrap() {

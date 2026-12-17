@@ -17,18 +17,36 @@ const MEMBER_LIMIT: u64 = 8 * 1024 * 1024;
 // Pin the extractor's canonical JSON bytes. This binds the outer and inner JAR
 // hashes, file set, digest of every member and report mode before we trust
 // even a single path. Whitespace changes and duplicate keys fail closed.
-pub(super) const PROFILES: [Profile; 2] = [
+pub(super) const PROFILES: [Profile; 4] = [
     Profile {
+        version: "26.3",
+        data_version: 5023,
+        manifest: "3c71077ffc49a170c9997d6242b8d9ea75d38470b97b3015543a47f42e80d1ab",
+        reports: false,
+    },
+    Profile {
+        version: "26.3",
+        data_version: 5023,
+        manifest: "9e7a14c896efc71b28abb833f2b94c63ae94c64d84677b4c821560b8ade120b2",
+        reports: true,
+    },
+    Profile {
+        version: VERSION,
+        data_version: DATA_VERSION,
         manifest: "813d93870979d6a6288e08398ea038f1e7732c568ea0fa6c7c2a91a586da0842",
         reports: false,
     },
     Profile {
+        version: VERSION,
+        data_version: DATA_VERSION,
         manifest: "f182f5f253d63fc3d8c604060c214fa3710c4fcf76a339b2b1ec2e9a3022d457",
         reports: true,
     },
 ];
 
 pub(super) struct Profile<'a> {
+    version: &'static str,
+    data_version: i32,
     manifest: &'a str,
     reports: bool,
 }
@@ -91,7 +109,14 @@ fn read(path: &Path, limit: u64) -> Result<Vec<u8>, Error> {
     Ok(bytes)
 }
 
-pub(super) fn load(root: &Path, profiles: &[Profile<'_>]) -> Result<DataPack, Error> {
+pub(super) fn load(
+    root: &Path,
+    release: &str,
+    profiles: &[Profile<'_>],
+) -> Result<DataPack, Error> {
+    if !profiles.iter().any(|profile| profile.version == release) {
+        return Err(Error::UnsupportedVersion(release.to_owned()));
+    }
     if !metadata(root)?.is_dir() {
         return Err(Error::Unexpected(root.to_owned()));
     }
@@ -103,13 +128,19 @@ pub(super) fn load(root: &Path, profiles: &[Profile<'_>]) -> Result<DataPack, Er
         .iter()
         .find(|p| p.manifest == hash)
         .ok_or_else(invalid)?;
+    if release != profile.version {
+        return Err(Error::VersionMismatch {
+            expected: release.to_owned(),
+            found: profile.version,
+        });
+    }
     let data: Value = serde_json::from_slice(&bytes).map_err(|source| Error::Json {
         path: MANIFEST.to_owned(),
         source,
     })?;
     if data.get("schema").and_then(Value::as_u64) != Some(1)
-        || data.get("version").and_then(Value::as_str) != Some(VERSION)
-        || data.get("data_version").and_then(Value::as_i64) != Some(i64::from(DATA_VERSION))
+        || data.get("version").and_then(Value::as_str) != Some(profile.version)
+        || data.get("data_version").and_then(Value::as_i64) != Some(i64::from(profile.data_version))
         || data.get("reports").and_then(Value::as_bool) != Some(profile.reports)
     {
         return Err(invalid());
@@ -145,6 +176,8 @@ pub(super) fn load(root: &Path, profiles: &[Profile<'_>]) -> Result<DataPack, Er
         return Err(Error::Integrity((*name).to_owned()));
     }
     Ok(DataPack {
+        version: profile.version,
+        data_version: profile.data_version,
         fingerprint,
         reports: profile.reports,
         files,
