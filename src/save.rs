@@ -3,6 +3,7 @@
 pub mod complete;
 pub mod creatures;
 pub mod entities;
+pub mod expansion;
 pub mod fresh;
 pub mod inherit;
 pub mod inspect;

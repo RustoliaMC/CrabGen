@@ -40,8 +40,9 @@ editors stopped throughout.
 | Unsupported, incompatible or damaged | Stop before publication. |
 
 Existing partial comparisons cover decompressed terrain, entities and POI,
-including optional record presence. New stages are `minecraft:terrain`,
-`minecraft:initialize_light` and `minecraft:full` in that order. An identical
+including optional record presence. The supported progression is
+`minecraft:structure_starts`, `minecraft:noise_biomes`, `minecraft:terrain`,
+`minecraft:initialize_light` and `minecraft:full`. An identical
 known partial can be skipped without a baseline. A caller cannot replace a
 full chunk by supplying a baseline. New optional payloads are written only
 when supplied. Omitted payloads leave prior optional records intact.

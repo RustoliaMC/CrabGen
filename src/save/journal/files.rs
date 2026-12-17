@@ -278,6 +278,7 @@ impl Plan {
         cancelled(stop)?;
         session::inspect(root)?;
         let root = fs::canonicalize(root).map_err(io_error(root))?;
+        super::reject_expansion(&root)?;
         if pending(&root)? {
             return Err(Error::Pending(root.join(DIRECTORY)));
         }

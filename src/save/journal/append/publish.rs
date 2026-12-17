@@ -26,34 +26,82 @@ pub(super) fn apply(
     stop: &Cancellation,
 ) -> Result<Option<Receipt>, Error> {
     let root = session.root();
-    let mut base = plan.base.clone();
     files::cancelled(Some(stop))?;
-    transaction::verify_set(session, &base, &base.before, files::View::Preview)?;
+    plan.revalidate(session, plan.original_world())?;
     if maintenance::pending(root).map_err(|_| Error::Invalid(root.to_owned()))? {
         return Err(Error::Pending(root.to_owned()));
     }
     if plan.records.is_empty() {
         return Ok(None);
     }
-    let mut dim = root.to_owned();
-    for component in base.scope.dimension.directory().split('/') {
-        dim.push(component);
-        ensure_dir(&dim)?;
+    plan.initialize(session)?;
+    let world = files::world(root, plan.dimension())?;
+    plan.publish(session, world, None, stop).map(Some)
+}
+
+impl Plan<'_> {
+    pub(in crate::save) fn original_world(&self) -> [u8; 32] {
+        self.base.world
     }
-    for store in STORES {
-        if plan.touches(store) {
-            ensure_dir(&dim.join(store.directory()))?;
+
+    pub(in crate::save) fn revalidate(
+        &self,
+        session: &Session,
+        world: [u8; 32],
+    ) -> Result<(), Error> {
+        let mut base = self.base.clone();
+        base.world = world;
+        transaction::verify_set(session, &base, &base.before, files::View::Preview)
+    }
+
+    pub(in crate::save) fn initialize(&self, session: &Session) -> Result<(), Error> {
+        if self.records.is_empty() {
+            return Ok(());
         }
+        session.revalidate()?;
+        let mut dim = session.root().to_owned();
+        for component in self.dimension().directory().split('/') {
+            dim.push(component);
+            ensure_dir(&dim)?;
+        }
+        for store in STORES {
+            if self.touches(store) {
+                ensure_dir(&dim.join(store.directory()))?;
+            }
+        }
+        session.revalidate()?;
+        Ok(())
     }
-    // Re-pin newly initialized store directories. The approval token still
-    // identifies the original input, including previously absent stores.
-    session.revalidate()?;
-    base.world = files::world(root, base.scope.dimension)?;
-    transaction::verify_set(session, &base, &base.before, files::View::Preview)?;
-    transaction::execute(session, &base, Some(plan.addition.clone()), stop, || {
-        stage::prepare(session, plan, stop)
-    })
-    .map(Some)
+
+    pub(in crate::save) fn publish_bound(
+        &self,
+        session: &Session,
+        world: [u8; 32],
+        id: [u8; 16],
+        stop: &Cancellation,
+    ) -> Result<Receipt, Error> {
+        self.publish(session, world, Some(id), stop)
+    }
+
+    fn publish(
+        &self,
+        session: &Session,
+        world: [u8; 32],
+        id: Option<[u8; 16]>,
+        stop: &Cancellation,
+    ) -> Result<Receipt, Error> {
+        let mut base = self.base.clone();
+        base.world = world;
+        transaction::verify_set(session, &base, &base.before, files::View::Preview)?;
+        transaction::execute(
+            session,
+            &base,
+            Some(self.addition.clone()),
+            id,
+            stop,
+            || stage::prepare(session, self, stop),
+        )
+    }
 }
 
 fn ensure_dir(dir: &Path) -> Result<(), Error> {
