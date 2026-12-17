@@ -23,15 +23,16 @@ release, generator or algorithm on a failed invocation.
 ## Installation and binding
 
 Use one direct dependency. Pin a full commit and retain the Cargo lockfile.
-The following pin reproduces the first [isolated Rustolia qualification](contract-validation-26.3.md).
-It predates the additive `open_data`, `DataError` and
-`World::structure_adjustment_ids` interfaces. To use them, pin the full
-revision of this checkout and update the lockfile and consumer together.
+The following revision includes every operation in this guide and the
+[engine-only reference consumer](engine.md#reference-consumer). The
+[qualification report](contract-validation-26.3.md) distinguishes the
+first integration pin from the subsequent cache and ordering additions.
+Upgrade the dependency, lockfile and consumer together.
 
 ```toml
 [dependencies.crabgen-engine]
 git = "https://github.com/RustoliaMC/CrabGen.git"
-rev = "cab770c45538435ad8005f3182e1f5966b0cc81d"
+rev = "9c319b1d02d116aed787e9d1947768b86523c454"
 default-features = false
 features = ["java-26-3"]
 ```
@@ -537,3 +538,4 @@ validation result.
 | CrabGen `5d2a0e527afaa7e1580b1d068ccca756d05d9c8e` | Committed feature history API on `origin/feat/feature-history-263`, newer than the host pin. It supplies the earlier operations but predates the contract-specific API. |
 | CrabGen `cab770c45538435ad8005f3182e1f5966b0cc81d` | Contract 0.1, bound capabilities, error routing, activation planner and independent consumer. The engine-only consumer also ran against this exact Git source outside the main workspace. |
 | Rustolia `1646aad23e0237cb2d529ee7faa1cee51015765e` | Published adapter on `feat/crabgen-263`, pinned to the contract revision above. The [live qualification](contract-validation-26.3.md) records 65 targeted library and 11 non-square live checks. |
+| CrabGen `9c319b1d02d116aed787e9d1947768b86523c454` | Additive contract 0.1 update with typed cache admission, structure traversal filtering and validation before publication. |

@@ -12,6 +12,7 @@ integration. It does not qualify a full generator or any upstream branch.
 | Pre-contract control | [10611aa](https://github.com/RustoliaMC/CrabGen/commit/10611aa296e8d83b00310d20d9f1dac0adb00769) | [4f3c5e7](https://github.com/RustoliaMC/Rustolia/commit/4f3c5e7fd63f5a49683acb8dff5b8b4cc21fa626) | Local water adapter, lock and five tests over `877ba35e978e6330399eb906ac867b8157f3ef89`, committed as linked after testing. |
 | Contract tests and reference executable | [cab770c](https://github.com/RustoliaMC/CrabGen/commit/cab770c45538435ad8005f3182e1f5966b0cc81d) | None | Ran on the working tree committed as linked. A separate Cargo project used that exact Git pin and a verbatim copy of its consumer source. |
 | First published integration | [cab770c](https://github.com/RustoliaMC/CrabGen/commit/cab770c45538435ad8005f3182e1f5966b0cc81d) | [1646aad](https://github.com/RustoliaMC/Rustolia/commit/1646aad23e0237cb2d529ee7faa1cee51015765e) | Built the adapter in the working tree, committed those sources and the test instrumentation, then ran the live binary and library tests from the clean published branch. No upstream merge requested. |
+| Admission follow-up | [9c319b1](https://github.com/RustoliaMC/CrabGen/commit/9c319b1d02d116aed787e9d1947768b86523c454) | None | Repeated all engine configurations on the sources committed as linked. Built and ran a second independent workspace against this exact Git revision. |
 
 Exact first contract pair, in the same order as the table.
 
@@ -63,6 +64,17 @@ foreign volumes and starts, supplied references, ordering, incomplete
 writer history, cancellation and retry. The standalone consumer also
 reproduced both samples when installed in a separate Cargo workspace
 with the Git dependency above.
+
+The admission follow-up passed 29 checks with 26.3, eight with 26.4 and
+31 with both providers enabled. It adds typed data loading, checked
+discovery of adjusting structure IDs and earlier coordinate validation.
+The consumer checks the sample before installing it. To migrate a
+caller of `DataPack::open_for`, use `open_data` for cache admission and
+retain the engine error as a source. Keep `open_for` for inspection
+without reports. Existing callers of ordered structure linking can
+continue to supply validated unique IDs. For per-start observations
+use the [filtering example](engine.md#generating-with-structure-starts).
+Neither addition changes the Java profile or the integration version.
 
 All 65 targeted Rustolia library tests passed on the published pair.
 They cover rollback of earlier results when a later group fails, the
