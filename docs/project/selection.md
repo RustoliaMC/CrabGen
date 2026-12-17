@@ -120,8 +120,8 @@ The library converts a validated `Selection` into a `ChunkPlan` without
 losing the outline. X and Z ranges describe the bounding rectangle.
 Use `contains` or `regions` for actual membership. The bounded generator
 prepares this rectangle plus three rings. Only selected targets become
-full records. Interior corners outside the outline retain the
-`initialize_light` checkpoint and any previous decoration writes. Spawn
+full records. The nearest target sets each neighbor's [required stage](chunk-dependencies.md).
+Omit excluded corners more than eleven chunks from the selection. Spawn
 search cannot silently move into an excluded chunk. The [generator
 test](../../src/decorated/tests.rs) compares every selected record of
 a 128-block Superflat star at the origin with the same square, structures

@@ -83,16 +83,19 @@ try {
     & "$env:JAVA_HOME/bin/jar" xf $jar META-INF/versions META-INF/libraries
     if ($LASTEXITCODE -ne 0) { throw "JAR extraction failed" }
     $cp = (Get-ChildItem META-INF -Recurse -Filter *.jar).FullName -join [IO.Path]::PathSeparator
-    & "$env:JAVA_HOME/bin/javac" -J-XX:ActiveProcessorCount=3 -J-Xmx1g -proc:none -cp $cp -d . $trial $probe
+    & "$env:JAVA_HOME/bin/javac" -J-XX:ActiveProcessorCount=2 -J-Xmx1g -proc:none -cp $cp -d . $trial $probe
     if ($LASTEXITCODE -ne 0) { throw "Probe compilation failed" }
-    & "$env:JAVA_HOME/bin/java" -Xmx1800m -XX:ActiveProcessorCount=3 -cp ('.' + [IO.Path]::PathSeparator + $cp) NetherFeatureVectors features.bin
+    & "$env:JAVA_HOME/bin/java" -Xmx1800m -XX:ActiveProcessorCount=2 -cp ('.' + [IO.Path]::PathSeparator + $cp) NetherFeatureVectors features.bin
     if ($LASTEXITCODE -ne 0) { throw "Nether probe failed" }
+    & "$env:JAVA_HOME/bin/java" -Xmx1800m -XX:ActiveProcessorCount=2 -cp ('.' + [IO.Path]::PathSeparator + $cp) NetherFeatureVectors orders.bin --orders
+    if ($LASTEXITCODE -ne 0) { throw "Nether order probe failed" }
 } finally {
     Pop-Location
 }
 $env:CRABGEN_DATA = (Resolve-Path test/runs/data-dev/26.4).Path
 $env:CRABGEN_NETHER_FEATURES = Join-Path $run.FullName features.bin
-cargo test --locked -p crabgen-java-26-4 --lib -j 3 -- nether_features:: --include-ignored
+$env:CRABGEN_NETHER_ORDERS = Join-Path $run.FullName orders.bin
+cargo test --locked --release -p crabgen-java-26-4 --lib -j 2 -- nether_features:: --include-ignored --test-threads=2
 ```
 
 Ten five-by-five center squares and six additional single centers cover
@@ -116,3 +119,79 @@ The replay recorded 2,620 successful slots and 2,132,929 counted draws.
 Columns come from the separate stock `getBaseColumn` query, using
 netherrack for Java's solid sentinel. No structure blocks, light values
 or populated entities contribute to these comparisons.
+
+## Neighbor order and overlap
+
+The separate `--orders` fixture exercises two seed 12345 squares of
+8 by 8 requested chunks. The bastion area spans X −100 through −93
+and Z 2 through 9. The origin area spans −4 through 3 on both axes.
+These are the [multi-dimension trial](creation.md#multi-dimension-trials)
+locations. The controlled replay omits structures, allowing overlap
+between biome features to be measured independently.
+
+Each JVM case records the order of centers, the per-slot results and
+the same final fields as the main test. The [Rust replay](../../versions/java-26-4/src/nether_features/tests/orders.rs)
+uses a fresh terrain halo and retains earlier writes as each center
+visits its nine chunks. All 776 center traces and 1,072 complete chunks
+matched the JVM across six cases, including 70,254,592 block states.
+The table counts differences between JVM schedules within the requested
+8 by 8 square only.
+
+| Area | First order | Second order | Changed cells |
+| --- | --- | --- | ---: |
+| Bastion | 12 by 12, X fastest | Same centers, reversed | 435 |
+| Origin | 12 by 12, X fastest | Same centers, reversed | 7,290 |
+| Origin | 12 by 12, X fastest | 10 by 10, X fastest | 575 |
+| Origin | 12 by 12, X fastest | 10 by 10, Z fastest | 595 |
+| Origin | 10 by 10, X fastest | 10 by 10, Z fastest | 20 |
+
+At the 47 different bastion positions in the initial live trial, the
+current row order reproduced the CrabGen block and the reversed order
+reproduced the stock block. Three pairs of centers account for 44 of
+these positions. Both ore features require netherrack, so the first
+successful replacement wins.
+
+| Earlier feature in row order | Earlier feature in reversed order | Overlapping cells |
+| --- | --- | ---: |
+| Blackstone at (−93, 4) | Magma at (−94, 5) | 38 |
+| Magma at (−95, 4) | Blackstone at (−96, 5) | 3 |
+| Blackstone at (−93, 1) | Magma at (−93, 2) | 3 |
+
+The other three positions involve enclosed lava springs. At the origin
+the 575 differences from removing one ring of centers correspond to
+the crimson vegetation differences. At the remaining five positions,
+changing to Z-first traversal reproduces the other observed ore states.
+These are diagnostic comparisons. Reversing traversal also introduces
+other disagreements. Production retains a single deterministic order.
+
+## Replay a native feature sequence
+
+Use the [flight recording instructions](chunk-dependencies.md#record-forced-loads)
+for both areas. Keep `$run` and `$cp` from the feature probe and use
+the full paths to the two server recordings. The optional inputs append
+two cases to the fixed controls.
+
+```powershell
+Push-Location $run.FullName
+try {
+    & "$env:JAVA_HOME/bin/java" -Xmx1800m -XX:ActiveProcessorCount=2 -cp ('.' + [IO.Path]::PathSeparator + $cp) NetherFeatureVectors trace.bin --orders $bastion $origin
+    if ($LASTEXITCODE -ne 0) { throw "Trace replay failed" }
+} finally {
+    Pop-Location
+}
+$env:CRABGEN_NETHER_ORDERS = Join-Path $run.FullName trace.bin
+cargo test --locked --release -p crabgen-java-26-4 --lib -j 2 -- nether_features::tests::orders --include-ignored --nocapture
+```
+
+Each recording had 196 distinct Nether feature centers. The test uses
+the event start times to order them. This is evidence for these runs
+with one generation worker. Concurrent starts alone would not recover
+the order of arbitrary interleaved writes.
+
+In two fresh frozen runs on Windows x86-64, the stock saves differed
+from the earlier stock saves at 5 bastion and 538 origin positions.
+Compared with the original Rust worlds, they differed at 42 and 53
+positions. The stock replay using each recorded order reproduced all
+95 stock values there. Across the two structure-free replays the
+recorded orders changed 60 and 53 cells from the standard row sweep.
+The bastion itself covered 18 of the 60 changes in the live save.

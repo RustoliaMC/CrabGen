@@ -173,6 +173,23 @@ impl<'a> Features<'a> {
         self.decorate_rows(chunks, width)
     }
 
+    /// Decorate one center from an X-fast 3×3 window. Provide all End
+    /// cities owned within eight chunks of the center, or an empty slice
+    /// with structures disabled. Starts further away are ignored.
+    ///
+    /// # Errors
+    /// Rejects mismatched chunks, repeated centers and failed placements.
+    pub fn decorate_center(
+        &self,
+        neighborhood: [&mut DecorationChunk; 9],
+        starts: &[Generated],
+    ) -> Result<Vec<Slot>, Error> {
+        if self.cities.is_none() && !starts.is_empty() {
+            return Err(Error::Field("cities with structures disabled"));
+        }
+        self.decorate(&mut Window::new(self, neighborhood)?, starts)
+    }
+
     /// Visit every interior center of a rectangular X-fast grid in row
     /// order. Include both outer columns in the width. The trace contains
     /// the selected feature slots and the city slot if structures are on.

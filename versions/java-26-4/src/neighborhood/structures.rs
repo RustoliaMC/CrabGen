@@ -5,6 +5,7 @@ use crate::{
     decoration::Entry,
     mineshaft_blocks::{self, Effect, MineshaftBlocks, Progress},
     monument_blocks::{self, MonumentBlocks},
+    pieces::Generated,
     rooms,
     spawn_traits::Difficulty,
     stronghold_blocks::{self, StrongholdBlocks},
@@ -172,21 +173,45 @@ impl<'a> StructurePass<'a> {
         let Some(Tag::Compound(starts)) = tag.get_mut("starts") else {
             return Err(Error::Registry("local starts"));
         };
-        for start in self.tile.starts().iter().filter(|s| s.chunk() == at) {
-            let changed = match start.structure() {
-                "minecraft:mineshaft" | "minecraft:mineshaft_mesa" => {
-                    Some(self.progress.apply(start))
-                }
-                "minecraft:stronghold" if self.strongholds.is_some() => {
-                    Some(self.stronghold_progress.apply(start))
-                }
-                _ => self.templates.as_ref().and_then(|t| t.tag(start)),
-            };
-            if let Some(fields) = changed {
+        for start in self.tile.owned(at)? {
+            if let Some(fields) = self.updated_start(start) {
                 starts.insert(start.structure().into(), Tag::Compound(fields));
             }
         }
         Ok(tag)
+    }
+
+    /// Assemble the `structures` compound at `minecraft:structure_starts`.
+    /// Accepts owners in the tile's eight-chunk dependency ring. Capture this
+    /// after all placements that can affect the owner's piece flags.
+    ///
+    /// # Errors
+    /// Rejects positions beyond the prepared halo or duplicate local starts.
+    pub fn saved_starts(&self, at: [i32; 2]) -> Result<Compound, Error> {
+        let mut starts = Compound::new();
+        for start in self.tile.owned(at)? {
+            let fields = self.updated_start(start).unwrap_or_else(|| start.tag());
+            if starts
+                .insert(start.structure().into(), Tag::Compound(fields))
+                .is_some()
+            {
+                return Err(Error::Registry("duplicate local start"));
+            }
+        }
+        Ok(Compound::from([
+            ("starts".into(), Tag::Compound(starts)),
+            ("References".into(), Tag::Compound(Compound::new())),
+        ]))
+    }
+
+    fn updated_start(&self, start: &Generated) -> Option<Compound> {
+        match start.structure() {
+            "minecraft:mineshaft" | "minecraft:mineshaft_mesa" => Some(self.progress.apply(start)),
+            "minecraft:stronghold" if self.strongholds.is_some() => {
+                Some(self.stronghold_progress.apply(start))
+            }
+            _ => self.templates.as_ref().and_then(|t| t.tag(start)),
+        }
     }
 
     /// Spawner flags to apply to owner tags after processing all dependents.

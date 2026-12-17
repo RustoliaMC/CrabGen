@@ -1,25 +1,50 @@
 //! Generate a bounded Nether or End square after Overworld spawn is known.
 //! Terrain and encoding use the same worker pool as the Overworld. Adjacent
-//! centers must observe writes made in previous rows.
+//! centers must observe writes made by previous centers.
 
 mod islands;
+#[cfg(test)]
+mod tests;
 mod underworld;
 
-use super::{Cancellation, Compute, Error, Grid, Phase, Record, Report, check, parallel, record};
+use super::{
+    Cancellation, Compute, Dependency, Error, Grid, Phase, Record, Report, check, parallel, record,
+};
 use crate::{
     ChunkPlan,
-    profile::{Dimension, WorldSettings},
+    profile::{Dimension, JAVA_26_4, WorldSettings},
     save::{complete, proto},
 };
 use crabgen_data::{
     DataPack,
     blocks::{BlockRegistry, StateId},
 };
-use crabgen_java_26_4::{decoration::HeightSource, light, poi};
-use crabgen_nbt::{Document, Tag};
+use crabgen_java_26_4::{decoration::HeightSource, light, pieces::Generated, poi};
+use crabgen_nbt::{Compound, Document, Tag};
 
 type Pos = [i32; 2];
 type Result<T> = std::result::Result<T, Error>;
+
+#[derive(Clone, Copy)]
+enum Stage<'a> {
+    Full(&'a [light::Section]),
+    InitializeLight,
+    Terrain,
+}
+
+// Providers collect starts in ascending X, then Z. For a start-only
+// dependency the owner group suffices. The reference path still applies
+// the full Z and bounding-box checks to all eligible X columns.
+fn relevant(starts: &[Generated], [x, z]: Pos, refs: bool) -> &[Generated] {
+    let (min, max) = if refs {
+        ([x - 8, i32::MIN], [x + 8, i32::MAX])
+    } else {
+        ([x, z], [x, z])
+    };
+    let first = starts.partition_point(|s| s.chunk() < min);
+    let end = starts.partition_point(|s| s.chunk() <= max);
+    &starts[first..end]
+}
 
 trait Provider: Sync {
     type Chunk: Send + Sync;
@@ -30,16 +55,13 @@ trait Provider: Sync {
     fn registry(&self) -> &BlockRegistry;
     fn worker(&self) -> Self::Worker;
     fn prepare(&self, worker: &mut Self::Worker, position: Pos) -> Result<Self::Chunk>;
-    fn row(&mut self, strip: &mut [Self::Chunk]) -> Result<usize>;
+    fn decorate(&mut self, window: [&mut Self::Chunk; 9]) -> Result<usize>;
+    fn structures(&self, at: Pos, refs: bool) -> Result<Compound>;
     fn blocks(chunk: &Self::Chunk) -> &[StateId];
     fn biome(&self, id: Self::Biome) -> Option<&'static str>;
     fn noise(worker: &mut Self::Worker, section: [i32; 3]) -> Result<[Self::Biome; 64]>;
     fn height(chunk: &Self::Chunk, kind: HeightSource) -> [i64; 37];
-    fn fields<'a>(
-        &self,
-        worker: &mut Self::Worker,
-        chunk: &'a Self::Chunk,
-    ) -> Result<record::Fields<'a, Self::Biome>>;
+    fn fields<'a>(&self, chunk: &'a Self::Chunk) -> Result<record::Fields<'a, Self::Biome>>;
     fn residents(&self, chunk: &Self::Chunk) -> Result<Option<Document>>;
 }
 
@@ -72,7 +94,7 @@ pub(crate) fn generate(
     match dimension {
         Dimension::End => {
             let source = crabgen_java_26_4::end::Terrain::new(data, settings.seed)?;
-            let provider = islands::Islands::new(data, &source, settings.structures)?;
+            let provider = islands::Islands::new(data, &source, settings.structures, &run.grid)?;
             run.generate(provider, notify)
         }
         Dimension::Nether => {
@@ -107,13 +129,9 @@ impl Run<'_, '_> {
             |_| provider.worker(),
             |worker, at| provider.prepare(worker, at),
         )?;
-        let total = grid.depth - 2;
-        let mut slots = 0;
-        for done in 0..total {
-            notify(Phase::Decoration { done, total });
-            check(self.stop)?;
-            slots += provider.row(&mut chunks[done * grid.width..(done + 3) * grid.width])?;
-        }
+        let slots = grid.decorate_windows(&mut chunks, self.stop, &mut notify, |window| {
+            provider.decorate(window)
+        })?;
         notify(Phase::Lighting);
         check(self.stop)?;
         let context = Encoding {
@@ -143,23 +161,18 @@ impl Run<'_, '_> {
                     Dimension::Nether => lights.nether(states)?,
                     Dimension::Overworld => return Err(Error::Incomplete("wrong light height")),
                 };
-                context.encode(worker, window[4], Some(&light))
+                context.encode(worker, window[4], Stage::Full(&light))
             },
         )?;
         notify(Phase::Neighbors);
-        let border = grid
-            .positions()
-            .zip(&chunks)
-            .filter(|(p, _)| !grid.is_target(*p))
-            .map(|(_, c)| c);
         let support = parallel(
             self.pool,
             self.stop,
-            border,
-            chunks.len() - count,
+            grid.support().iter().copied(),
+            grid.support().len(),
             8 << 20,
             |_| provider.worker(),
-            |worker, chunk| context.encode(worker, chunk, None),
+            |worker, (position, stage)| context.support(worker, &chunks, position, stage),
         )?;
         Ok(Report {
             records,
@@ -179,13 +192,39 @@ struct Encoding<'a, P: Provider> {
 }
 
 impl<P: Provider> Encoding<'_, P> {
-    fn encode(
+    fn support(
         &self,
         worker: &mut P::Worker,
-        chunk: &P::Chunk,
-        light: Option<&[light::Section]>,
+        chunks: &[P::Chunk],
+        at @ [x, z]: Pos,
+        stage: Dependency,
     ) -> Result<Record> {
-        let fields = self.provider.fields(worker, chunk)?;
+        let dim = P::DIMENSION;
+        let doc = match stage {
+            Dependency::StructureStarts => {
+                proto::structure_starts(dim, at, self.provider.structures(at, false)?)?
+            }
+            Dependency::NoiseBiomes => {
+                let noise = JAVA_26_4
+                    .sections(dim)
+                    .map(|y| P::noise(worker, [x, i32::from(y), z]))
+                    .collect::<Result<Vec<_>>>()?;
+                proto::noise_biomes(dim, at, self.provider.structures(at, true)?, &noise, |id| {
+                    self.provider.biome(id)
+                })?
+            }
+            Dependency::InitializeLight => {
+                return self.encode(worker, self.grid.chunk(chunks, at)?, Stage::InitializeLight);
+            }
+            Dependency::Terrain => {
+                return self.encode(worker, self.grid.chunk(chunks, at)?, Stage::Terrain);
+            }
+        };
+        record::early(at, &doc)
+    }
+
+    fn encode(&self, worker: &mut P::Worker, chunk: &P::Chunk, stage: Stage<'_>) -> Result<Record> {
+        let fields = self.provider.fields(chunk)?;
         let position @ [x, z] = fields.position;
         let points = self
             .points
@@ -205,19 +244,19 @@ impl<P: Provider> Encoding<'_, P> {
             .and_then(|doc| doc.root.get("Entities"))
             .and_then(Tag::as_list)
             .map_or(0, <[_]>::len);
-        let entities = if let Some(light) = light {
+        let entities = if let Stage::Full(light) = stage {
             complete::finish(P::DIMENSION, &mut doc, light)?;
             entities.as_ref().map(record::bytes).transpose()?
         } else {
-            let noise = match self.grid.stage(position, None) {
-                Some(record::Stage::Terrain(_)) => Some(|y: i8| {
+            let noise = if matches!(stage, Stage::Terrain) {
+                Some(|y: i8| {
                     let quarts = P::noise(worker, [x, i32::from(y), z])?;
                     Ok(proto::noise_palette(y, &quarts, &mut |id| {
                         self.provider.biome(id)
                     })?)
-                }),
-                Some(record::Stage::InitializeLight) => None,
-                _ => return Err(Error::Incomplete("neighbor status")),
+                })
+            } else {
+                None
             };
             record::partial(&mut doc, entities, |kind| P::height(chunk, kind), noise)?;
             None

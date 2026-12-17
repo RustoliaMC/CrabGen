@@ -2,7 +2,7 @@
 
 use super::{
     BlockRegistry, DataPack, Dimension, Document, Error, Grid, HeightSource, Pos, Provider, Result,
-    StateId, record,
+    StateId, record, relevant,
 };
 use crate::save::entities::{self, Entity};
 use crabgen_java_26_4::{
@@ -14,6 +14,7 @@ use crabgen_java_26_4::{
     nether_ruins::{self, NetherRuins},
     pieces::Generated,
 };
+use crabgen_nbt::Compound;
 use std::collections::BTreeMap;
 
 pub(super) struct Nether<'a> {
@@ -86,37 +87,41 @@ impl<'t> Provider for Nether<'t> {
         let terrain = worker.with_structures(at, &Beardifier::new(pieces, Vec::new()))?;
         Ok(self.features.prepare(terrain)?)
     }
-    fn row(&mut self, strip: &mut [DecorationChunk]) -> Result<usize> {
+    fn decorate(&mut self, window: [&mut DecorationChunk; 9]) -> Result<usize> {
         let trace = if let Some(place) = &self.placement {
             self.features
-                .decorate_row_with::<Error>(strip, |world, at, entry, random| {
+                .decorate_center_with::<Error>(window, |world, at, entry, random| {
+                    let starts = relevant(&self.starts, at, true);
                     let applied = match entry.id {
                         "minecraft:fortress" => place.fortress.place_linked(
                             world,
-                            &self.starts,
+                            starts,
                             &mut self.progress,
                             random,
                         )?,
                         "minecraft:bastion_remnant" => {
                             place
                                 .bastion
-                                .place_linked(world, &self.starts, random, |resident| {
+                                .place_linked(world, starts, random, |resident| {
                                     self.residents.entry(at).or_default().push(resident);
                                 })?
                         }
                         nether_ruins::PORTAL | nether_ruins::FOSSIL => {
-                            place
-                                .ruins
-                                .place_linked(world, entry.id, &self.starts, random)?
+                            place.ruins.place_linked(world, entry.id, starts, random)?
                         }
                         _ => return Ok(None),
                     };
                     Ok(Some(applied))
                 })?
         } else {
-            self.features.decorate_row(strip)?
+            self.features.decorate_center(window)?
         };
-        Ok(trace.iter().map(Vec::len).sum())
+        Ok(trace.len())
+    }
+    fn structures(&self, at: Pos, refs: bool) -> Result<Compound> {
+        Ok(self
+            .progress
+            .saved_tag(at, relevant(&self.starts, at, refs))?)
     }
     fn blocks(chunk: &DecorationChunk) -> &[StateId] {
         &chunk.terrain().blocks
@@ -132,7 +137,6 @@ impl<'t> Provider for Nether<'t> {
     }
     fn fields<'a>(
         &self,
-        _worker: &mut Self::Worker,
         chunk: &'a DecorationChunk,
     ) -> Result<record::Fields<'a, nether::BiomeId>> {
         let terrain = chunk.terrain();
@@ -141,7 +145,7 @@ impl<'t> Provider for Nether<'t> {
             position,
             blocks: &terrain.blocks,
             biomes: &terrain.biomes,
-            structures: self.progress.saved_tag(position, &self.starts)?,
+            structures: self.structures(position, true)?,
             block_ticks: chunk.block_ticks(),
             fluid_ticks: chunk.fluid_ticks(),
             block_entities: chunk.block_entities(),

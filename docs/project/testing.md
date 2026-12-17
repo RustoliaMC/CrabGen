@@ -9,6 +9,7 @@ biomes](density-26.4.md), [terrain with carving](terrain-26.4.md),
 [private shulker draws](end-city-blocks.md), [resident equipment at each difficulty](difficulty.md), [riders](riders.md),
 [metadata startup and reload](fresh-save.md), [read-only inventory](inspection.md),
 [append recovery](append.md#tests),
+[direct and forced dependency probes](chunk-dependencies.md),
 [trim and compaction on a disposable copy](maintenance.md#stock-copy-trial), [Java writer exclusion](session.md)
 and [spawn selection](spawn.md). None of these checks
 establishes full save parity. For worker-count checks, see the

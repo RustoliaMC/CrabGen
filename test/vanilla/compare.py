@@ -99,11 +99,11 @@ def unpack(container, min_bits, ids):
     return np.asarray(palette, dtype=np.uint32)[indices]
 
 
-def chunk(world, pos, data_version, ids, dimension='overworld'):
+def chunk(world, pos, data_version, ids, dimension='overworld', *, status='minecraft:full'):
     profile = DIMENSIONS[dimension]
     root = world / profile.directory
     data = read(root/'region', *pos)
-    if (not data or data.get('status') != 'minecraft:full' or
+    if (not data or data.get('status') != status or
             (data['xPos'], data['zPos']) != pos or data['DataVersion'] != data_version or
             data.get('yPos') != profile.sections.start):
         raise ValueError(f'Missing, incomplete or incompatible chunk {pos} in {world}')

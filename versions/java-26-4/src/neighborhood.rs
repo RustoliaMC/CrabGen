@@ -491,6 +491,22 @@ impl<'a> Features<'a> {
         Ok(out)
     }
 
+    /// Place every feature and the enabled structures at one center.
+    /// Supply its nine terrain neighbors with X increasing fastest from
+    /// the northwest. Reuse the same structure pass in placement order.
+    ///
+    /// # Errors
+    ///
+    /// Rejects misplaced neighbors, mismatched seeds and failed placement.
+    /// Discard the affected chunks and structure progress on failure.
+    pub fn decorate_center(
+        &self,
+        chunks: [&mut DecorationChunk; 9],
+        structures: Option<&mut StructurePass<'_>>,
+    ) -> Result<Vec<Slot>, Error> {
+        self.run(chunks, Pass::AllFeatures, structures)
+    }
+
     /// Run a fixed subset of the schedule at the center of nine exclusive
     /// chunks, X increasing fastest from the northwest. Use the same subset
     /// at every center. No subset produces completed terrain.

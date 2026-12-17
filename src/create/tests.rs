@@ -118,7 +118,7 @@ fn cancel_at_publication_then_create_and_reopen() {
     assert!(!req.world.exists());
     let report = req.run(&Cancellation::default(), |_| ()).unwrap();
     assert_eq!(report.coverage.terrain, 16);
-    assert_eq!(report.neighbors, 84);
+    assert_eq!(report.neighbors, 660);
     assert_eq!(report.spawn, [-32, 69, 0]);
     assert_eq!(
         save::verify(&req.world, report.settings, &ChunkPlan::from(req.area)).unwrap(),
@@ -224,7 +224,10 @@ fn superflat_save_uses_plains_in_every_outer_noise_palette() {
     let mut outer = 0;
     for chunk in report.support {
         let doc = decode(&chunk.terrain, Limits::default()).unwrap();
-        if doc.root["status"].as_str() != Some("minecraft:terrain") {
+        if !matches!(
+            doc.root["status"].as_str(),
+            Some("minecraft:terrain" | "minecraft:noise_biomes")
+        ) {
             continue;
         }
         outer += 1;
@@ -235,7 +238,7 @@ fn superflat_save_uses_plains_in_every_outer_noise_palette() {
             assert_eq!(palette[0].as_str(), Some("minecraft:plains"));
         }
     }
-    assert_eq!(outer, 36);
+    assert_eq!(outer, 28 + 36);
 }
 
 #[test]
@@ -283,7 +286,7 @@ fn every_store_must_be_ready_before_publishing_a_three_dimension_world() {
         assert_eq!(item.coverage.terrain, plan.chunk_count());
         assert_eq!(
             item.neighbors,
-            if dim == Dimension::Nether { 60 } else { 84 }
+            if dim == Dimension::Nether { 572 } else { 660 }
         );
         let read = save::visit_dimension(&req.world, report.settings, dim, &plan, |_| {
             Ok::<_, save::SaveError>(())

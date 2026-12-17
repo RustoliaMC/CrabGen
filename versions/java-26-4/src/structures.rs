@@ -224,6 +224,18 @@ impl Tile {
         &self.starts
     }
 
+    /// Owned starts need no neighboring reference scan. The builder appends
+    /// complete owner groups in ascending Z and then X, including the halo.
+    pub(crate) fn owned(&self, at: [i32; 2]) -> Result<&[Generated], Error> {
+        if (0..2).any(|i| at[i] < self.min[i] - RADIUS || at[i] > self.max[i] + RADIUS) {
+            return Err(Error::Outside(at));
+        }
+        let key = |[x, z]: [i32; 2]| (z, x);
+        let first = self.starts.partition_point(|s| key(s.chunk()) < key(at));
+        let end = self.starts.partition_point(|s| key(s.chunk()) <= key(at));
+        self.starts.get(first..end).ok_or(Error::Outside(at))
+    }
+
     fn check(&self, at: [i32; 2]) -> Result<(), Error> {
         if (0..2).any(|i| at[i] < self.min[i] || at[i] > self.max[i]) {
             return Err(Error::Outside(at));
@@ -301,5 +313,8 @@ mod tests {
         assert!(tile.density([-1, 0]).unwrap().is_empty());
         assert!(matches!(tile.density([1, 0]), Err(Error::Outside(_))));
         assert!(matches!(tile.tag([0, -2]), Err(Error::Outside(_))));
+        assert_eq!(tile.owned([-9, 8]).unwrap(), []);
+        assert!(matches!(tile.owned([-10, 8]), Err(Error::Outside(_))));
+        assert!(matches!(tile.owned([0, 9]), Err(Error::Outside(_))));
     }
 }

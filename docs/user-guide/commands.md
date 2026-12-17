@@ -219,7 +219,8 @@ terrain for Minecraft to generate. Global spawn belongs to the Overworld.
 The command reserves the destination, records the seed and writes staging
 files there. It reads back the terrain, entities and points of interest
 before publishing `level.dat` last. Allow memory for the whole selected
-area plus three supporting rings per dimension. Do not open the folder until the command
+area plus supporting records up to eleven chunks from a target. Each
+dimension saves these partial records separately from its full chunk count. Do not open the folder until the command
 succeeds. After an interruption or disk error, keep any incomplete
 directory separate and choose a fresh path for another attempt. There
 is no automatic resume.

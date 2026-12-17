@@ -1,8 +1,8 @@
 //! End islands, features and initial structure and spike entities.
 
 use super::{
-    BlockRegistry, DataPack, Dimension, Document, Error, HeightSource, Pos, Provider, Result,
-    StateId, record,
+    BlockRegistry, DataPack, Dimension, Document, Error, Grid, HeightSource, Pos, Provider, Result,
+    StateId, record, relevant,
 };
 use crate::save::entities::{self, Entity};
 use crabgen_java_26_4::{
@@ -11,12 +11,13 @@ use crabgen_java_26_4::{
     end_features::{DecorationChunk, Entity as Spawn, Features},
     pieces,
 };
+use crabgen_nbt::Compound;
 use std::collections::BTreeMap;
 
 pub(super) struct Islands<'a> {
     terrain: &'a end::Terrain,
     features: Features<'a>,
-    cities: Option<Cities>,
+    starts: Vec<pieces::Generated>,
 }
 
 impl<'a> Islands<'a> {
@@ -24,11 +25,25 @@ impl<'a> Islands<'a> {
         data: &DataPack,
         terrain: &'a end::Terrain,
         structures: bool,
+        grid: &Grid,
     ) -> Result<Self> {
+        let mut starts = Vec::new();
+        if structures {
+            let cities = Cities::new(data, terrain)?;
+            let mut worker = terrain.worker();
+            for x in grid.first[0] - 8..=grid.last[0] + 8 {
+                for z in grid.first[1] - 8..=grid.last[1] + 8 {
+                    let at = [x, z];
+                    if at.iter().all(|v| (-1_874_999..=1_874_998).contains(v)) {
+                        starts.extend(cities.generate(&mut worker, at)?);
+                    }
+                }
+            }
+        }
         Ok(Self {
             terrain,
             features: Features::new(data, terrain, structures)?,
-            cities: structures.then(|| Cities::new(data, terrain)).transpose()?,
+            starts,
         })
     }
 }
@@ -48,13 +63,12 @@ impl<'t> Provider for Islands<'t> {
     fn prepare(&self, worker: &mut Self::Worker, at: Pos) -> Result<DecorationChunk> {
         Ok(self.features.prepare(worker.generate_terrain(at)?)?)
     }
-    fn row(&mut self, strip: &mut [DecorationChunk]) -> Result<usize> {
-        Ok(self
-            .features
-            .decorate_row(strip)?
-            .iter()
-            .map(Vec::len)
-            .sum())
+    fn decorate(&mut self, window: [&mut DecorationChunk; 9]) -> Result<usize> {
+        let starts = relevant(&self.starts, window[4].terrain().position, true);
+        Ok(self.features.decorate_center(window, starts)?.len())
+    }
+    fn structures(&self, at: Pos, refs: bool) -> Result<Compound> {
+        Ok(pieces::structures(at, relevant(&self.starts, at, refs))?)
     }
     fn blocks(chunk: &DecorationChunk) -> &[StateId] {
         &chunk.terrain().blocks
@@ -68,21 +82,12 @@ impl<'t> Provider for Islands<'t> {
     fn height(chunk: &DecorationChunk, kind: HeightSource) -> [i64; 37] {
         chunk.map(kind).packed()
     }
-    fn fields<'a>(
-        &self,
-        worker: &mut Self::Worker,
-        chunk: &'a DecorationChunk,
-    ) -> Result<record::Fields<'a, end::BiomeId>> {
+    fn fields<'a>(&self, chunk: &'a DecorationChunk) -> Result<record::Fields<'a, end::BiomeId>> {
         let terrain = chunk.terrain();
         let position = terrain.position;
         let structures = if chunk.structures().is_empty() {
             // Outer terrain-only neighbors have no decoration slot yet.
-            let nearby = if let Some(cities) = &self.cities {
-                cities.nearby(worker, position)?
-            } else {
-                Vec::new()
-            };
-            pieces::structures(position, &nearby)?
+            self.structures(position, true)?
         } else {
             chunk.structures().clone()
         };

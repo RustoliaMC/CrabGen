@@ -47,29 +47,38 @@ def audit(world):
     return first
 
 
+def stage_at(distance):
+    if distance > 11:
+        return None
+    return "minecraft:" + ("full", "initialize_light", "terrain", "noise_biomes",
+                           "structure_starts")[min(distance, 4)]
+
+
 def audit_support(world, first):
-    """A control has no neighbors. A supported trial has all three rings."""
+    """A target-only control has no support. Otherwise require all eleven rings."""
     counts = Counter()
-    for z in range(first - 3, first + 35):
-        for x in range(first - 3, first + 35):
+    for z in range(first - 11, first + 43):
+        for x in range(first - 11, first + 43):
             radius = max(first - x, first - z, x - first - 31, z - first - 31)
             if radius < 1:
                 continue
             chunk = compare.read(world / DIM / "region", x, z)
             if chunk is None:
                 continue
-            stage = "minecraft:terrain" if radius == 3 else "minecraft:initialize_light"
+            stage = stage_at(radius)
             require(chunk.get("status") == stage and chunk.get("DataVersion") == 5136
                     and (chunk.get("xPos"), chunk.get("zPos")) == (x, z),
                     f"Invalid partial status at {x},{z}")
-            require("isLightOn" not in chunk and "entities" in chunk and len(chunk["Heightmaps"]) == 6
+            require("isLightOn" not in chunk and "entities" in chunk
+                    and len(chunk["Heightmaps"]) == (6 if radius <= 2 else 0)
                     and len(chunk["sections"]) == 24
-                    and all(("noise_biomes" in s) == (radius == 3) for s in chunk["sections"])
+                    and all(("noise_biomes" in s) == (radius in (2, 3)) for s in chunk["sections"])
                     and all("keepPacked" not in b for b in chunk["block_entities"])
                     and compare.read(world / DIM / "entities", x, z) is None,
                     f"Wrong partial contents at {x},{z}")
             counts[stage] += 1
-    require(not counts or counts == {"minecraft:terrain": 148, "minecraft:initialize_light": 272},
+    require(not counts or counts == {"minecraft:terrain": 140, "minecraft:initialize_light": 132,
+                                    "minecraft:noise_biomes": 148, "minecraft:structure_starts": 1472},
             f"Incomplete support rings {counts}")
     print("Partial records", counts, flush=True)
 
@@ -161,8 +170,9 @@ def difference(world, reference, first, report, area=None, dimension="overworld"
         for x in range(west, east + 1):
             if targets is not None and (x, z) not in targets:
                 excluded = compare.read(world / layout.directory / "region", x, z)
-                require(excluded is not None and excluded["status"] == "minecraft:initialize_light",
-                        f"Expected a partial corner at {x},{z}")
+                radius = min(max(abs(x - i), abs(z - j)) for i, j in targets)
+                require((excluded["status"] if excluded else None) == stage_at(radius),
+                        f"Wrong corner dependency at {x},{z}")
                 continue
             ids = {}
             left, a = compare.chunk(world, (x, z), 5136, ids, dimension)
