@@ -36,14 +36,38 @@ impl fmt::Display for PlanError {
 
 impl std::error::Error for PlanError {}
 
-/// Inclusive chunk ranges covering a square in the selected dimension.
+/// Validated target chunks with inclusive bounds in one dimension.
+/// For shaped selections the bounds may include excluded chunks.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChunkPlan {
     x: RangeInclusive<i32>,
     z: RangeInclusive<i32>,
+    mask: Option<selection::Selection>,
+}
+
+impl From<selection::Selection> for ChunkPlan {
+    fn from(area: selection::Selection) -> Self {
+        let mask = match area.shape() {
+            selection::Shape::Square | selection::Shape::Rectangle => None,
+            _ => Some(area),
+        };
+        Self {
+            x: area.x(),
+            z: area.z(),
+            mask,
+        }
+    }
 }
 
 impl ChunkPlan {
+    /// Whether the chunk belongs to this plan, excluding support work.
+    #[must_use]
+    pub fn contains(&self, position: crabgen_anvil::ChunkPos) -> bool {
+        self.x.contains(&position.x)
+            && self.z.contains(&position.z)
+            && self.mask.is_none_or(|area| area.contains(position))
+    }
+
     /// Cover every chunk intersecting a square of `side` blocks.
     /// The lower edge is center - floor(side / 2), matching the vanilla pilot.
     ///
@@ -80,6 +104,7 @@ impl ChunkPlan {
         Ok(Self {
             x: axis(center_x)?,
             z: axis(center_z)?,
+            mask: None,
         })
     }
 
@@ -98,6 +123,9 @@ impl ChunkPlan {
     /// Count requested chunks, excluding extra neighbors needed during generation.
     #[must_use]
     pub fn chunk_count(&self) -> u64 {
+        if let Some(area) = self.mask {
+            return area.chunk_count();
+        }
         let width = |axis: &RangeInclusive<i32>| u64::from(axis.end().abs_diff(*axis.start())) + 1;
         width(&self.x) * width(&self.z)
     }

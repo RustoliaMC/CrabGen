@@ -1,6 +1,6 @@
 //! Region priorities for generation. Membership and priority are independent.
 //!
-//! Use [`ChunkPlan::regions`] to walk a square and [`hilbert`] for a custom
+//! Use [`ChunkPlan::regions`] to walk a selection and [`hilbert`] for a custom
 //! membership mask. Neither path reads a save or schedules generation.
 
 mod curve;
@@ -20,13 +20,17 @@ impl ChunkPlan {
     #[must_use]
     pub fn region_count(&self) -> u64 {
         let (first, last) = self.corners();
-        curve::area(first.region(), last.region())
+        self.mask.map_or_else(
+            || curve::area(first.region(), last.region()),
+            |area| area.region_count(),
+        )
     }
 
     /// Visit intersecting regions in revision 1 Hilbert order.
     ///
     /// The iterator owns its bounds. It never materializes all region keys.
-    /// Seeking with `nth` skips entire subtrees using their clipped areas.
+    /// Rectangular plans seek by clipped subtree areas. For shaped plans,
+    /// `nth` visits nonempty masks in sequence and prunes empty subtrees.
     ///
     /// ```
     /// use crabgen::ChunkPlan;
@@ -39,8 +43,14 @@ impl ChunkPlan {
     /// ```
     pub fn regions(&self) -> Regions {
         let (first, last) = self.corners();
+        let curve = Curve::new(first.region(), last.region());
+        let remaining = self
+            .mask
+            .map_or_else(|| curve.remaining(), |area| area.region_count());
         Regions {
-            curve: Curve::new(first.region(), last.region()),
+            curve,
+            mask: self.mask,
+            remaining,
             first,
             last,
         }
@@ -54,20 +64,41 @@ impl ChunkPlan {
     }
 }
 
-/// A square's remaining nonempty regions. Cloning copies only the current
+/// A selection's remaining nonempty regions. Cloning copies only the current
 /// search path and bounds. The iterator is exact-sized on 64-bit targets.
 #[derive(Debug, Clone)]
 #[must_use = "traversal is lazy"]
 pub struct Regions {
     curve: Curve,
+    mask: Option<crate::selection::Selection>,
+    remaining: u64,
     first: ChunkPos,
     last: ChunkPos,
 }
 
 impl Regions {
     fn advance(&mut self, skip: u64) -> Option<RegionMask> {
-        let position = self.curve.advance(skip)?;
-        Some(RegionMask::clipped(position, self.first, self.last))
+        if skip >= self.remaining {
+            self.remaining = 0;
+            return None;
+        }
+        self.remaining -= skip + 1;
+        let Some(area) = self.mask else {
+            let position = self.curve.advance(skip)?;
+            return Some(RegionMask::clipped(position, self.first, self.last));
+        };
+        let mut left = skip;
+        loop {
+            let position = self
+                .curve
+                .advance_where(0, |lo, hi| area.intersects_regions(lo, hi))?;
+            if let Some(mask) = RegionMask::from_rows(position, area.rows(position)) {
+                if left == 0 {
+                    return Some(mask);
+                }
+                left -= 1;
+            }
+        }
     }
 }
 
@@ -83,11 +114,11 @@ impl Iterator for Regions {
     }
 
     fn last(mut self) -> Option<Self::Item> {
-        self.advance(self.curve.remaining().checked_sub(1)?)
+        self.advance(self.remaining.checked_sub(1)?)
     }
 
     fn size_hint(&self) -> (usize, Option<usize>) {
-        match usize::try_from(self.curve.remaining()) {
+        match usize::try_from(self.remaining) {
             Ok(n) => (n, Some(n)),
             Err(_) => (usize::MAX, None),
         }

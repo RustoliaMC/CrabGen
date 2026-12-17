@@ -189,3 +189,86 @@ fn snowy_village_includes_all_template_residents() {
     assert_eq!(counts["minecraft:iron_golem"], 1);
     assert_eq!(counts["minecraft:cat"], 3);
 }
+
+#[test]
+fn skipped_corners_are_partial_and_cannot_host_spawn() {
+    use crate::selection::{Selection, Shape, Size};
+    for shape in Shape::ALL {
+        let area = Selection::centered(shape, [-8, 8], Size::Side(448)).unwrap();
+        let grid = Grid::new(&ChunkPlan::from(area)).unwrap();
+        let mut targets = 0;
+        for at in grid.positions() {
+            let pos = crabgen_anvil::ChunkPos::new(at[0], at[1]);
+            assert_eq!(grid.is_target(at), area.contains(pos));
+            match grid.stage(at, None) {
+                None => {
+                    assert!(area.contains(pos));
+                    targets += 1;
+                }
+                Some(record::Stage::InitializeLight) => assert!(!area.contains(pos)),
+                Some(record::Stage::Terrain(_)) => {
+                    assert!((0..2).any(|i| at[i] == grid.first[i] || at[i] == grid.last[i]));
+                }
+                Some(record::Stage::Full(..)) => panic!("unselected chunk promoted to full"),
+            }
+        }
+        assert_eq!(targets, area.chunk_count());
+    }
+}
+
+#[test]
+#[ignore = "requires the verified 26.4 cache with reports"]
+fn shaped_records_equal_square_targets_with_partial_corners() {
+    use crate::selection::{Selection, Shape, Size};
+    let data = DataPack::open(std::env::var_os("CRABGEN_DATA").unwrap()).unwrap();
+    let area = Selection::centered(Shape::Star, [0, 0], Size::Side(128)).unwrap();
+    let trial = Trial {
+        plan: ChunkPlan::from(area),
+        seed: 0,
+        preset: Preset::Superflat,
+        structures: false,
+    };
+    let mut pool = Pool::new(2, 1, 16 << 20).unwrap();
+    let stop = Cancellation::default();
+    let (report, spawn) = trial
+        .with_spawn(&data, &mut pool, &stop, SpawnSearch::Near([0, 0]), |_| ())
+        .unwrap();
+    assert_eq!(spawn.block, [0, -60, 0]);
+    assert_eq!(report.records.len() as u64, area.chunk_count());
+    assert_eq!(report.records.len() + report.support.len(), report.prepared);
+    let square = Trial {
+        plan: ChunkPlan::square(128, 0, 0).unwrap(),
+        ..trial
+    };
+    let baseline = square.run(&data, &mut pool, &stop).unwrap();
+    for record in report.records {
+        let [x, z] = record.position;
+        assert!(area.contains(crabgen_anvil::ChunkPos::new(x, z)));
+        let single = baseline
+            .records
+            .iter()
+            .find(|other| other.position == [x, z])
+            .unwrap();
+        assert!(record.terrain == single.terrain);
+        assert_eq!(record.entities, single.entities);
+        assert_eq!(record.points, single.points);
+    }
+    let mut corner = None;
+    for record in report.support {
+        let [x, z] = record.position;
+        assert!(!area.contains(crabgen_anvil::ChunkPos::new(x, z)));
+        if area.x().contains(&x) && area.z().contains(&z) {
+            corner = Some([x * 16, -60, z * 16]);
+        }
+    }
+    assert!(matches!(
+        trial.with_spawn(
+            &data,
+            &mut pool,
+            &stop,
+            SpawnSearch::Exact(corner.unwrap()),
+            |_| ()
+        ),
+        Err(Error::SpawnOutside(_))
+    ));
+}

@@ -1,4 +1,4 @@
-# Region traversal for square plans
+# Region traversal for generation plans
 
 [`ChunkPlan::regions()`](../../src/traversal.rs) returns an owned, lazy
 iterator. Its results are generation priorities for the
@@ -50,7 +50,15 @@ owns a copy of the rows and can outlive the mask. `mask.contains(chunk)`
 also checks the region key. This prevents two regions' identical slot
 numbers from being mistaken for the same chunk.
 
-For future shapes, `traversal::hilbert(first, last, membership)` visits
+Use `ChunkPlan::from(selection)` for the [nine supported outlines](selection.md).
+The generator, lighting pass and stopped-save verifier iterate the same
+nonempty masks. For nonrectangular shapes the iterator counts selected
+regions one row at a time, skips empty subtrees during traversal and
+seeks by advancing over selected masks. The iterator retains its exact
+remaining count. [Tests](../../src/traversal/tests.rs) compare every
+mask, seek position and length with the geometric selection.
+
+For custom shapes, `traversal::hilbert(first, last, membership)` visits
 an inclusive rectangle of region keys. The callback returns a
 `[u32; 32]` mask for each candidate. Empty regions are omitted. The
 callback determines membership, including clipping and holes. Reversed
