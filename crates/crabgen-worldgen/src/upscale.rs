@@ -30,6 +30,33 @@ pub struct Grid {
     sizes: [i32; 3],
 }
 
+/// A single vertical line through one grid cell of a contiguous volume.
+/// The two horizontal interpolations are reusable until X, Z or the Y cell changes.
+#[derive(Debug, Clone, Copy)]
+pub struct VerticalCell {
+    start: [i32; 3],
+    height: i32,
+    low: f32,
+    step: f32,
+}
+
+impl VerticalCell {
+    /// Return the exact volume value, or `None` outside this line's half-open cell.
+    #[must_use]
+    #[expect(clippy::cast_precision_loss, reason = "Y offset is in 0..64")]
+    pub fn get(self, [x, y, z]: [i32; 3]) -> Option<f32> {
+        let [left, bottom, near] = self.start;
+        let offset = y.wrapping_sub(bottom);
+        if left != x || near != z || !(0..self.height).contains(&offset) {
+            return None;
+        }
+        if self.height == 1 {
+            return Some(self.low);
+        }
+        Some(self.low + self.step * offset as f32)
+    }
+}
+
 impl Grid {
     /// Sets the distances between neighboring samples in X, Y, Z order.
     ///
@@ -80,6 +107,40 @@ impl Grid {
         ys.interpolate(true, |v| {
             zs.interpolate(dy == 1, |w| xs.interpolate(false, |u| eval(u, v, w)))
         })
+    }
+
+    /// Compute a volume value and the rounded Y step shared by its cell.
+    /// Use the returned line only for further samples of the same input.
+    /// This is useful for walking a whole vertical column in either direction.
+    #[must_use]
+    pub fn vertical_cell(
+        self,
+        [x, y, z]: [i32; 3],
+        mut eval: impl FnMut(i32, i32, i32) -> f32,
+    ) -> (f32, VerticalCell) {
+        let [dx, dy, dz] = self.sizes;
+        let xs = Span::new(x, dx);
+        let ys = Span::new(y, dy);
+        let zs = Span::new(z, dz);
+        let mut plane = |v| zs.interpolate(dy == 1, |w| xs.interpolate(false, |u| eval(u, v, w)));
+        let [bottom, top] = ys.ends();
+        let low = plane(bottom);
+        let (offset, height) = ys.fractions();
+        let (value, step) = if dy == 1 {
+            (low, 0.0)
+        } else {
+            let step = (plane(top) - low) * height.recip();
+            (low + step * offset, step)
+        };
+        (
+            value,
+            VerticalCell {
+                start: [x, bottom, z],
+                height: dy,
+                low,
+                step,
+            },
+        )
     }
 
     /// Samples a density at block coordinates using the 26.4 scalar path.

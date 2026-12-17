@@ -2,7 +2,49 @@
 
 **Release objective.** Improve the time to a complete, usable save under a
 bounded resource budget. A fast partial terrain pass cannot qualify the full
-generator. There is no measured Rust world-generation speedup yet.
+generator. The [interpolation experiment](#interpolation-experiment) measures
+one Rust stage. A full Rust versus vanilla comparison is still pending.
+
+## Interpolation experiment
+
+The [single-worker diagnostic](../../versions/java-26-4/examples/terrain_pass.rs)
+times the [normal Overworld terrain](terrain-26.4.md) without carving,
+structures or decoration. It computes and hashes complete block, biome
+and update arrays for seed 12345, chunks 1008 through 1015 on both axes.
+The 64 chunks run in ascending Z rows with X increasing within each row.
+Build with the pinned release profile and a [prepared cache](version-data.md).
+
+```sh
+cargo run --locked --release -p crabgen-java-26-4 --example terrain_pass -- test/runs/data-dev/26.4
+```
+
+On Windows x86-64 with a Ryzen 7 5800X, 32 GiB RAM, Rust 1.100.1 and no
+custom compiler flags, two alternating pairs of processes gave the following
+times. Each ran a complete warm-up before its three reported trials. Setup,
+registry loading, serialization and disk writes are excluded. Other development
+tasks shared this machine. The timed interval includes the output hash.
+
+| Run order | Interpolation | Seconds for 64 chunks |
+|---|---|---|
+| 1 | Cached vertical cell | 1.8381, 1.9055, 1.8152 |
+| 2 | Original | 3.6817, 3.5686, 3.6544 |
+| 3 | Cached vertical cell | 1.6575, 1.6481, 1.7085 |
+| 4 | Original | 3.6156, 4.1330, 3.8154 |
+
+The median fell from 3.6680 to 1.7619 seconds for this workload, a factor
+of 2.08. To reproduce the original, run the same example against the
+provider and worldgen code at `0ff8a68`. Both produced the same local
+diagnostic hash on every trial. That hash is toolchain dependent. Independent
+checks compare the [raw density bits](density-26.4.md) and every sampled
+[state ID and update flag](terrain-26.4.md) with vanilla.
+
+The worker previously fetched eight corners and combined X and Z for every
+block. It now caches the two horizontal results as a base and rounded Y step
+for a single cell per graph node. Subsequent samples in that cell reuse both.
+The scalar sampler allocates no lines. A separate Windows peak working set
+check observed about 84 MiB for each executable including setup. Process
+peaks include the local data cache and do not isolate the small per-worker
+increase. No terrain is persisted in these measurements.
 
 ## Workloads
 
