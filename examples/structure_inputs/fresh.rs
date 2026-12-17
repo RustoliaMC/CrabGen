@@ -18,28 +18,21 @@ pub(super) fn compare(data: &DataPack, terrain: &Terrain, folder: &Path) -> Resu
     };
     let placements = Placements::overworld(data)?;
     let provider = Structures::overworld(data, terrain, &placements)?;
-    // Include the adjacent terrain-status ring, then let the provider
+    // Include all eight adjacent rings of saved starts, then let the provider
     // add the complete eight-chunk reference dependency border.
-    let tile = provider.tile([low - 4; 2], [low + 35; 2])?;
+    let tile = provider.tile([low - 8; 2], [low + 39; 2])?;
     let mut links = 0;
     let mut owners = 0;
+    let mut changed = std::collections::BTreeMap::new();
     let mut children = 0;
-    for z in low..low + 32 {
-        for x in low..low + 32 {
+    for z in low - 8..low + 40 {
+        for x in low - 8..low + 40 {
             let at = [x, z];
             let expected = read(folder, at)?;
             let expected = field(&expected, "structures")?;
             let actual = tile.tag(at)?;
-            let refs = field(&actual, "References")?;
-            let saved = field(expected, "References")?;
-            if refs != saved {
-                return Err(format!("reference mismatch at {at:?}: {refs:?} vs {saved:?}").into());
-            }
-            for tag in refs.values() {
-                let Tag::LongArray(items) = tag else {
-                    return Err("invalid reference array".into());
-                };
-                links += items.len();
+            if (low..low + 32).contains(&x) && (low..low + 32).contains(&z) {
+                links += check_references(&actual, expected, at)?;
             }
             let starts = field(&actual, "starts")?;
             let saved = field(expected, "starts")?;
@@ -51,15 +44,19 @@ pub(super) fn compare(data: &DataPack, terrain: &Terrain, folder: &Path) -> Resu
                 if count != pieces(saved, id)? {
                     return Err(format!("piece count mismatch at {at:?} for {id}").into());
                 }
+                if starts[id] != saved[id] {
+                    *changed.entry(id.clone()).or_insert(0_usize) += 1;
+                }
                 children += count;
                 owners += 1;
             }
         }
     }
     println!(
-        "Seed {} matched all 1,024 reference tables ({links} links), {owners} starts and their child counts ({children} children)",
+        "Seed {} matched all 1,024 reference tables ({links} links), {owners} starts over 2,304 chunks and their child counts ({children} children)",
         terrain.seed()
     );
+    println!("Starts with saved fields differing from initial layout {changed:?}");
     Ok(tile)
 }
 
@@ -71,4 +68,20 @@ fn pieces(root: &Compound, id: &str) -> Result<usize> {
         .and_then(Tag::as_list)
         .ok_or("missing children")?
         .len())
+}
+
+fn check_references(actual: &Compound, expected: &Compound, at: [i32; 2]) -> Result<usize> {
+    let mut links = 0;
+    let refs = field(actual, "References")?;
+    let saved = field(expected, "References")?;
+    if refs != saved {
+        return Err(format!("reference mismatch at {at:?}: {refs:?} vs {saved:?}").into());
+    }
+    for tag in refs.values() {
+        let Tag::LongArray(items) = tag else {
+            return Err("invalid reference array".into());
+        };
+        links += items.len();
+    }
+    Ok(links)
 }

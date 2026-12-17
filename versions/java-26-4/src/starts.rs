@@ -302,7 +302,7 @@ fn high_enough(
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Heights {
     pub(crate) surface: i32,
-    floor: i32,
+    pub(crate) floor: i32,
 }
 
 fn classify_column(

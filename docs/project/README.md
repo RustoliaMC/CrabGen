@@ -32,7 +32,7 @@ offline on **Windows and Linux x86-64**. Server-specific exports are
 | Generating in-memory terrain and computing heights | [Terrain pass](terrain-26.4.md) and [heightmaps](heightmaps.md) |
 | Choosing structure candidates and applying selected terrain adjustments | [Structure sets](placement.md), [start eligibility](starts.md), [stronghold rings](rings.md), [stronghold layout](stronghold.md) and [density adjustments](beardifier.md) |
 | Encoding partial section fields and postprocessing requests | [Terrain records](terrain-records.md) and [stock checkpoint continuation](proto.md) |
-| Diagnosing pieces and planning decoration steps | [Fresh and saved structure inputs](structure-inputs.md), [template transforms](templates.md), [pieces and references](pieces.md), [mineshaft networks](mineshafts.md), [jigsaw starts](jigsaw.md) and [decoration order and filters](decoration.md) |
+| Diagnosing pieces and planning decoration steps | [Fresh and saved structure inputs](structure-inputs.md), [template transforms](templates.md), [pieces and references](pieces.md), [mineshaft networks](mineshafts.md), [ruined portals](portals.md), [mansions](mansions.md), [jigsaw starts](jigsaw.md) and [decoration order and filters](decoration.md) |
 | Computing initial sky and block light | [Overworld lighting](light.md) |
 | Applying configured features | [Nested placements](branches.md), [ores](ores.md), [lava lakes](lake.md), [disks and springs](deposits.md), [ice and snow](freeze.md), [live neighborhoods](neighborhood.md) and [postprocessing](postprocess.md) |
 | Creating a new world's settings | [Fresh metadata](fresh-save.md) and [initial spawn](spawn.md) |
