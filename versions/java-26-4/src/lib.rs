@@ -11,6 +11,8 @@ pub mod decoration;
 pub mod density;
 pub mod deposits;
 pub mod end;
+pub mod end_city;
+pub mod end_city_blocks;
 pub mod extensions;
 mod feature_values;
 pub mod flat;

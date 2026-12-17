@@ -33,16 +33,11 @@ impl Placements {
             let placement = &set["placement"];
             match text(placement, "type")? {
                 "minecraft:random_spread" => {
-                    let exclusion = placement
-                        .get("exclusion_zone")
-                        .map(|zone| exclusion(data, zone))
-                        .transpose()?;
-                    spread.push(RandomSpread {
-                        id: format!("minecraft:{key}"),
-                        grid: grid(placement)?,
-                        reducer: reducer(placement)?,
-                        exclusion,
-                    });
+                    spread.push(RandomSpread::load(
+                        data,
+                        &format!("minecraft:{key}"),
+                        placement,
+                    )?);
                 }
                 "minecraft:concentric_rings" if key == "strongholds" => {
                     strongholds = Some(Rings {
@@ -58,6 +53,24 @@ impl Placements {
         Ok(Self {
             spread,
             strongholds: strongholds.ok_or(Error::Field("strongholds"))?,
+        })
+    }
+}
+
+impl RandomSpread {
+    pub(crate) fn load(data: &DataPack, id: &str, placement: &Value) -> Result<Self, Error> {
+        if text(placement, "type")? != "minecraft:random_spread" {
+            return Err(Error::Field("type"));
+        }
+        let exclusion = placement
+            .get("exclusion_zone")
+            .map(|zone| exclusion(data, zone))
+            .transpose()?;
+        Ok(Self {
+            id: id.into(),
+            grid: grid(placement)?,
+            reducer: reducer(placement)?,
+            exclusion,
         })
     }
 }

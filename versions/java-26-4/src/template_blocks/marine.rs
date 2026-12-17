@@ -74,6 +74,7 @@ enum Shape {
     Leaves(u8),
     Chest(Chest),
     Ladder(usize),
+    WallBanner(usize),
     BubbleBase,
     Fixed,
 }
@@ -175,6 +176,25 @@ impl Neighbor {
         })
     }
 
+    fn supported(
+        &self,
+        step: Pos,
+        neighbor: &Self,
+        other: StateId,
+        states: &states::States,
+    ) -> Result<bool, Error> {
+        match self.shape {
+            Shape::Ladder(face) if step == STEPS[face ^ 2] => {
+                Ok(neighbor.support & (STURDY << face) != 0)
+            }
+            // A wall banner can attach to a solid stair on a non-sturdy face.
+            Shape::WallBanner(face) if step == STEPS[face ^ 2] => {
+                Ok(states.get(other)?.has(states::SOLID))
+            }
+            _ => Ok(true),
+        }
+    }
+
     fn attaches(self, side: usize) -> bool {
         match self.shape {
             Shape::Fence(_) => true,
@@ -252,6 +272,7 @@ impl Shape {
         };
         let shape = match name {
             "ladder" => Shape::Ladder(facing()?),
+            "magenta_wall_banner" => Self::WallBanner(facing()?),
             "chest" | "trapped_chest" => Self::Chest(Chest {
                 base,
                 facing: facing()?,
@@ -328,10 +349,7 @@ impl<W: OreWorld, F: FnMut(&mut W, Effect) -> Result<(), Error>> Placement<'_, W
         let catalog = &self.template.catalog;
         let current = catalog.neighbor(state)?;
         let neighbor = catalog.neighbor(other)?;
-        if let Shape::Ladder(face) = current.shape
-            && step == STEPS[face ^ 2]
-            && neighbor.support & (STURDY << face) == 0
-        {
+        if !current.supported(step, &neighbor, other, &catalog.states)? {
             return Ok(catalog.air);
         }
         if current.logged == Some(state) {
