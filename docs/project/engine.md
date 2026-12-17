@@ -70,6 +70,15 @@ missing reports or an unknown profile fails before generation.
   local offsets `x | (y << 4) | (z << 8)`. Retain duplicates. The flags
   are a membership projection. Never install both forms as events.
 
+## Postprocessing before activation
+
+With `java-26-3`, [`activation_263::Rules`](activation-26.3.md#in-memory-rust-plan)
+plans a limited subset of postprocessing on a host-supplied decorated
+snapshot. Commit the accepted additions and marker consumption together
+on the owner. Keep all requests intact if any transition is unsupported.
+This is separate from the fresh terrain worker and requires a stable
+one-block border around the target.
+
 ## Verification
 
 Run the [26.3 capture](reference-26.3.md) for at least `pilot` and

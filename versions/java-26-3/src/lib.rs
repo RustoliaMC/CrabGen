@@ -2,6 +2,7 @@
 //! Keep the biome stage at quart resolution. Jittered lookup occurs when
 //! the terrain pass reads the neighboring quart volumes.
 
+pub mod activation;
 mod profile;
 pub mod structures;
 pub mod trial;

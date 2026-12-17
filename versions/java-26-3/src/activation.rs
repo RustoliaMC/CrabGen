@@ -1,0 +1,280 @@
+//! Ordered postprocessing for fresh normal Overworld chunks.
+//!
+//! This planner handles confined source water and unchanged neighbor shapes.
+//! It never mutates its input. The owner either applies the entire plan once
+//! to the same revision or retains the original marks for later processing.
+//! A change to a block state, including a bubble column, requires more work.
+
+mod blocks;
+#[cfg(test)]
+mod tests;
+
+use blocks::Cell;
+use crabgen_data::blocks::StateId;
+use std::collections::BTreeSet;
+
+type Pos = [i32; 3];
+const DOWN: Pos = [0, -1, 0];
+const UP: Pos = [0, 1, 0];
+const WEST: Pos = [-1, 0, 0];
+const EAST: Pos = [1, 0, 0];
+const NORTH: Pos = [0, 0, -1];
+const SOUTH: Pos = [0, 0, 1];
+const SHAPES: [Pos; 6] = [WEST, EAST, NORTH, SOUTH, DOWN, UP];
+const SPREAD: [Pos; 5] = [DOWN, NORTH, EAST, SOUTH, WEST];
+
+/// A target type in the corresponding vanilla tick queue.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Kind {
+    /// A scheduled gravel block tick.
+    Gravel,
+    /// A scheduled source water fluid tick.
+    Water,
+}
+
+impl Kind {
+    /// Name of the tick's block or fluid in the saved queue.
+    #[must_use]
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::Gravel => "minecraft:gravel",
+            Self::Water => "minecraft:water",
+        }
+    }
+
+    /// Delay in game ticks in the normal Overworld.
+    #[must_use]
+    pub const fn delay(self) -> i32 {
+        match self {
+            Self::Gravel => 2,
+            Self::Water => 5,
+        }
+    }
+}
+
+/// An accepted normal-priority request. Retain the first request for a key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Tick {
+    /// Queue and registry key.
+    pub kind: Kind,
+    /// Absolute block X, Y and Z.
+    pub position: Pos,
+    /// Relative sub-tick order among all attempts, including rejected ones.
+    pub order: u32,
+}
+
+/// Complete result for one chunk. Preserve any existing ticks before these
+/// additions. Clear the supplied marks only in the same successful commit.
+#[derive(Debug, Default, PartialEq, Eq)]
+#[must_use]
+pub struct Plan {
+    /// New requests in order, already deduplicated against both queues.
+    pub ticks: Vec<Tick>,
+    /// Number of calls to schedule a tick, including duplicates.
+    pub attempts: u32,
+}
+
+/// A failed plan has no effects, including on earlier successful entries.
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum Error {
+    /// Not a verified Java 26.3 registry.
+    #[error("expected the verified Java 26.3 block registry")]
+    Registry,
+    /// A query cannot be represented within the supported Overworld.
+    #[error("invalid postprocessing chunk {0:?}")]
+    Chunk([i32; 2]),
+    /// Packed offsets use exactly 12 bits.
+    #[error("invalid section-local postprocessing offset {0}")]
+    Offset(u16),
+    /// The host input exceeds the bounded postprocessing list size.
+    #[error("too many postprocessing entries")]
+    Count,
+    /// A required neighbor or mapped state is absent.
+    #[error("missing activation input at {0:?}")]
+    Missing(Pos),
+    /// Retain all work until the owner can resolve this transition.
+    #[error("unsupported postprocessing transition at {0:?}")]
+    Deferred(Pos),
+}
+
+/// Read-only lookup bound to the world registry. Share across workers.
+#[derive(Debug)]
+pub struct Rules {
+    states: Vec<Cell>,
+}
+
+// A trace sink used by the independent stock replay. Production uses ().
+trait Trace {
+    fn mark(&mut self, _at: Pos) {}
+    fn read(&mut self, _at: Pos) {}
+    fn unchanged(&mut self, _at: Pos, _state: StateId) {}
+    fn schedule(&mut self, _tick: Tick, _accepted: bool) {}
+}
+
+impl Trace for () {}
+
+struct Pass<'a, R, P, T> {
+    rules: &'a Rules,
+    read: R,
+    pending: P,
+    trace: &'a mut T,
+    seen: BTreeSet<(Kind, Pos)>,
+    plan: Plan,
+}
+
+impl Rules {
+    /// Evaluate the section lists in ascending section and insertion order.
+    /// Sections span −4 through 19. `read` supplies immutable absolute block
+    /// states from the center and its one-block border, in this registry.
+    /// `pending` checks type and position in the saved or queued ticks.
+    /// Callbacks must be observational. No writes or ticks run here.
+    ///
+    /// # Errors
+    /// Rejects invalid inputs or an incomplete neighborhood. Returns
+    /// [`Error::Deferred`] if any mark needs unsupported callbacks or
+    /// block changes. Discard the whole attempt in either case.
+    pub fn plan(
+        &self,
+        chunk: [i32; 2],
+        marks: &[Vec<u16>; 24],
+        read: impl FnMut(Pos) -> Option<StateId>,
+        pending: impl FnMut(Kind, Pos) -> bool,
+    ) -> Result<Plan, Error> {
+        self.evaluate(chunk, marks, read, pending, &mut ())
+    }
+
+    fn evaluate(
+        &self,
+        chunk: [i32; 2],
+        marks: &[Vec<u16>; 24],
+        read: impl FnMut(Pos) -> Option<StateId>,
+        pending: impl FnMut(Kind, Pos) -> bool,
+        trace: &mut impl Trace,
+    ) -> Result<Plan, Error> {
+        if !chunk.iter().all(|c| (-1_875_000..1_875_000).contains(c)) {
+            return Err(Error::Chunk(chunk));
+        }
+        let mut pass = Pass {
+            rules: self,
+            read,
+            pending,
+            trace,
+            seen: BTreeSet::new(),
+            plan: Plan::default(),
+        };
+        let mut left = 24_usize * 4096;
+        for (section, row) in (0..24).zip(marks) {
+            left = left.checked_sub(row.len()).ok_or(Error::Count)?;
+            for &offset in row {
+                if offset >= 4096 {
+                    return Err(Error::Offset(offset));
+                }
+                let v = i32::from(offset);
+                pass.visit([
+                    chunk[0] * 16 + (v & 15),
+                    (section - 4) * 16 + ((v >> 4) & 15),
+                    chunk[1] * 16 + (v >> 8),
+                ])?;
+            }
+        }
+        Ok(pass.plan)
+    }
+}
+
+impl<R, P, T> Pass<'_, R, P, T>
+where
+    R: FnMut(Pos) -> Option<StateId>,
+    P: FnMut(Kind, Pos) -> bool,
+    T: Trace,
+{
+    fn lookup(&mut self, at: Pos) -> Result<(StateId, Cell), Error> {
+        let id = (self.read)(at).ok_or(Error::Missing(at))?;
+        let state = self
+            .rules
+            .states
+            .get(usize::from(id.get()))
+            .ok_or(Error::Registry)?;
+        Ok((id, *state))
+    }
+
+    fn neighbor(&mut self, at: Pos) -> Result<Cell, Error> {
+        self.trace.read(at);
+        self.lookup(at).map(|(_, state)| state)
+    }
+
+    fn schedule(&mut self, kind: Kind, position: Pos) {
+        let tick = Tick {
+            kind,
+            position,
+            order: self.plan.attempts,
+        };
+        // At most six attempts per bounded mark.
+        self.plan.attempts += 1;
+        let accepted = self.seen.insert((kind, position)) && !(self.pending)(kind, position);
+        self.trace.schedule(tick, accepted);
+        if accepted {
+            self.plan.ticks.push(tick);
+        }
+    }
+
+    fn visit(&mut self, pos: Pos) -> Result<(), Error> {
+        let (id, state) = self.lookup(pos)?;
+        self.trace.mark(pos);
+        if matches!(state, Cell::Source | Cell::Lichen { wet: true, .. }) {
+            for face in SPREAD {
+                let neighbor = self.neighbor(add(pos, face))?;
+                if !(neighbor.sturdy() || neighbor == Cell::Source) {
+                    return Err(Error::Deferred(pos));
+                }
+            }
+        }
+        match state {
+            Cell::Source => self.bubble(pos, id),
+            Cell::Other | Cell::Sand => Err(Error::Deferred(pos)),
+            _ => self.shapes(pos, state),
+        }
+    }
+
+    fn bubble(&mut self, pos: Pos, water: StateId) -> Result<(), Error> {
+        let base = self.neighbor(add(pos, DOWN))?;
+        if self.neighbor(pos)? != Cell::Source || base == Cell::Magma {
+            return Err(Error::Deferred(pos));
+        }
+        // A confined source without a column base requests a write of
+        // its existing state. The next source, if any, also stays unchanged.
+        self.trace.unchanged(pos, water);
+        let above = add(pos, UP);
+        match self.neighbor(above)? {
+            Cell::Source => self.trace.unchanged(above, water),
+            Cell::Other => return Err(Error::Deferred(above)),
+            _ => {}
+        }
+        Ok(())
+    }
+
+    fn shapes(&mut self, pos: Pos, state: Cell) -> Result<(), Error> {
+        for (index, face) in SHAPES.into_iter().enumerate() {
+            let neighbor = self.neighbor(add(pos, face))?;
+            match state {
+                Cell::Gravel => self.schedule(Kind::Gravel, pos),
+                Cell::Lichen { attached, wet } => {
+                    if wet {
+                        self.schedule(Kind::Water, pos);
+                    }
+                    if attached & (1 << index) != 0 && !neighbor.sturdy() {
+                        return Err(Error::Deferred(pos));
+                    }
+                }
+                Cell::Magma if face == UP && !neighbor.sturdy() => {
+                    return Err(Error::Deferred(pos));
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+}
+
+fn add([x, y, z]: Pos, [dx, dy, dz]: Pos) -> Pos {
+    [x + dx, y + dy, z + dz]
+}

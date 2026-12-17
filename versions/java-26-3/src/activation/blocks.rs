@@ -1,0 +1,89 @@
+//! Bind supported vanilla state predicates once per verified registry.
+
+use super::{Error, Rules};
+use crate::PROFILE;
+use crabgen_data::blocks::{BlockRegistry, BlockState, StateId};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Cell {
+    Air,
+    Solid,
+    Gravel,
+    Sand,
+    Magma,
+    Source,
+    Lichen { attached: u8, wet: bool },
+    Other,
+}
+
+impl Cell {
+    pub(super) fn sturdy(self) -> bool {
+        matches!(self, Self::Solid | Self::Gravel | Self::Sand | Self::Magma)
+    }
+
+    fn classify(state: BlockState<'_>) -> Self {
+        match state.name() {
+            "minecraft:air" | "minecraft:cave_air" => Self::Air,
+            "minecraft:gravel" => Self::Gravel,
+            "minecraft:magma_block" => Self::Magma,
+            "minecraft:water" if state.is_default() => Self::Source,
+            "minecraft:glow_lichen" => lichen(state),
+            // Only known full cubes with no relevant neighbor callback.
+            "minecraft:stone"
+            | "minecraft:deepslate"
+            | "minecraft:diorite"
+            | "minecraft:granite"
+            | "minecraft:andesite"
+            | "minecraft:dirt"
+            | "minecraft:clay"
+            | "minecraft:coal_ore"
+            | "minecraft:iron_ore"
+            | "minecraft:copper_ore" => Self::Solid,
+            // Sand can block fluid or support lichen. A marked sand block
+            // requires its own falling-block tick, outside the verified set.
+            "minecraft:sand" => Self::Sand,
+            _ => Self::Other,
+        }
+    }
+}
+
+fn lichen(state: BlockState<'_>) -> Cell {
+    let mut attached = 0;
+    let mut wet = false;
+    for (key, value) in state.properties() {
+        if value == "true" {
+            match key {
+                "west" => attached |= 1,
+                "east" => attached |= 2,
+                "north" => attached |= 4,
+                "south" => attached |= 8,
+                "down" => attached |= 16,
+                "up" => attached |= 32,
+                "waterlogged" => wet = true,
+                _ => return Cell::Other,
+            }
+        }
+    }
+    if attached == 0 {
+        return Cell::Other;
+    }
+    Cell::Lichen { attached, wet }
+}
+
+impl Rules {
+    /// Compile the postprocessing rules for the verified Java 26.3 block report.
+    ///
+    /// # Errors
+    /// Rejects a foreign or unbound registry, or an invalid state index.
+    pub fn load(blocks: &BlockRegistry) -> Result<Self, Error> {
+        if blocks.data_version() != Some(PROFILE.data_version) {
+            return Err(Error::Registry);
+        }
+        let mut states = Vec::with_capacity(blocks.state_count());
+        for index in 0..blocks.state_count() {
+            let id = StateId::new(u16::try_from(index).map_err(|_| Error::Registry)?);
+            states.push(Cell::classify(blocks.state(id).ok_or(Error::Registry)?));
+        }
+        Ok(Self { states })
+    }
+}
