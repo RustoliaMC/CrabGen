@@ -1,0 +1,110 @@
+# Compare a live 26.3 owner window with frozen saves
+
+[The window checker](../../test/vanilla/live263_window.py) compares nine
+in-memory Rustolia owner snapshots to independent stopped vanilla trials.
+Use a cold capture before the marker edit. This measures the owner at a
+particular point in the loading sequence. It does not inspect the client
+packet, lighting, persistence or a rejoin. Use the
+[center pilot check](../../test/vanilla/check_live263.py) for those
+separate observations.
+
+## Inputs and command
+
+Use the [Python test environment](testing.md#set-up-the-python-tools),
+a verified [26.3 cache](version-data.md) with reports and the
+[512-block frozen square trials](activation-bubble-26.3.md#reproduce-the-reference).
+The default references are `01-frozen` and `02-frozen` under each of
+`test/runs/live263/full-one` and `test/runs/live263/full-pilot`.
+Both pairs use seed 12345, easy difficulty, normal Overworld, structures
+disabled and an unchanged game clock. The former used one reported
+processor, the latter two. Each selected chunk must be in the actual
+request batches. The Python comparison never starts Java.
+
+Supply the directory containing nine uncompressed NBT files named
+`X.Z.nbt` using absolute chunk coordinates. For the default center this
+covers X and Z from 1023 through 1025 inclusive. Each owner record must
+identify the expected full 26.3 chunk with all 24 Overworld sections.
+The records do not identify the generation seed, server difficulty or
+activation history. Obtain those from the capture setup.
+
+From the CrabGen root, with `$window` set to that directory, run
+
+```powershell
+.\.venv\Scripts\python.exe test/vanilla/live263_window.py --window $window --details test/runs/live263/window.jsonl
+.\.venv\Scripts\python.exe -m unittest discover -s test/vanilla -p test_live263_window.py -v
+```
+
+Pass `--center 1026 1023` for a different center with a matching capture.
+Use repeated `--square PATH` options for two to eight distinct trial
+directories, each containing `run.json` and `world/`. `--data PATH`
+selects a different local 26.3 cache. Owner files are limited to 4 MiB
+and reference regions to 12 MiB apiece for this local test. Use only
+trusted test files. The checker visits one coordinate at a time.
+Keep capture contents and generated reports local.
+
+## Reading the result
+
+The JSON summary goes to standard output. A completed comparison may
+contain differences. Trial indices follow the `trials` list, while
+`stock_pairs` gives the index pairs for stock-to-stock counts. Each
+chunk contributes 98,304 block states and 1,536 quart biomes. The checker
+uses the pinned registry including block properties, independent of
+palette or compound order. It reports the first eight different cells
+and up to 20 common transitions per array and chunk.
+
+| Classification | Vanilla observations | Owner observation |
+| --- | --- | --- |
+| `stable_equal` | All the same | Matches |
+| `stable_difference` | All the same | Differs |
+| `observed_variant` | At least two values | Matches at least one |
+| `unseen_variant` | At least two values | Matches none |
+
+The same classification applies to each entire ordered event list per
+chunk. A permutation can have zero missing and extra entries and still
+differ. Missing and extra counts preserve multiplicity. Delays are compared
+as stored, relative to each save's clock. The owner and reference
+`LastUpdate` values need not agree. The terms stable and variant are
+limited to the selected reference trials.
+
+Optional `--details` writes a new JSONL file under `test/runs/live263`.
+Each differing cell includes the absolute block position, owner value and
+all stock values. A quart uses its minimum block corner. Event rows group
+identical reference lists and show the complete ordered lists alongside
+missing and extra entries. Ticks use `[type,x,y,z,delay,priority]`.
+Post-processing entries use `[section_y,packed_offset,x,y,z]`. Duplicate
+marks remain in their original order. Equal rows are omitted.
+
+## First measured capture
+
+The first 3 × 3 observation (`eng3d`) was centered on (1024, 1024).
+The four stock trials agreed on all 884,736 block states, 13,824 quart
+biomes and all three ordered event lists in each chunk. Owner
+`LastUpdate` was zero and frozen trial game time was one. The table
+shows owner values before any player edit.
+
+| Chunk | Different blocks | Owner marks | Owner / stock block ticks | Owner / stock fluid ticks |
+| --- | ---: | ---: | ---: | ---: |
+| 1023, 1023 | 0 | 124 | 0 / 16 | 0 / 1 |
+| 1024, 1023 | 0 | 0 | 0 / 0 | 0 / 0 |
+| 1025, 1023 | 4 | 0 | 0 / 0 | 0 / 18 |
+| 1023, 1024 | 2 | 35 | 0 / 0 | 0 / 3 |
+| 1024, 1024 | 0 | 0 | 8 / 8 | 2 / 2 |
+| 1025, 1024 | 3 | 0 | 5 / 5 | 1 / 1 |
+| 1023, 1025 | 16 | 0 | 5 / 7 | 0 / 58 |
+| 1024, 1025 | 281 | 0 | 4 / 5 | 0 / 0 |
+| 1025, 1025 | 8 | 135 | 0 / 5 | 0 / 24 |
+| Total | 314 | 294 | 22 / 46 | 3 / 107 |
+
+All quart biomes matched. The owner had 32 water sources where stock had
+dragging bubble columns and one brown mushroom at (16404, 65, 16393)
+where stock had air. The other 281 differences at (1024, 1025) comprised
+182 owner gravel states, 98 transitions involving copper ore variants
+and one dirt versus clay difference. The comparison alone cannot
+attribute those differences to an algorithm or loading order.
+
+The owner queues were ordered subsequences of the stock queues. Missing
+entries comprised 12 gravel, eight sand and four bubble-column block
+ticks, plus 104 water ticks. Sand and gravel had delay 2. Bubble columns
+and water had delay 5. All missing entries had priority 0. The stock
+saves had no remaining marks. Compare the [activation probe](activation-26.3.md)
+for why full chunks can still carry pending updates.
