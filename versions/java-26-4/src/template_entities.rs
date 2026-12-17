@@ -48,7 +48,7 @@ pub enum Error {
 /// bed has no block entity. Apply [`loot`] for subsequent chest markers.
 ///
 /// The result contains full metadata except the full-chunk packing flag.
-/// Handles stock igloo, shipwreck, cold ruin, trial chamber, village and camp payloads.
+/// Handles stock igloo, shipwreck, ocean ruin, trial chamber, village and camp payloads.
 /// Keep the result through property changes and discard it on replacement.
 ///
 /// # Errors
@@ -70,7 +70,7 @@ pub fn block(
         | "minecraft:decorated_pot"
         | "minecraft:trial_spawner"
         | "minecraft:vault" => name,
-        "minecraft:suspicious_gravel" => "minecraft:brushable_block",
+        "minecraft:suspicious_gravel" | "minecraft:suspicious_sand" => "minecraft:brushable_block",
         _ => settlement::id(name).ok_or(Error::State(state))?,
     };
     if let Some(value) = input.remove("id")
@@ -234,7 +234,7 @@ pub struct Drowned {
 }
 
 impl Drowned {
-    /// Consume the live region stream at a cold ocean ruin marker. Assumes
+    /// Consume the live region stream at an ocean ruin marker. Assumes
     /// initial normal difficulty (special multiplier zero), ordinary dates
     /// and no accessible pre-existing chickens during world generation.
     /// Private entity attributes are independent of this region stream.

@@ -1,22 +1,22 @@
-//! Cold ruin decay and capped archaeology over the complete post-ignore list.
+//! Ocean ruin decay and capped archaeology over the complete post-ignore list.
 
 use super::{
-    Compound, Error, Info, LegacyRandom, MarineBlocks, OreWorld, PositionalRandom, Processor,
+    Archaeology, Compound, Error, Info, LegacyRandom, OreWorld, PositionalRandom, Processor,
     RandomSource, Settings, Tag, coordinate_seed,
 };
 
-pub(super) struct Decay<'a> {
-    rules: &'a MarineBlocks,
+pub(super) struct Decay {
+    rules: Archaeology,
     integrity: f32,
 }
 
-impl<'a> Decay<'a> {
-    pub(super) fn new(rules: &'a MarineBlocks, integrity: f32) -> Self {
+impl Decay {
+    pub(super) fn new(rules: Archaeology, integrity: f32) -> Self {
         Self { rules, integrity }
     }
 }
 
-impl<W: OreWorld> Processor<W> for Decay<'_> {
+impl<W: OreWorld> Processor<W> for Decay {
     fn entire_piece(&self) -> bool {
         true
     }
@@ -53,17 +53,14 @@ impl<W: OreWorld> Processor<W> for Decay<'_> {
         let mut remaining = 5;
         for index in order {
             let block = &mut current[index];
-            if block.state != self.rules.gravel {
+            if block.state != self.rules.source {
                 continue;
             }
             let [x, y, z] = block.at;
             let seed = LegacyRandom::new(coordinate_seed(x, y, z)).next_long();
-            block.state = self.rules.suspicious;
+            block.state = self.rules.replacement;
             block.nbt = Some(Compound::from([
-                (
-                    "LootTable".into(),
-                    Tag::String("minecraft:archaeology/ocean_ruin_cold".into()),
-                ),
+                ("LootTable".into(), Tag::String(self.rules.table.into())),
                 ("LootTableSeed".into(), Tag::Long(seed)),
             ]));
             remaining -= 1;

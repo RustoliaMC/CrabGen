@@ -9,10 +9,15 @@ use std::{cell::RefCell, env, fs};
 
 #[test]
 fn warm_ruins_are_not_cold_ruins() {
-    assert!(matches!(
-        Family::parse("minecraft:ocean_ruin_warm"),
-        Err(Error::Field(_))
-    ));
+    assert_eq!(
+        Family::parse("minecraft:ocean_ruin_warm").unwrap().biome(),
+        Some("WARM")
+    );
+    assert_eq!(
+        Family::parse("minecraft:ocean_ruin_cold").unwrap().biome(),
+        Some("COLD")
+    );
+    assert!(Family::parse("minecraft:ocean_ruin").is_err());
 }
 
 fn coords(tag: &Compound) -> [i32; 2] {
@@ -93,9 +98,22 @@ impl<'a> World<'a> {
             }
             Effect::BlockEntity { at, state, nbt } => {
                 self.event(-4, at, i32::from(state.get()));
-                if let Some(id) = nbt.get("LootTable").and_then(Tag::as_str) {
-                    self.loot
-                        .insert(at, (id.into(), nbt["LootTableSeed"].as_long().unwrap()));
+                let saved =
+                    crate::template_entities::block(self.registry, at, state, Some(*nbt))?.unwrap();
+                if let Some(id) = saved.get("LootTable").and_then(Tag::as_str) {
+                    if id.starts_with("minecraft:archaeology/") {
+                        assert_eq!(saved["id"].as_str(), Some("minecraft:brushable_block"));
+                    }
+                    self.loot.insert(
+                        at,
+                        (
+                            id.into(),
+                            saved
+                                .get("LootTableSeed")
+                                .and_then(Tag::as_long)
+                                .unwrap_or(0),
+                        ),
+                    );
                 }
             }
             _ => panic!("unexpected marker"),
@@ -185,7 +203,7 @@ impl OreWorld for World<'_> {
 fn start(row: &Compound, pieces: &Pieces) -> Generated {
     let id = row["id"].as_str().unwrap();
     let [x, z] = coords(row).map(|c| c * 16 + 8);
-    let set = if id == "minecraft:ocean_ruin_cold" {
+    let set = if id.starts_with("minecraft:ocean_ruin_") {
         "minecraft:ocean_ruins"
     } else {
         "minecraft:shipwrecks"
@@ -254,5 +272,5 @@ fn stock_marine() {
             counts.0 += 1;
         }
     }
-    assert_eq!(counts, (47, 198));
+    assert_eq!(counts, (61, 270));
 }

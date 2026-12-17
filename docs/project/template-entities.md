@@ -3,7 +3,7 @@
 The [placement converter](../../versions/java-26-4/src/template_entities.rs)
 and [entity helpers](../../src/save/entities/templates.rs) interpret effects
 from the [template engine](template-blocks.md) for fresh igloos, shipwrecks,
-cold ocean ruins and trial chambers. Process the effects in their original order.
+ocean ruins and trial chambers. Process the effects in their original order.
 
 ## Blocks and markers
 
@@ -26,7 +26,7 @@ cold ocean ruins and trial chambers. Process the effects in their original order
 The converter widens stock furnace and brewing counters to integers,
 supplies timing defaults, keeps the potion stack, and converts the igloo
 sign's literal text to string lists. The filtered sign lines equal the
-ordinary lines and drop out on serialization. Suspicious gravel uses a
+ordinary lines and drop out on serialization. Suspicious gravel and sand use a
 `minecraft:brushable_block` entity with its archaeology table and seed.
 These rules cover the stock payloads. They do not implement arbitrary
 custom sign components, inventories or processors.
