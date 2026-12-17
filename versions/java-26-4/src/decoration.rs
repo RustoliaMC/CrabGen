@@ -62,6 +62,15 @@ pub enum Error {
     /// An invalid random integer range was encountered.
     #[error(transparent)]
     Bound(#[from] crabgen_worldgen::random::InvalidBound),
+    /// The block or heightmap tags could not be resolved.
+    #[error(transparent)]
+    BlockTags(#[from] crate::heightmaps::Error),
+    /// A position required a block but the world view omitted it.
+    #[error("no block state for placement at {0:?}")]
+    MissingBlock([i32; 3]),
+    /// A live block read supplied an ID absent from this registry.
+    #[error("unknown placement block state {0:?}")]
+    UnknownState(crabgen_data::blocks::StateId),
 }
 
 /// The two independently indexed parts of a decoration step.

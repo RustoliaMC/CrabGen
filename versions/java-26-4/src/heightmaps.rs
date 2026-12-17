@@ -23,6 +23,7 @@ mod predicates;
 
 use crabgen_data::blocks::StateId;
 pub use predicates::Predicates;
+pub(crate) use predicates::tag;
 
 const BOTTOM: i32 = -64;
 const HEIGHT: u16 = 384;

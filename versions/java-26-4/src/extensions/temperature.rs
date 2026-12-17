@@ -56,11 +56,16 @@ impl Temperature {
         value - (offset * 8.0 + y as f32 - THRESHOLD as f32) * 0.05 / 40.0
     }
 
+    /// The fixed legacy-seed 2345 field shared with placement counts.
+    pub(crate) fn biome_info(&self, x: f64, z: f64) -> f32 {
+        self.biome.sample(x, z)
+    }
+
     fn warm_patch(&self, x: f64, z: f64) -> bool {
         let frozen = self.frozen_noise(x * 0.05, z * 0.05) * 7.0;
-        let local = self.biome.sample(x * 0.2, z * 0.2);
+        let local = self.biome_info(x * 0.2, z * 0.2);
         f64::from(frozen) + f64::from(local) < 0.3
-            && f64::from(self.biome.sample(x * 0.09, z * 0.09)) < 0.8
+            && f64::from(self.biome_info(x * 0.09, z * 0.09)) < 0.8
     }
 
     pub(super) fn frozen_noise(&self, x: f64, z: f64) -> f32 {
