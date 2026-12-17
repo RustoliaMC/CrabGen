@@ -4,6 +4,7 @@ pub mod complete;
 pub mod creatures;
 pub mod entities;
 pub mod fresh;
+pub mod journal;
 mod metadata;
 pub mod proto;
 mod record;

@@ -32,8 +32,8 @@ records from a seed. Complete generation and production rates remain unverified.
 | I1 | CLI and egui feature equivalence | Partial | P01, P12 | All seven current actions share [typed requests](../../src/action.rs). [Command tests](../../src/bin/crabgen-gui/command.rs) cover paths, seeds and settings. [Create](creation.md) covers fresh squares. Extend to maintenance and job control. |
 | I2 | Background process and local IPC | Unimplemented | P07, P12 | Second terminal reconnects and controls jobs. Disconnect is harmless. Other users and incompatible clients are rejected. |
 | M1 | Read-only inspection and verification | Partial | P04, P05 | [Save tests](../../tests/saves.rs) cover metadata, negative slots, missing and incomplete terrain. [Dimension verification](../user-guide/commands.md#inspect-and-verify) reads all three native stores. Collect multiple diagnostics. |
-| M2 | Trim | Unimplemented | P05, P06 | Inside, outside and inclusive inhabited-time tests. Dry-run and actual deletions agree. Stale plans fail. |
-| M3 | Compaction | Partial | P03, P05 | [Single-region editing](anvil-library.md#single-region-editing-in-the-current-crate) retains compressed payloads, timestamps and sidecars through compaction and interruption tests. Cross-store coordination and user commands remain. |
+| M2 | Trim | Partial | P05, P06 | [Region group transactions](journal.md) preview and delete explicit full slots, reject stale plans and restore interrupted writes. Add inside, outside and inclusive inhabited-time rules and user controls. |
+| M3 | Compaction | Partial | P03, P05 | [Single-region editing](anvil-library.md#single-region-editing-in-the-current-crate) retains compressed payloads, timestamps and sidecars through compaction and interruption tests. [Group recovery](journal.md) covers all three stores. Add multi-region commands. |
 
 ## Deferred work
 

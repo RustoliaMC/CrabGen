@@ -147,6 +147,10 @@ world is ready while other jobs still hold the session.
 
 ## Commit and recovery
 
+[Group transactions](journal.md) implement staged trim and compaction for
+one region across the three data stores. Generation checkpoints, metadata
+updates and an enduring job catalog are separate work.
+
 A checkpoint must identify the exact world, canonical paths,
 version and data hashes, seed, effective settings, dimension, normalized
 selection, generation/order revision, operation and prior save identities.
