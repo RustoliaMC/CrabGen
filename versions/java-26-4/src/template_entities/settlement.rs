@@ -5,6 +5,7 @@ use super::{Compound, Error, Tag, TagType, counter, empty_chest, items, metadata
 pub(super) fn id(name: &str) -> Option<&str> {
     Some(match name {
         "minecraft:chest"
+        | "minecraft:ender_chest"
         | "minecraft:barrel"
         | "minecraft:campfire"
         | "minecraft:smoker"
@@ -20,8 +21,10 @@ pub(super) fn id(name: &str) -> Option<&str> {
         | "minecraft:creaking_heart" => name,
         "minecraft:oxidized_copper_chest" => "minecraft:chest",
         "minecraft:oxidized_copper_golem_statue" => "minecraft:copper_golem_statue",
-        "minecraft:brown_wall_banner" | "minecraft:white_wall_banner" => "minecraft:banner",
-        "minecraft:skeleton_skull" => "minecraft:skull",
+        "minecraft:magenta_wall_banner"
+        | "minecraft:brown_wall_banner"
+        | "minecraft:white_wall_banner" => "minecraft:banner",
+        "minecraft:skeleton_skull" | "minecraft:dragon_wall_head" => "minecraft:skull",
         "minecraft:suspicious_gravel" | "minecraft:suspicious_sand" => "minecraft:brushable_block",
         "minecraft:oak_wall_sign" | "minecraft:spruce_wall_sign" => "minecraft:sign",
         _ => return None,
@@ -112,6 +115,11 @@ fn banner(input: &mut Compound, out: &mut Compound) -> Result<(), Error> {
     }) {
         return Err(Error::Field("banner pattern"));
     }
+    // End city banners carry the design without an ominous item name.
+    if !input.contains_key("components") {
+        out.insert("patterns".into(), patterns);
+        return Ok(());
+    }
     let Some(Tag::Compound(components)) = input.remove("components") else {
         return Err(Error::Field("components"));
     };
@@ -181,6 +189,7 @@ pub(super) fn assign(id: &str, input: &mut Compound, out: &mut Compound) -> Resu
             out.insert("OutputSignal".into(), signal);
         }
         "minecraft:skull"
+        | "minecraft:ender_chest"
         | "minecraft:bell"
         | "minecraft:lectern"
         | "minecraft:copper_golem_statue"
