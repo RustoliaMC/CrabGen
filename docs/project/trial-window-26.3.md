@@ -1,0 +1,90 @@
+# Trial chamber owner window against Java 26.3
+
+The [window checker](../../test/vanilla/live263_window.py) can compare
+nine cold Rustolia `trial_chambers` owner snapshots with two to eight
+stopped, structure-enabled stock trials. Use `--structures` and supply
+each `--square` explicitly. The [ordinary window check](window-26.3.md)
+still requires the `biome_features` stage and structure-free trials.
+The bubble replay uses only structure-free captures.
+
+## Reproduce
+
+Use the [test Python environment](testing.md#set-up-the-python-tools)
+and a [verified 26.3 cache with reports](version-data.md). The reference
+saves are frozen 512 × 512 normal Overworld squares centered at block
+(16384, 16384), seed 12345, easy difficulty, with structures enabled.
+To prepare new saves, use the following command only after accepting the
+[Minecraft EULA](https://www.minecraft.net/eula). Choose a new output
+directory. Skip this step when the trials already exist.
+
+```powershell
+.\.venv\Scripts\python.exe test/vanilla/vanilla.py --version 26.3 --structures --difficulty easy --seed 12345 --center 16384 16384 --side 512 --processors 2 --modes frozen frozen --compare --out test/runs/live263/full-structures --accept-eula
+```
+
+Set `$window` to the capture directory containing the nine uncompressed
+`X.Z.nbt` files for chunk X 1021 through 1023 and Z 1028 through 1030.
+The comparison is read-only on both inputs. It checks each trial plan,
+saved world settings, frozen clock and requested batches. Each chunk
+must be full at DataVersion 5023. Confirm the host seed and generation
+settings from the capture setup. Owner snapshots alone do not identify
+those settings.
+
+```powershell
+$ref = "test/runs/live263/full-structures"
+.\.venv\Scripts\python.exe test/vanilla/live263_window.py --structures --window $window --center 1022 1029 --square "$ref/01-frozen" --square "$ref/02-frozen" --details test/runs/live263/trial-window.jsonl
+.\.venv\Scripts\python.exe -m unittest discover -s test/vanilla -p test_live263_window.py -v
+```
+
+The summary goes to standard output. The optional details path must be a
+new file under `test/runs/live263`. Keep all generated data local.
+
+## Interpreting the records
+
+Blocks, quart biomes, post-processing marks, block ticks and fluid ticks
+use the [ordinary window classifications](window-26.3.md#reading-the-result).
+The additional diagnostics compare the **whole** `structures` compound of
+each chunk, including every start, child, reference and unrelated field.
+No structure ID is filtered out.
+
+* `category` and `per_trial[].equal` compare typed NBT after sorting only
+  the keys within each compound. List element types, numeric widths,
+  child order, array order and duplicate entries remain significant.
+* `ordered_category` and `per_trial[].ordered_equal` also require the
+  original compound key order. The checker compares the re-encoded NBT
+  payloads directly. Sizes and SHA-256 describe those payloads.
+* A different ordered payload produces one details row per trial with
+  both full SNBT renderings. The typed comparison uses the binary tags.
+* A window containing (16361, −23, 16475) additionally compares the
+  block entity at that position as `vault` and an identified vault's
+  configuration as `vault_config`. A missing payload appears as null.
+  Duplicate entities at that position invalidate the capture.
+
+## First observation
+
+The [cold player capture](rustolia-26.3.md#trial-chamber-request) was compared with both frozen trials at
+game time 1. Each chunk referenced the trial chamber start at (1022, 1029).
+All nine complete typed structure records agreed, including the ordered
+256 children of the start. Eight records matched with key order retained.
+The central 143,910-byte compound differed only in key order.
+
+The vault's 120-byte configuration matched both stock payloads exactly,
+including the ominous trial key, item count and loot table. The enclosing
+owner block entity lacked the `keepPacked` byte set to zero in both saves.
+This measurement concerns one block entity in memory and two persisted
+stock records. It does not test host save and reload.
+
+| Field | Owner compared with the two trials |
+| --- | --- |
+| Blocks | 257 differences against the first and 255 against the second |
+| Quart biomes | All 13,824 matched |
+| Pending marks | 420 across four owner chunks, none in either stock window |
+| Block ticks | 8 owner entries versus 16 in each trial, missing 8 gravel ticks |
+| Fluid ticks | 7 owner entries versus 60 in each trial, missing 53 water ticks |
+
+The trials agreed with each other and the owner on 884,417 block states.
+At 126 positions the two trials differed and the owner matched one of
+them. At the other 193 positions the owner differed from both stable
+observations. Those involved 158 packed ice transitions, 15 water sources
+versus dragging bubble columns, 13 dirt versus sand, three lapis ore
+variants, two granite versus diorite and two glow lichen differences.
+The comparison does not establish the cause of those differences.

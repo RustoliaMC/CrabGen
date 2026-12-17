@@ -19,12 +19,13 @@ from prepare_data import CACHE_ROOT, JAVA_26_3, ROOT
 DIRECTIONS = ("east", "west", "south", "north", "up", "down")
 
 
-def square(folder, chunk):
+def square(folder, chunk, *, structures=False):
     plan = json.loads((folder.parent / "plan.json").read_text(encoding="utf-8"))
     run = json.loads((folder / "run.json").read_text(encoding="utf-8"))
-    require(compare.release_for_plan(plan) == JAVA_26_3 and plan["structures"] is False and
+    require(isinstance(structures, bool) and compare.release_for_plan(plan) == JAVA_26_3 and
+            plan["structures"] is structures and
             plan["preset"] == "normal" and plan["dimension"] == "overworld" and plan["side"] == 512,
-            f"Expected a pinned normal 26.3 square without structures at {folder}")
+            f"Expected a pinned normal 26.3 square {'with' if structures else 'without'} structures at {folder}")
     require(folder.name in plan["trials"] and run["frozen"] is True and
             run["before"] == run["after"] and run["elapsed_ticks"] == 0,
             f"Expected a stopped frozen save at {folder}")
