@@ -12,6 +12,7 @@ pub(super) enum Cell {
     Sand,
     Magma,
     Source,
+    Dragging,
     Lichen { attached: u8, wet: bool },
     Other,
 }
@@ -80,10 +81,22 @@ impl Rules {
             return Err(Error::Registry);
         }
         let mut states = Vec::with_capacity(blocks.state_count());
+        let mut dragging = None;
         for index in 0..blocks.state_count() {
             let id = StateId::new(u16::try_from(index).map_err(|_| Error::Registry)?);
-            states.push(Cell::classify(blocks.state(id).ok_or(Error::Registry)?));
+            let state = blocks.state(id).ok_or(Error::Registry)?;
+            if state.name() == "minecraft:bubble_column"
+                && state.properties().any(|pair| pair == ("drag", "true"))
+            {
+                dragging = Some(id);
+            }
+            // Only columns created by this pass have known support. An
+            // existing bubble column remains outside the verified subset.
+            states.push(Cell::classify(state));
         }
-        Ok(Self { states })
+        Ok(Self {
+            states,
+            dragging: dragging.ok_or(Error::Registry)?,
+        })
     }
 }

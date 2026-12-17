@@ -5,6 +5,7 @@ use std::{collections::BTreeMap, env, fs, path::PathBuf};
 
 fn rules() -> Rules {
     Rules {
+        dragging: StateId::new(6),
         states: vec![
             Cell::Air,
             Cell::Solid,
@@ -130,6 +131,8 @@ struct Events {
     marks: Vec<Pos>,
     reads: Vec<Value>,
     writes: Vec<Value>,
+    changes: Vec<Value>,
+    callbacks: Vec<Value>,
     attempts: Vec<Value>,
 }
 
@@ -147,9 +150,36 @@ impl Trace for Events {
         self.reads.push(json!([self.marks.len() - 1, x, y, z]));
     }
 
-    fn unchanged(&mut self, [x, y, z]: Pos, state: StateId) {
+    fn write(&mut self, [x, y, z]: Pos, state: StateId) {
         self.writes
             .push(json!([self.marks.len() - 1, x, y, z, state.get(), 2]));
+    }
+
+    fn callback(&mut self, [x, y, z]: Pos, state: StateId, face: usize) {
+        let direction = ["west", "east", "north", "south", "down", "up"][face];
+        self.callbacks.push(json!([
+            self.marks.len() - 1,
+            x,
+            y,
+            z,
+            state.get(),
+            direction,
+            2,
+            511
+        ]));
+    }
+
+    fn change(&mut self, change: Change) {
+        let [x, y, z] = change.position;
+        self.changes.push(json!([
+            self.marks.len() - 1,
+            x,
+            y,
+            z,
+            change.before.get(),
+            change.after.get(),
+            2
+        ]));
     }
 
     fn schedule(&mut self, tick: Tick, accepted: bool) {
@@ -168,7 +198,8 @@ fn matches_queue(tick: &Value, pos: Pos, kind: Kind) -> bool {
 }
 
 fn check_case(rules: &Rules, chunk: [i32; 2], case: &Value) -> Option<Plan> {
-    assert_eq!(case["version"], 1);
+    let mutable = case["version"] == 2;
+    assert!(mutable || case["version"] == 1);
     assert_eq!(case["data_version"], 5023);
     assert_eq!(case["seed"], 12345);
     assert_eq!(case["chunk"], json!(chunk));
@@ -176,12 +207,7 @@ fn check_case(rules: &Rules, chunk: [i32; 2], case: &Value) -> Option<Plan> {
     let cells: Vec<[i32; 5]> = serde_json::from_value(case["cells"].clone()).unwrap();
     let states = cells
         .iter()
-        .map(|&[x, y, z, id, after]| {
-            if case["resolved"] == true {
-                assert_eq!(id, after);
-            }
-            ([x, y, z], StateId::new(u16::try_from(id).unwrap()))
-        })
+        .map(|&[x, y, z, id, _]| ([x, y, z], StateId::new(u16::try_from(id).unwrap())))
         .collect::<BTreeMap<_, _>>();
     assert_eq!(states.len(), cells.len());
     let read = |at| states.get(&at).copied();
@@ -198,13 +224,23 @@ fn check_case(rules: &Rules, chunk: [i32; 2], case: &Value) -> Option<Plan> {
             .any(|t| matches_queue(t, at, kind))
     };
     let mut events = Events::default();
-    let result = rules.evaluate(chunk, &marks, read, pending, &mut events);
-    assert_eq!(rules.plan(chunk, &marks, read, pending), result);
+    let overlay = mutable.then(bubbles::Columns::default);
+    let result = rules.evaluate(chunk, &marks, read, pending, &mut events, overlay);
+    if mutable {
+        assert_eq!(rules.transition(chunk, &marks, read, pending), result);
+    } else {
+        assert_eq!(
+            rules.plan(chunk, &marks, read, pending).as_ref(),
+            result.as_ref().map(|t| &t.queues)
+        );
+    }
     if case["resolved"] == false {
         assert!(matches!(result, Err(Error::Deferred(_))));
         return None;
     }
-    let plan = result.unwrap();
+    let transition = result.unwrap();
+    verify_changes(case, &events, &transition.changes, states, &cells);
+    let plan = transition.queues;
     assert_eq!(
         events.marks.len(),
         marks.iter().map(Vec::len).sum::<usize>()
@@ -226,12 +262,46 @@ fn check_case(rules: &Rules, chunk: [i32; 2], case: &Value) -> Option<Plan> {
     Some(plan)
 }
 
+fn verify_changes(
+    case: &Value,
+    events: &Events,
+    changes: &[Change],
+    mut states: BTreeMap<Pos, StateId>,
+    cells: &[[i32; 5]],
+) {
+    if case["version"] == 2 {
+        assert_eq!(case["changes"], Value::Array(events.changes.clone()));
+        assert_eq!(case["callbacks"], Value::Array(events.callbacks.clone()));
+    } else {
+        assert_eq!(changes, []);
+    }
+    for change in changes {
+        assert_eq!(
+            states.insert(change.position, change.after),
+            Some(change.before)
+        );
+    }
+    for &[x, y, z, _, after] in cells {
+        assert_eq!(i32::from(states[&[x, y, z]].get()), after);
+    }
+}
+
 #[test]
 #[ignore = "requires stock CRABGEN_DATA_263 and CRABGEN_ACTIVATION_263 captures"]
 fn stock_activation() {
+    check_folder("CRABGEN_ACTIVATION_263", false);
+}
+
+#[test]
+#[ignore = "requires stock CRABGEN_DATA_263 and CRABGEN_BUBBLE_263 captures"]
+fn stock_bubbles() {
+    check_folder("CRABGEN_BUBBLE_263", true);
+}
+
+fn check_folder(variable: &str, mutable: bool) {
     let pack = DataPack::open_for(env::var_os("CRABGEN_DATA_263").unwrap(), "26.3").unwrap();
     let rules = Rules::load(&BlockRegistry::load(&pack).unwrap()).unwrap();
-    let folder = PathBuf::from(env::var_os("CRABGEN_ACTIVATION_263").unwrap());
+    let folder = PathBuf::from(env::var_os(variable).unwrap());
     for [x, z] in [
         [1024, 1023],
         [1024, 1024],
@@ -241,9 +311,15 @@ fn stock_activation() {
         [1026, 1025],
     ] {
         let bytes = fs::read(folder.join(format!("{x}.{z}.json"))).unwrap();
-        let case = serde_json::from_slice(&bytes).unwrap();
+        let case: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(case["version"], if mutable { 2 } else { 1 });
         let result = check_case(&rules, [x, z], &case);
-        assert_eq!(result.is_none(), [x, z] == [1026, 1023]);
+        assert_eq!(result.is_none(), !mutable && [x, z] == [1026, 1023]);
+        if mutable && [x, z] == [1026, 1023] {
+            let plan = result.as_ref().unwrap();
+            assert_eq!((plan.attempts, plan.ticks.len()), (24, 19));
+            assert_eq!(case["changes"].as_array().unwrap().len(), 5);
+        }
         if [x, z] == [1024, 1024] {
             let plan = result.unwrap();
             assert_eq!(plan.attempts, 60);
@@ -253,4 +329,83 @@ fn stock_activation() {
             );
         }
     }
+}
+
+fn column([x, y, z]: Pos) -> Option<StateId> {
+    if !(-64..320).contains(&y) {
+        return None;
+    }
+    let id = match (x, y, z) {
+        (-14, -63, -14) => 5,
+        (-14, -62 | -61, -14) | (-15, -62, -14) => 3,
+        _ => 1,
+    };
+    Some(StateId::new(id))
+}
+
+#[test]
+fn bubble_callbacks_use_the_overlay_and_existing_queue() {
+    let rules = rules();
+    let marks = input(&[0x222]);
+    let chunk = [-1, -1];
+    let pending = |kind, pos| kind == Kind::Water && pos == [-15, -62, -14];
+    assert_eq!(
+        rules.plan(chunk, &marks, column, pending),
+        Err(Error::Deferred([-14, -62, -14]))
+    );
+    let output = rules.transition(chunk, &marks, column, pending).unwrap();
+    assert_eq!(
+        output
+            .changes
+            .iter()
+            .map(|c| c.position)
+            .collect::<Vec<_>>(),
+        [[-14, -62, -14], [-14, -61, -14]]
+    );
+    assert_eq!(output.queues.attempts, 3);
+    assert_eq!(
+        output.queues.ticks,
+        [
+            Tick {
+                kind: Kind::Water,
+                position: [-14, -61, -14],
+                order: 1
+            },
+            Tick {
+                kind: Kind::Water,
+                position: [-14, -62, -14],
+                order: 2
+            },
+        ]
+    );
+}
+
+#[test]
+fn bubble_refuses_an_edge_and_discards_partial_writes() {
+    let rules = rules();
+    let chunk = [-1, -1];
+    let no_ticks = |_, _| false;
+    let edge = |[x, y, z]: Pos| column([x + 2, y, z]);
+    assert_eq!(
+        rules.transition(chunk, &input(&[0x220]), edge, no_ticks),
+        Err(Error::Deferred([-16, -62, -14]))
+    );
+    for state in [None, Some(StateId::new(2))] {
+        let read = |pos| {
+            if pos == [-13, -61, -14] {
+                state
+            } else {
+                column(pos)
+            }
+        };
+        let error = rules
+            .transition(chunk, &input(&[0x222]), read, no_ticks)
+            .unwrap_err();
+        assert!(matches!(error, Error::Missing(_) | Error::Deferred(_)));
+    }
+    let duplicate = input(&[0x222, 0x222]);
+    assert_eq!(
+        rules.transition(chunk, &duplicate, column, no_ticks),
+        Err(Error::Deferred([-14, -62, -14]))
+    );
 }

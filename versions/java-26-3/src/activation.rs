@@ -3,9 +3,11 @@
 //! This planner handles confined source water and unchanged neighbor shapes.
 //! It never mutates its input. The owner either applies the entire plan once
 //! to the same revision or retains the original marks for later processing.
-//! A change to a block state, including a bubble column, requires more work.
+//! [`Rules::transition`] can also plan bounded, interior bubble-column changes.
 
 mod blocks;
+mod bubbles;
+pub use bubbles::{Change, Transition};
 #[cfg(test)]
 mod tests;
 
@@ -101,13 +103,16 @@ pub enum Error {
 #[derive(Debug)]
 pub struct Rules {
     states: Vec<Cell>,
+    dragging: StateId,
 }
 
 // A trace sink used by the independent stock replay. Production uses ().
 trait Trace {
     fn mark(&mut self, _at: Pos) {}
     fn read(&mut self, _at: Pos) {}
-    fn unchanged(&mut self, _at: Pos, _state: StateId) {}
+    fn write(&mut self, _at: Pos, _state: StateId) {}
+    fn callback(&mut self, _at: Pos, _state: StateId, _face: usize) {}
+    fn change(&mut self, _change: Change) {}
     fn schedule(&mut self, _tick: Tick, _accepted: bool) {}
 }
 
@@ -120,6 +125,7 @@ struct Pass<'a, R, P, T> {
     trace: &'a mut T,
     seen: BTreeSet<(Kind, Pos)>,
     plan: Plan,
+    bubbles: Option<bubbles::Columns>,
 }
 
 impl Rules {
@@ -140,7 +146,8 @@ impl Rules {
         read: impl FnMut(Pos) -> Option<StateId>,
         pending: impl FnMut(Kind, Pos) -> bool,
     ) -> Result<Plan, Error> {
-        self.evaluate(chunk, marks, read, pending, &mut ())
+        self.evaluate(chunk, marks, read, pending, &mut (), None)
+            .map(|transition| transition.queues)
     }
 
     fn evaluate(
@@ -150,7 +157,8 @@ impl Rules {
         read: impl FnMut(Pos) -> Option<StateId>,
         pending: impl FnMut(Kind, Pos) -> bool,
         trace: &mut impl Trace,
-    ) -> Result<Plan, Error> {
+        bubbles: Option<bubbles::Columns>,
+    ) -> Result<Transition, Error> {
         if !chunk.iter().all(|c| (-1_875_000..1_875_000).contains(c)) {
             return Err(Error::Chunk(chunk));
         }
@@ -161,6 +169,7 @@ impl Rules {
             trace,
             seen: BTreeSet::new(),
             plan: Plan::default(),
+            bubbles,
         };
         let mut left = 24_usize * 4096;
         for (section, row) in (0..24).zip(marks) {
@@ -177,7 +186,10 @@ impl Rules {
                 ])?;
             }
         }
-        Ok(pass.plan)
+        Ok(Transition {
+            queues: pass.plan,
+            changes: pass.bubbles.map_or_else(Vec::new, |b| b.changes),
+        })
     }
 }
 
@@ -188,6 +200,13 @@ where
     T: Trace,
 {
     fn lookup(&mut self, at: Pos) -> Result<(StateId, Cell), Error> {
+        if self
+            .bubbles
+            .as_ref()
+            .is_some_and(|b| b.written.contains(&at))
+        {
+            return Ok((self.rules.dragging, Cell::Dragging));
+        }
         let id = (self.read)(at).ok_or(Error::Missing(at))?;
         let state = self
             .rules
@@ -208,7 +227,7 @@ where
             position,
             order: self.plan.attempts,
         };
-        // At most six attempts per bounded mark.
+        // At most six attempts per mark or changed block, each bounded by chunk volume.
         self.plan.attempts += 1;
         let accepted = self.seen.insert((kind, position)) && !(self.pending)(kind, position);
         self.trace.schedule(tick, accepted);
@@ -223,30 +242,33 @@ where
         if matches!(state, Cell::Source | Cell::Lichen { wet: true, .. }) {
             for face in SPREAD {
                 let neighbor = self.neighbor(add(pos, face))?;
-                if !(neighbor.sturdy() || neighbor == Cell::Source) {
+                if !(neighbor.sturdy() || matches!(neighbor, Cell::Source | Cell::Dragging)) {
                     return Err(Error::Deferred(pos));
                 }
             }
         }
         match state {
             Cell::Source => self.bubble(pos, id),
-            Cell::Other | Cell::Sand => Err(Error::Deferred(pos)),
+            Cell::Other | Cell::Sand | Cell::Dragging => Err(Error::Deferred(pos)),
             _ => self.shapes(pos, state),
         }
     }
 
     fn bubble(&mut self, pos: Pos, water: StateId) -> Result<(), Error> {
         let base = self.neighbor(add(pos, DOWN))?;
-        if self.neighbor(pos)? != Cell::Source || base == Cell::Magma {
+        if self.neighbor(pos)? != Cell::Source || base == Cell::Dragging {
             return Err(Error::Deferred(pos));
+        }
+        if base == Cell::Magma {
+            return self.drag(pos, water);
         }
         // A confined source without a column base requests a write of
         // its existing state. The next source, if any, also stays unchanged.
-        self.trace.unchanged(pos, water);
+        self.trace.write(pos, water);
         let above = add(pos, UP);
         match self.neighbor(above)? {
-            Cell::Source => self.trace.unchanged(above, water),
-            Cell::Other => return Err(Error::Deferred(above)),
+            Cell::Source => self.trace.write(above, water),
+            Cell::Other | Cell::Dragging => return Err(Error::Deferred(above)),
             _ => {}
         }
         Ok(())
@@ -265,7 +287,7 @@ where
                         return Err(Error::Deferred(pos));
                     }
                 }
-                Cell::Magma if face == UP && !neighbor.sturdy() => {
+                Cell::Magma if face == UP && !neighbor.sturdy() && neighbor != Cell::Source => {
                     return Err(Error::Deferred(pos));
                 }
                 _ => {}

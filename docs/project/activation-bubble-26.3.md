@@ -122,3 +122,34 @@ The direction is lowercase. Every change has six consecutive callbacks.
 `attempts` includes rejected duplicates. A missing input or failed
 callback invalidates the entire probe. No fixture is emitted until all
 requested comparisons pass.
+
+## Rust transition
+
+[`Rules::transition`](../../versions/java-26-3/src/activation/bubbles.rs)
+uses a private set of positions already changed by this pass. Each
+callback sees earlier downward columns while the caller's snapshot stays
+unchanged. The result includes ordered before and after state IDs,
+accepted tick requests and the total number of attempts. Every write
+must stay off horizontal chunk edges so all scheduled neighbors still
+belong to this column. Unknown callbacks, earlier unsupported columns,
+missing inputs and invalid vertical continuations defer the entire plan.
+The queue-only [`Rules::plan`](activation-26.3.md#in-memory-rust-plan)
+continues to reject real changes.
+
+The caller must validate the original states, queue identities and
+neighborhood again at publication. Write the replacement states, update
+the two queues and clear the marks in one operation. Preserve unrelated
+NBT. Existing columns, upward flows, attachment changes and cross-chunk
+writes need separate evidence.
+
+```powershell
+$env:CRABGEN_DATA_263 = (Resolve-Path test/runs/data-dev/26.3).Path
+$env:CRABGEN_BUBBLE_263 = (Resolve-Path test/runs/live263/bubble).Path
+cargo test --locked --release -p crabgen-java-26-3 --lib activation::tests::stock_bubbles -- --ignored
+```
+
+All six [Rust cases](../../versions/java-26-3/src/activation/tests.rs)
+matched the sparse final states, reads, writes, changes, callback
+directions, attempted ticks and both final queues, including all five
+changes at (1026, 1023). Synthetic cases also cover negative coordinates,
+existing pending keys, edge rejection and rollback after a later failure.
