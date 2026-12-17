@@ -102,7 +102,11 @@ fn fluid_present(state: BlockState<'_>) -> bool {
 
 // This pinned profile contains only required string entries in these tags.
 // Expand nested tag references once without recursive calls or filesystem I/O.
-fn tag(pack: &DataPack, registry: &BlockRegistry, root: &str) -> Result<BTreeSet<String>, Error> {
+pub(crate) fn tag(
+    pack: &DataPack,
+    registry: &BlockRegistry,
+    root: &str,
+) -> Result<BTreeSet<String>, Error> {
     let mut todo = vec![root.to_owned()];
     let mut seen = BTreeSet::new();
     let mut blocks = BTreeSet::new();

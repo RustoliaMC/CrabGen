@@ -1,15 +1,23 @@
 //! Interpret the pinned Overworld's supported top-level placement chains.
 
+mod predicates;
 mod providers;
+mod states;
 #[cfg(test)]
 mod tests;
 
 use super::{Decoration, Entry, Error, Kind};
+use crate::extensions::Temperature;
 use crate::heightmaps::Kind as HeightKind;
-use crabgen_data::DataPack;
+use crabgen_data::{
+    DataPack,
+    blocks::{BlockRegistry, StateId},
+};
 use crabgen_worldgen::random::{RandomSource, WorldgenRandom, Xoroshiro};
-use providers::{Count, Height, Offset, integer};
+use predicates::{Predicate, Scan};
+use providers::{Count, Height, NoiseCount, Offset, integer};
 use serde_json::Value;
+use states::States;
 use std::collections::BTreeMap;
 
 type Random = WorldgenRandom<Xoroshiro>;
@@ -50,12 +58,22 @@ pub trait PlacementContext {
     /// First free absolute Y for the X, Z column, in `-64..=320`.
     /// Return `None` if the map or column is unavailable.
     fn height(&self, source: HeightSource, column: [i32; 2]) -> Option<i32>;
+
+    /// Live state at absolute X, Y, Z. Supply void air outside build height
+    /// and `None` if a required column cannot be read. The lightweight
+    /// [`Modifiers::overworld`] catalog never calls this method.
+    fn block(&self, _at: [i32; 3]) -> Option<StateId> {
+        None
+    }
 }
 
 #[derive(Debug)]
 enum Modifier {
     Biome,
     Count(Count),
+    Noise(NoiseCount),
+    Filter(Predicate),
+    Scan(Box<Scan>),
     HeightRange(Height),
     Heightmap(HeightSource),
     InSquare,
@@ -66,11 +84,21 @@ enum Modifier {
 }
 
 impl Modifier {
-    fn parse(value: &Value) -> Result<Self, Error> {
+    fn parse(value: &Value, blocks: Option<&BlockRegistry>) -> Result<Self, Error> {
+        let registry = || blocks.ok_or(Error::Field("placement block registry"));
         let field = |name: &str, default| value.get(name).map_or(Ok(default), integer);
         match value["type"].as_str() {
             Some("minecraft:biome") => Ok(Self::Biome),
             Some("minecraft:count") => Count::parse(&value["count"]).map(Self::Count),
+            Some("minecraft:noise_based_count" | "minecraft:noise_threshold_count") => {
+                NoiseCount::parse(value).map(Self::Noise)
+            }
+            Some("minecraft:block_predicate_filter") => {
+                Predicate::parse(&value["predicate"], registry()?).map(Self::Filter)
+            }
+            Some("minecraft:environment_scan") => Scan::parse(value, registry()?)
+                .map(Box::new)
+                .map(Self::Scan),
             Some("minecraft:height_range") => {
                 Height::parse(&value["height"]).map(Self::HeightRange)
             }
@@ -109,23 +137,22 @@ impl Modifier {
         random: &mut Random,
     ) -> Result<i32, Error> {
         let [x, y, z] = *at;
-        let height = |source| {
-            state
-                .context
-                .height(source, [x, z])
-                .filter(|y| (-64..=320).contains(y))
-                .ok_or(Error::MissingHeight(source, [x, z]))
-        };
+        let height = |source| state.height(source, [x, z]);
         let keep = match self {
             Self::Biome => {
                 let name = state.context.biome(*at).ok_or(Error::MissingBiome(*at))?;
                 let mask = state
+                    .catalog
+                    .schedule
                     .masks
                     .get(name)
                     .ok_or_else(|| Error::Biome(name.to_owned()))?;
                 mask & state.chain.biomes != 0
             }
             Self::Count(source) => return source.sample(random),
+            Self::Noise(source) => return source.sample(&state.full()?.noise, x, z),
+            Self::Filter(predicate) => predicate.test(state, *at)?,
+            Self::Scan(scan) => scan.apply(state, at)?,
             Self::HeightRange(source) => {
                 at[1] = source.sample(random)?;
                 true
@@ -168,7 +195,7 @@ struct Chain {
 }
 
 impl Chain {
-    fn parse(value: &Value, biomes: u64) -> Result<Self, Error> {
+    fn parse(value: &Value, biomes: u64, blocks: Option<&BlockRegistry>) -> Result<Self, Error> {
         let feature = value["feature"]
             .as_str()
             .ok_or(Error::Field("feature"))?
@@ -189,15 +216,16 @@ impl Chain {
                         | "minecraft:environment_scan"
                 )
             });
-        let modifiers = if let Some(name) = unsupported {
+        let modifiers = if let Some(name) = unsupported.filter(|_| blocks.is_none()) {
             Err(name.to_owned())
         } else {
             let chain = list
                 .iter()
-                .map(Modifier::parse)
+                .map(|m| Modifier::parse(m, blocks))
                 .collect::<Result<Vec<_>, _>>()?;
             let attempts = chain.iter().try_fold(1_i32, |limit, m| match m {
                 Modifier::Count(source) => limit.checked_mul(source.max()),
+                Modifier::Noise(source) => limit.checked_mul(source.limit()),
                 _ => Some(limit),
             });
             if !matches!(attempts, Some(0..=4096)) {
@@ -215,11 +243,25 @@ impl Chain {
 
 struct Traversal<'a, C> {
     chain: &'a Chain,
-    masks: &'a BTreeMap<String, u64>,
+    catalog: &'a Modifiers,
     context: &'a mut C,
 }
 
 impl<C: PlacementContext> Traversal<'_, C> {
+    fn height(&self, source: HeightSource, column: [i32; 2]) -> Result<i32, Error> {
+        self.context
+            .height(source, column)
+            .filter(|y| (-64..=320).contains(y))
+            .ok_or(Error::MissingHeight(source, column))
+    }
+
+    fn full(&self) -> Result<&Full, Error> {
+        self.catalog
+            .full
+            .as_deref()
+            .ok_or(Error::Field("full placement context"))
+    }
+
     // The stock placer uses a stack. These chains have at most eight stages,
     // so recurse over the slice without allocating a queue of positions.
     fn visit<E: From<Error>>(
@@ -246,22 +288,56 @@ impl<C: PlacementContext> Traversal<'_, C> {
 pub struct Modifiers {
     schedule: Decoration,
     chains: BTreeMap<String, Chain>,
+    full: Option<Box<Full>>,
+}
+
+#[derive(Debug)]
+struct Full {
+    noise: Temperature,
+    states: States,
 }
 
 impl Modifiers {
-    /// Compile the pinned Overworld schedule and classify all its chains.
+    /// Compile the 105 chains in the lightweight, report-free profile.
+    /// For all 197 chains use [`Self::with_blocks`].
     ///
     /// # Errors
     ///
     /// Rejects malformed schedules, resources or supported provider values.
     pub fn overworld(data: &DataPack) -> Result<Self, Error> {
+        Self::compile(data, None)
+    }
+
+    /// Compile all 197 top-level Overworld placement chains from verified
+    /// resources and the block registry from the same cache.
+    ///
+    /// # Errors
+    ///
+    /// Rejects missing block data, malformed tags and unsupported providers.
+    pub fn with_blocks(data: &DataPack, blocks: &BlockRegistry) -> Result<Self, Error> {
+        Self::compile(data, Some(blocks))
+    }
+
+    fn compile(data: &DataPack, blocks: Option<&BlockRegistry>) -> Result<Self, Error> {
         let schedule = Decoration::overworld(data)?;
         let mut chains = BTreeMap::new();
         for slot in schedule.slots.iter().filter(|s| s.kind == Kind::Feature) {
             let value = data.worldgen("placed_feature", &slot.id)?;
-            chains.insert(slot.id.clone(), Chain::parse(&value, slot.biomes)?);
+            chains.insert(slot.id.clone(), Chain::parse(&value, slot.biomes, blocks)?);
         }
-        Ok(Self { schedule, chains })
+        let full = if let Some(registry) = blocks {
+            Some(Box::new(Full {
+                noise: Temperature::new()?,
+                states: States::load(data, registry)?,
+            }))
+        } else {
+            None
+        };
+        Ok(Self {
+            schedule,
+            chains,
+            full,
+        })
     }
 
     /// The schedule from which to select entries.
@@ -333,7 +409,7 @@ impl Modifiers {
         random.set_seed(entry.seed);
         Traversal {
             chain,
-            masks: &self.schedule.masks,
+            catalog: self,
             context,
         }
         .visit(modifiers, [x, -64, z], random, &mut place)

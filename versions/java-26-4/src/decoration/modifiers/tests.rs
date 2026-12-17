@@ -5,7 +5,7 @@ use super::*;
 use serde_json::json;
 use std::collections::BTreeSet;
 
-struct View<'a>(&'a str);
+struct View<'a>(&'a str, Option<&'a BlockRegistry>);
 
 impl PlacementContext for View<'_> {
     fn biome(&self, [x, y, z]: [i32; 3]) -> Option<&str> {
@@ -20,6 +20,10 @@ impl PlacementContext for View<'_> {
         if phase == 0 {
             return Some(-64);
         }
+        if self.1.is_some() {
+            let water = source == HeightSource::Live(HeightKind::WorldSurface);
+            return Some(if water { 64 + phase % 4 } else { 64 });
+        }
         let base = match source {
             HeightSource::WorldSurfaceWg => 65,
             HeightSource::OceanFloorWg => 55,
@@ -30,6 +34,33 @@ impl PlacementContext for View<'_> {
         };
         Some(base + phase)
     }
+    fn block(&self, [x, y, z]: [i32; 3]) -> Option<StateId> {
+        let band = (x + 5 * z).rem_euclid(12);
+        let name = match y {
+            -64..=59 => match y.rem_euclid(20) {
+                0..=6 => "stone",
+                7 if band % 2 == 0 => "packed_ice",
+                7 => "sulfur",
+                _ => "cave_air",
+            },
+            60..=62 => "stone",
+            63 => match band {
+                0 | 8 => "sand",
+                1 | 7 => "grass_block",
+                2 | 9 => "water",
+                3 => "snow_block",
+                4 => "mud",
+                5 => "podzol",
+                6 => "packed_ice",
+                10 => "sulfur",
+                _ => "magma_block",
+            },
+            64 | 65 if matches!(band, 4 | 11) => "water",
+            64..=319 => "air",
+            _ => "void_air",
+        };
+        self.1?.default_state(name)
+    }
 }
 
 fn example(placement: &Value) -> Modifiers {
@@ -39,7 +70,8 @@ fn example(placement: &Value) -> Modifiers {
             slots: Vec::new(),
             masks: BTreeMap::from([("test".to_owned(), 1), ("minecraft:the_void".to_owned(), 0)]),
         },
-        chains: BTreeMap::from([("placed".to_owned(), Chain::parse(&value, 1).unwrap())]),
+        chains: BTreeMap::from([("placed".to_owned(), Chain::parse(&value, 1, None).unwrap())]),
+        full: None,
     }
 }
 
@@ -67,7 +99,7 @@ fn depth_first_visit_observes_previous_callback() {
             entry(),
             [-1, 0],
             &mut random,
-            &mut View("test"),
+            &mut View("test", None),
             |context, id, at, random| {
                 assert_eq!(id, "configured");
                 calls.push((at, random.next_long()));
@@ -93,11 +125,59 @@ fn unsupported_chains_fail_before_drawing_or_reseeding() {
         entry(),
         [0, 0],
         &mut random,
-        &mut View("test"),
+        &mut View("test", None),
         |_, _, _, _| Ok::<_, Error>(true),
     );
     assert!(matches!(result, Err(Error::Unsupported(_, _))));
     assert_eq!(random.next_long(), control.next_long());
+}
+
+#[test]
+fn threshold_count_uses_fixed_noise_on_both_sides() {
+    let noise = Temperature::new().unwrap();
+    let value = json!({
+        "type":"minecraft:noise_threshold_count", "noise_level": -0.8,
+        "below_noise":0, "above_noise":7
+    });
+    let count = NoiseCount::parse(&value).unwrap();
+    // Java 26.4 Biome.BIOME_INFO_NOISE at the origin of chunk (-256,-251).
+    let (x, z) = (-4096, -4016);
+    assert_eq!(
+        noise
+            .biome_info(f64::from(x) / 200.0, f64::from(z) / 200.0)
+            .to_bits(),
+        0xbf5e_000e
+    );
+    assert_eq!(count.sample(&noise, x, z).unwrap(), 0);
+    assert_eq!(count.sample(&noise, 0, 0).unwrap(), 7);
+}
+
+#[test]
+fn scan_includes_final_target_but_rejects_invalid_start_and_outside_height() {
+    let registry = BlockRegistry::from_report(&json!({
+        "minecraft:air":{"states":[{"id":0,"default":true}]}
+    }))
+    .unwrap();
+    let catalog = example(&json!([]));
+    let mut context = View("test", None);
+    let traversal = Traversal {
+        chain: &catalog.chains["placed"],
+        catalog: &catalog,
+        context: &mut context,
+    };
+    let below = json!({"type":"minecraft:below_heightmap","heightmap":"OCEAN_FLOOR"});
+    let raw = json!({
+        "max_steps": 2, "direction_of_search":"down",
+        "allowed_search_condition":{"type":"minecraft:not","predicate":below},
+        "target_condition":below,
+    });
+    let scan = Scan::parse(&raw, &registry).unwrap();
+    let mut pos = [1, 66, 0];
+    assert!(scan.apply(&traversal, &mut pos).unwrap());
+    assert_eq!(pos, [1, 64, 0]);
+    assert!(!scan.apply(&traversal, &mut pos).unwrap());
+    assert!(!scan.apply(&traversal, &mut [1, 67, 0]).unwrap());
+    assert!(!scan.apply(&traversal, &mut [0, -64, 0]).unwrap());
 }
 
 #[test]
@@ -109,7 +189,7 @@ fn malformed_ranges_and_excessive_repeat_counts_are_rejected() {
             "min_inclusive":{"absolute":42},"max_inclusive":{"below_top":300}}}]),
         json!([{"type":"minecraft:rarity_filter","chance":0}]),
     ] {
-        assert!(Chain::parse(&json!({"feature":"f","placement":list}), 1).is_err());
+        assert!(Chain::parse(&json!({"feature":"f","placement":list}), 1, None).is_err());
     }
 }
 
@@ -118,9 +198,27 @@ fn malformed_ranges_and_excessive_repeat_counts_are_rejected() {
 fn stock_modifiers() {
     let data = DataPack::open(std::env::var_os("CRABGEN_DATA").unwrap()).unwrap();
     let catalog = Modifiers::overworld(&data).unwrap();
-    let names = catalog.schedule().masks.keys().map(String::as_str);
     let transcript =
         std::fs::read_to_string(std::env::var_os("CRABGEN_MODIFIERS").unwrap()).unwrap();
+    assert_eq!(replay(&catalog, None, &transcript), [19, 851, 23155, 105]);
+}
+
+#[test]
+#[ignore = "requires CRABGEN_DATA and CRABGEN_ALL_MODIFIERS from ModifierVectors.java --all"]
+fn stock_all_modifiers() {
+    let data = DataPack::open(std::env::var_os("CRABGEN_DATA").unwrap()).unwrap();
+    let blocks = BlockRegistry::load(&data).unwrap();
+    let catalog = Modifiers::with_blocks(&data, &blocks).unwrap();
+    let transcript =
+        std::fs::read_to_string(std::env::var_os("CRABGEN_ALL_MODIFIERS").unwrap()).unwrap();
+    assert_eq!(
+        replay(&catalog, Some(&blocks), &transcript),
+        [43, 1611, 41215, 197]
+    );
+}
+
+fn replay(catalog: &Modifiers, blocks: Option<&BlockRegistry>, transcript: &str) -> [usize; 4] {
+    let names = catalog.schedule().masks.keys().map(String::as_str);
     let mut lines = transcript.lines().peekable();
     let mut covered = BTreeSet::new();
     let mut counts = [0; 3];
@@ -139,7 +237,7 @@ fn stock_modifiers() {
         while let Some(line) = lines.next_if(|s| s.starts_with("slot ")) {
             let mut fields = line.split_ascii_whitespace().skip(1);
             let id = fields.next().unwrap();
-            let mut view = View(fields.next().unwrap());
+            let mut view = View(fields.next().unwrap(), blocks);
             let configured = fields.next().unwrap();
             let entry = if counts[0] <= 8 {
                 entries.next().unwrap()
@@ -174,6 +272,5 @@ fn stock_modifiers() {
             assert_eq!(entries.next(), None);
         }
     }
-    assert_eq!(covered.len(), 105);
-    assert_eq!(counts, [19, 851, 23155]);
+    [counts[0], counts[1], counts[2], covered.len()]
 }

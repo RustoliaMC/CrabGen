@@ -1,6 +1,99 @@
 //! Value and height providers used by supported placement chains.
 
 use super::{Error, Random, RandomSource, Value};
+use crate::extensions::Temperature;
+
+#[derive(Debug)]
+pub(super) enum NoiseCount {
+    Scaled {
+        factor: f64,
+        offset: f64,
+        ratio: i32,
+    },
+    Threshold {
+        level: f64,
+        below: i32,
+        above: i32,
+    },
+}
+
+impl NoiseCount {
+    pub(super) fn parse(value: &Value) -> Result<Self, Error> {
+        let float = |name: &str| {
+            value[name]
+                .as_f64()
+                .filter(|n| n.is_finite())
+                .ok_or(Error::Field("noise count parameter"))
+        };
+        let count = |name: &str| {
+            let n = integer(&value[name])?;
+            if (0..=256).contains(&n) {
+                Ok(n)
+            } else {
+                Err(Error::Field("noise count"))
+            }
+        };
+        if value["type"] == "minecraft:noise_threshold_count" {
+            return Ok(Self::Threshold {
+                level: float("noise_level")?,
+                below: count("below_noise")?,
+                above: count("above_noise")?,
+            });
+        }
+        let factor = float("noise_factor")?;
+        let offset = if value.get("noise_offset").is_some() {
+            float("noise_offset")?
+        } else {
+            0.0
+        };
+        if factor < 1.0 || offset.abs() > 1.0 {
+            return Err(Error::Field("noise factor or offset"));
+        }
+        Ok(Self::Scaled {
+            factor,
+            offset,
+            ratio: count("noise_to_count_ratio")?,
+        })
+    }
+
+    pub(super) fn limit(&self) -> i32 {
+        match *self {
+            Self::Scaled { .. } => 512,
+            Self::Threshold { above, below, .. } => above.max(below),
+        }
+    }
+
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "Java converts the rounded count to int"
+    )]
+    pub(super) fn sample(&self, source: &Temperature, x: i32, z: i32) -> Result<i32, Error> {
+        let field =
+            |factor| f64::from(source.biome_info(f64::from(x) / factor, f64::from(z) / factor));
+        let count = match *self {
+            Self::Scaled {
+                factor,
+                offset,
+                ratio,
+            } => ((field(factor) + offset) * f64::from(ratio)).ceil() as i32,
+            Self::Threshold {
+                level,
+                below,
+                above,
+            } => {
+                if field(200.0) < level {
+                    below
+                } else {
+                    above
+                }
+            }
+        };
+        if count > self.limit() {
+            return Err(Error::Field("noise count limit"));
+        }
+        Ok(count.max(0))
+    }
+}
 
 pub(super) fn integer(value: &Value) -> Result<i32, Error> {
     value

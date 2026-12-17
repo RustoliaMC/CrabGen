@@ -1,5 +1,5 @@
 // Java Edition 26.4 placement modifier traversal without block writes.
-// Usage: ModifierVectors NEW_OUTPUT_FILE
+// Usage: ModifierVectors NEW_OUTPUT_FILE [--all]
 import com.mojang.serialization.MapCodec;
 import java.io.BufferedWriter;
 import java.io.IOException;
@@ -32,6 +32,8 @@ import net.minecraft.world.level.biome.MobSpawnSettings;
 import net.minecraft.world.level.biome.MultiNoiseBiomeSource;
 import net.minecraft.world.level.biome.MultiNoiseBiomeSourceParameterLists;
 import net.minecraft.world.level.chunk.ChunkGenerator;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
@@ -66,9 +68,10 @@ class ModifierVectors {
         }
     }
 
-    private static int height(Heightmap.Types type, int x, int z) {
+    private static int height(Heightmap.Types type, int x, int z, boolean withBlocks) {
         int phase = Math.floorMod(7 * x + 5 * z, 31);
         if (phase == 0) return -64;
+        if (withBlocks) return type == Heightmap.Types.WORLD_SURFACE ? 64 + phase % 4 : 64;
         return switch (type) {
             case WORLD_SURFACE_WG -> 65 + phase;
             case WORLD_SURFACE -> 58 + phase + phase % 4;
@@ -79,10 +82,40 @@ class ModifierVectors {
         };
     }
 
+    // Horizontal strips of supporting surfaces, pools and cave layers.
+    // Deliberately artificial so the same view is easy to replay in Rust.
+    private static BlockState state(BlockPos pos) {
+        int y = pos.getY();
+        int band = Math.floorMod(pos.getX() + 5 * pos.getZ(), 12);
+        if (y < -64 || y > 319) return Blocks.VOID_AIR.defaultBlockState();
+        if (y >= 64) {
+            if (y <= 65 && (band == 4 || band == 11)) return Blocks.WATER.defaultBlockState();
+            return Blocks.AIR.defaultBlockState();
+        }
+        if (y == 63) return (switch (band) {
+            case 0, 8 -> Blocks.SAND;
+            case 1, 7 -> Blocks.GRASS_BLOCK;
+            case 2, 9 -> Blocks.WATER;
+            case 3 -> Blocks.SNOW_BLOCK;
+            case 4 -> Blocks.MUD;
+            case 5 -> Blocks.PODZOL;
+            case 6 -> Blocks.PACKED_ICE;
+            case 10 -> Blocks.SULFUR;
+            default -> Blocks.MAGMA_BLOCK;
+        }).defaultBlockState();
+        if (y >= 60) return Blocks.STONE.defaultBlockState();
+        return (switch (Math.floorMod(y, 20)) {
+            case 0, 1, 2, 3, 4, 5, 6 -> Blocks.STONE;
+            case 7 -> band % 2 == 0 ? Blocks.PACKED_ICE : Blocks.SULFUR;
+            default -> Blocks.CAVE_AIR;
+        }).defaultBlockState();
+    }
+
     // Stock BiomeFilter looks for the *recording* feature, so supply a
     // temporary biome containing it whenever the real biome contains the
     // corresponding original. No global registry or stock feature is mutated.
-    private static WorldGenLevel view(Holder<Biome> member, Holder<Biome> outside, PlacedFeature probe) {
+    private static WorldGenLevel view(Holder<Biome> member, Holder<Biome> outside, PlacedFeature probe,
+                                      boolean withBlocks) {
         var settings = new BiomeGenerationSettings.PlainBuilder().addFeature(0, Holder.direct(probe)).build();
         var accepted = Holder.direct(new Biome.BiomeBuilder()
                 .temperature(0.5f).downfall(0.5f).specialEffects(member.value().getSpecialEffects())
@@ -91,7 +124,13 @@ class ModifierVectors {
                 new Class<?>[] {WorldGenLevel.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "getMinY" -> -64;
                     case "getHeight" -> args == null ? 384 :
-                            height((Heightmap.Types) args[0], (int) args[1], (int) args[2]);
+                            height((Heightmap.Types) args[0], (int) args[1], (int) args[2], withBlocks);
+                    case "getBlockState" -> state((BlockPos) args[0]);
+                    case "getFluidState" -> state((BlockPos) args[0]).getFluidState();
+                    case "isOutsideBuildHeight", "isInsideBuildHeight" -> {
+                        int y = args[0] instanceof BlockPos pos ? pos.getY() : (int) args[0];
+                        yield method.getName().equals("isOutsideBuildHeight") == (y < -64 || y > 319);
+                    }
                     case "getBiome" -> {
                         var pos = (BlockPos) args[0];
                         yield (pos.getX() + 3 * pos.getY() - pos.getZ()) % 5 == 1 ? outside : accepted;
@@ -129,7 +168,8 @@ class ModifierVectors {
     }
 
     public static void main(String[] args) throws Exception {
-        if (args.length != 1) throw new IllegalArgumentException("Expected a new output path");
+        boolean all = args.length == 2 && "--all".equals(args[1]);
+        if (args.length != 1 && !all) throw new IllegalArgumentException("Expected a new output path [--all]");
         SharedConstants.tryDetectVersion();
         if (!"26.4".equals(SharedConstants.getCurrentVersion().id())) {
             throw new IllegalArgumentException("Expected vanilla 26.4");
@@ -150,18 +190,18 @@ class ModifierVectors {
         for (int step = 0; step < sorted.size(); step++) {
             var data = sorted.get(step);
             for (var original : data.features()) {
-                if (!original.placement().stream().allMatch(ModifierVectors::supported)) continue;
+                if (!all && !original.placement().stream().allMatch(ModifierVectors::supported)) continue;
                 var member = order.stream().filter(b -> b.value().getGenerationSettings()
                         .hasFeature(original)).findFirst().orElseThrow();
                 var recorder = new Recorder();
                 var probe = new PlacedFeature(Holder.direct(recorder), original.placement());
-                var placer = new FeaturePlacer(view(member, outside, probe), generator);
+                var placer = new FeaturePlacer(view(member, outside, probe, all), generator);
                 cases.add(new Case(features.getKey(original).toString(), step,
                         data.indexMapping().applyAsInt(original), member.unwrapKey().orElseThrow().identifier().toString(),
                         original.feature().unwrapKey().orElseThrow().identifier().toString(), probe, placer, recorder));
             }
         }
-        if (cases.size() != 105) throw new AssertionError("Unexpected feature count " + cases.size());
+        if (cases.size() != (all ? 197 : 105)) throw new AssertionError("Unexpected count " + cases.size());
         Set<String> hit = new HashSet<>();
         try (var out = Files.newBufferedWriter(Path.of(args[0]), StandardOpenOption.CREATE_NEW)) {
             for (long[] point : new long[][] {
