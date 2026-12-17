@@ -9,7 +9,7 @@ for another ticket or runs game ticks.
 
 | Release | DataVersion | Queryable graph | Executable through this API |
 | --- | --- | --- | --- |
-| [26.3](../../versions/java-26-3/src/profile.rs) | 5023 | Fresh generation from empty to full | Normal Overworld quart biomes and carved terrain without structures |
+| [26.3](../../versions/java-26-3/src/profile.rs) | 5023 | Fresh generation from empty to full | Normal Overworld quart biomes and carved terrain, with or without structure influences. Starts and references for all 18 sets. Limited activation. |
 | [26.4](../../versions/java-26-4/src/profile.rs) | 5136 | Fresh generation including noise biomes | Normal Overworld noise biomes. The standalone generator still uses its [26.4 provider](../../versions/java-26-4/src/lib.rs) directly. |
 
 Both features are enabled by default. An external consumer can pin a
@@ -52,6 +52,39 @@ missing reports or an unknown profile fails before generation.
    Apply the result only once. The returned terrain has no decoration,
    lighting, population, activation or storage effects. A host still needs
    to supply these stages before delivery.
+
+## Generating with structure starts
+
+For a normal fresh Java 26.3 world with structures enabled, use
+[`World::normal_overworld_with_structures`](../../crates/crabgen-engine/src/world/structures.rs).
+This binds the same climate graph to the terrain and structure providers.
+It enables layout and density contributions. Placing structure blocks and
+populating entities still belong to later stages.
+
+1. Use `position.start_window()?` to enumerate the 17 × 17 owner square.
+   Call `world.structure_starts(owner)?` on misses. Retain empty results,
+   which distinguish completed owners from missing ones. Independent
+   workers can query the same immutable world. Cache by binding and
+   position, with eviction controlled by the host.
+2. Supply all 289 borrowed `StartChunk` values in window order, X fastest,
+   to `world.structure_references(position, &owners)?`. The result owns
+   packed reference lists and a reusable density sampler. Neighboring
+   targets can share 272 of the 289 start results on a one-chunk move.
+3. Use `worker.terrain_with_references(position, quarts.each_ref(), &links)?`
+   for supplied quart volumes or
+   `worker.fresh_terrain_with_references(position, &links)?` for a fresh
+   isolated request. Both enforce world identity and position. The
+   structure-free methods reject a missing reference stage in this mode.
+4. Keep `StartChunk::starts()` for later placement and serialization. A
+   successful terrain result alone contains neither structure blocks nor a
+   complete chunk record. Recheck the host's live dependencies on commit.
+
+With multiple terrain-adjusting IDs, the default method returns an
+ambiguity error. The [observed Java order](selected-structures-26.3.md#mixed-adjustments)
+varied between processes. `structure_references_in_order` accepts an
+observed traversal and checks for omitted, duplicate and unrelated IDs.
+The lexicographic order of the map from `References::entries()` has no
+meaning for density calculations.
 
 ## Fields at the host boundary
 
@@ -111,3 +144,26 @@ features. With nine caller-supplied volumes, both 98,304-block arrays matched
 the stock pilot and negative captures. The results carried 11 and 14 ordered
 updates respectively. This also checks that combining JSON features with
 the host does not change these two terrain samples.
+
+### Structure stage checks
+
+Prepare the [trial chambers](structures-26.3.md) and
+[mixed targets](selected-structures-26.3.md#mixed-adjustments) first.
+Set each variable to the directory containing the corresponding capture.
+
+```powershell
+$env:CRABGEN_DATA_263 = (Resolve-Path test/runs/data-dev/26.3).Path
+$env:CRABGEN_STRUCTURES_263 = (Resolve-Path test/runs/live263/structures-repeat).Path
+$env:CRABGEN_MIXED_263 = (Resolve-Path test/runs/live263/mixed-both).Path
+cargo test --locked --release -p crabgen-engine --no-default-features --features java-26-3 --test structures -- --include-ignored --test-threads=1
+```
+
+The [engine checks](../../crates/crabgen-engine/tests/structures.rs)
+covered two adjacent trial-chamber targets and one mixed target. Their
+595 unique owner coordinates produced six starts with 996 child pieces
+and five links. Two workers per target compared both entry points with
+stock at all 294,912 terrain cells, including both biome representations,
+heightmaps, flags and ordered updates. The tests reject incomplete windows,
+swapped and foreign inputs, omitted reference stages and invalid supplied
+traversals. This is an engine test. Rustolia's structure-enabled path
+still uses its original provider.
