@@ -33,7 +33,7 @@ offline on **Windows and Linux x86-64**. Server-specific exports are
 | Encoding partial section fields and postprocessing requests | [Terrain records](terrain-records.md) |
 | Creating a new world's settings | [Fresh metadata](fresh-save.md) |
 | Multiple worlds, command workflows, recovery and local IPC | [Job management](job-management.md) |
-| Parallel generation inside one world and dimension | [Single-world scheduling](generation-pipeline.md#parallel-generation-within-one-world) |
+| Parallel generation inside one world and dimension | [Shared CPU pool](scheduler.md), [traversal](traversal.md) and [single-world scheduling](generation-pipeline.md#parallel-generation-within-one-world) |
 | Selection, traversal, neighborhood dependencies and stage ordering | [Generation pipeline](generation-pipeline.md) |
 | Measurement, fairness, memory and realistic workloads | [Performance plan](performance.md) |
 | Running the current black-box tests and qualifying the release | [Testing guide](testing.md) |

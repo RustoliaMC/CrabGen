@@ -4,6 +4,7 @@ pub mod palette;
 pub mod profile;
 pub mod save;
 pub mod seed;
+pub mod traversal;
 
 use std::{fmt, ops::RangeInclusive};
 
