@@ -75,7 +75,7 @@ The stock 26.3 `BiomeManager` sums the squared Z, Y and X distances in that
 order. The cached 26.4 resolver sums X, Y and Z. The difference can change
 the winning quart after floating-point rounding. At seed 0 and block
 (172568, 52, 292), direct stock 26.3 selected (43141, 13, 73). The cached
-26.4 path selects (43142, 13, 73). Use `BiomeZoom::java_26_3(seed)` for
+26.4 path selects (43142, 12, 73). Use `BiomeZoom::java_26_3(seed)` for
 the direct path. `BiomeZoom::new(seed)` retains the cached 26.4 behavior.
 `Biomes::with_preset` chooses the correct implementation from the verified
 release.

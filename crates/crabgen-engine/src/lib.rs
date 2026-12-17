@@ -26,6 +26,17 @@
 //! [`Worker::fresh_terrain`] evaluates the dependencies internally when
 //! a request has no saved inputs. Neither method decorates, activates or
 //! persists its output. Check the holder and input revisions before installing.
+//!
+//! For a host feature filter, retain the resolver for the matching release.
+//! The two releases can select different quarts at a near tie.
+//!
+//! ```
+//! use crabgen_engine::BiomeZoom;
+//!
+//! let at = [172_568, 52, 292];
+//! assert_eq!(BiomeZoom::java_26_3(0).source(at), [43_141, 13, 73]);
+//! assert_eq!(BiomeZoom::new(0).source(at), [43_142, 12, 73]);
+//! ```
 
 /// Java 26.3 postprocessing for fresh Overworld inputs, before host tick execution.
 #[cfg(feature = "java-26-3")]
@@ -60,6 +71,7 @@ pub use crabgen_data::{
     blocks::{BlockRegistry, StateId},
 };
 pub use crabgen_worldgen::{
+    biome::BiomeZoom,
     biomes::{BiomeId, Biomes},
     heightmaps::{Heightmaps, Kind},
 };
