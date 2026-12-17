@@ -1,9 +1,11 @@
-# Java 26.3 selected structure starts
+# Java 26.3 normal Overworld structure starts
 
 The [normal Overworld provider](../../versions/java-26-3/src/structures.rs)
-combines the sets listed in `SUPPORTED_SETS`. These are the independently
-tested families. Live status advancement also requires every other
-applicable vanilla structure set, plus its placement and eligibility checks.
+combines all 18 sets listed in `SUPPORTED_SETS`. The release test
+independently enumerates the structure sets with at least one permitted
+Overworld biome and checks registration. This API generates unplaced
+starts, reference arrays and terrain inputs. A live caller must also supply
+complete neighborhoods and resolve mixed traversal order.
 
 ## Queries
 
@@ -147,6 +149,17 @@ treasure child is still a single point at local (9, 90, 9). Igloos and
 wrecks also start at Y 90 before placement. The two ship variants retain
 separate pools of 20 submerged and 11 beached templates.
 
+## Woodland mansions
+
+The [26.3 selector](../../versions/java-26-3/src/structures/mansions.rs)
+uses the triangular grid with spacing 80, separation 20 and salt 10387319.
+At local X and Z seven the [shared layout](../../crates/crabgen-worldgen/src/mansions.rs)
+draws a rotation and samples four terrain columns five blocks apart.
+The lowest surface must reach Y 60 and the final biome must qualify.
+The same stream generates corridors and rooms for each floor, then
+assembles the exterior and interior templates in order. The transformed
+piece boxes determine the reference bounds without terrain adjustment.
+
 ## Replay
 
 Capture the three [original controls](structures-26.3.md) first.
@@ -287,6 +300,7 @@ future mixed traversals.
 .venv/Scripts/python.exe -B test/vanilla/live263_structures.py --out test/runs/live263/remaining --cases treasure temple jungle igloo hut ship beached mansion mansion_alt mansion_rejected --data test/runs/data-dev/26.3
 $env:CRABGEN_REMAINING_263 = (Resolve-Path test/runs/live263/remaining).Path
 cargo test --locked --release -p crabgen-java-26-3 --test structures scattered_halos -- --ignored --nocapture
+cargo test --locked --release -p crabgen-java-26-3 --test structures mansion_halos -- --ignored --nocapture
 ```
 
 The seven scattered targets cover treasure, both pyramid types, a
@@ -296,18 +310,25 @@ igloo selected a top without a basement. The ship and beach targets
 exercise six links per ship type. These targets also match all density,
 terrain and biome fields and 284 marks.
 
+The mansion starts at (390679, −1089234) and (1314733, 1010426) had
+565 and 415 children respectively. Seed 12345 also nominated
+(273080, −377790), which produced no mansion. All three controls matched
+their owner halos, 18 mansion links, terrain fields and 424 marks.
+
 ### Combined result
 
-With the five capture directories set above, run all eight checks together.
+With the five capture directories set above, run all ten checks together.
 
 ```powershell
 cargo test --locked --release -p crabgen-java-26-3 --test structures -- --ignored --nocapture
 ```
 
-Across 39 target chunks, the comparison covered 13,737 owner positions
-and 345 reference queries, including repeated coordinates. It matched
-126 supported starts with 12,174 children, 386 links, all 3,833,856
-structure density samples and all 3,833,856 terrain cells. There were
-142,275 nonzero structure density samples and 1,235 marks on 1,225
-distinct cells counted per target. This covers seventeen normal Overworld
-sets and does not establish full structure placement or live status parity.
+Across 42 target chunks, the comparison covered 14,820 owner positions
+and 372 reference queries, including repeated coordinates. It matched
+all 134 starts with 13,881 children, 422 links, all 4,128,768 structure
+density samples and all 4,128,768 terrain cells. There were 142,275
+nonzero structure density samples and 1,659 marks on 1,649 distinct cells
+counted per target. The test compares the complete stock owner and
+reference maps. All 18 normal Overworld sets appear in the captures.
+The sampled variants do not exhaust the registry. Later block placement
+and live status advancement require separate comparisons.

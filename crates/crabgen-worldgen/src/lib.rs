@@ -16,6 +16,7 @@ pub mod density;
 pub mod extensions;
 pub mod heightmaps;
 pub mod jigsaw;
+pub mod mansions;
 pub mod material;
 pub mod mineshaft;
 pub mod monument;
