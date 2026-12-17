@@ -11,16 +11,18 @@ repository root, replace `crabgen` with `cargo run --locked --`. See the
 
 | Invocation | Result |
 |---|---|
-| `crabgen plan <side> [<center-x> <center-z>]` | Calculate the inclusive chunk ranges and total count. |
-| `crabgen`, `crabgen -h`, `crabgen --help` | Print usage and a planning example. |
+| `crabgen plan <side> [<center-x> <center-z>] [options]` | Calculate inclusive chunk ranges and total count, optionally with world settings. |
+| `crabgen versions` | List recognized Minecraft versions, save data versions and supported operations. |
+| `crabgen`, `crabgen -h`, `crabgen --help` | Print usage and available commands. |
+| `crabgen plan --help` | Print planning options and an example. |
 | `crabgen -V`, `crabgen --version` | Print the CrabGen application version. |
 
-Use help and version options directly after `crabgen`. In the syntax above,
-angle brackets mark values to supply and square brackets mark an optional pair.
+In the syntax above, angle brackets mark values to supply and square brackets
+mark optional arguments. Use `--version` for the application version.
 
 ## plan
 
-The arguments are positional. Enter whole numbers without thousands separators.
+Enter distances and coordinates as whole numbers without thousands separators.
 
 | Argument | Required | Meaning |
 |---|---|---|
@@ -31,6 +33,38 @@ The arguments are positional. Enter whole numbers without thousands separators.
 Supply both center coordinates or omit both. On each axis, the first block is
 `center - floor(side / 2)` and the last is `first + side - 1`. All selected
 blocks must be within −29,999,984 through 29,999,983 inclusive.
+
+### Plan a specific world
+
+For coverage alone, omit all options. To include world settings, choose one
+of `--seed` or `--random-seed`. All other world options require that choice.
+
+| Option | Meaning |
+|---|---|
+| `--seed <value>` | Signed 64-bit number including zero, or text. Quote spaces. Use `--seed=-example` for text starting with a dash. |
+| `--random-seed` | Choose a fresh signed 64-bit seed and print it. Reuse the number with `--seed` to repeat the plan. |
+| `--game-version <version>` | Exact game version, currently `26.4` (default). |
+| `--dimension <name>` | `overworld` (default), `nether` or `end`. Coordinates are local to the selected dimension. |
+| `--preset <name>` | Overworld preset for the save, even when planning another dimension. Choose `normal` (default), `large_biomes`, `amplified` or `superflat`. |
+| `--no-structures` | Disable structures in the plan. Enabled by default. |
+
+Java 26.4 trims leading and trailing characters through U+0020. Blank input
+selects a random seed. Non-numeric input and numbers outside the signed
+64-bit range use Java's signed string hash. Only the resolved seed is printed.
+
+```sh
+crabgen plan 512 16384 16384 --seed 12345
+```
+
+The standard coverage report is followed by
+
+```text
+Java 26.4 (DataVersion 5136)
+Seed 12345    Dimension overworld
+Overworld preset normal    Structures true
+```
+
+The plan stays in memory. It does not create a save or start a job.
 
 ### Plan a square around the origin
 
@@ -66,7 +100,7 @@ the X boundary at zero, so the selection touches two chunks.
 
 | Exit code | Meaning | Stream |
 |---|---|---|
-| `0` | Plan, help or version printed successfully. | Standard output |
+| `0` | Plan, help or version information printed successfully. | Standard output |
 | `2` | Unknown command, missing or invalid arguments, or out-of-bounds selection. | Standard error |
 
 For example, `crabgen plan 0` exits with code 2 and prints

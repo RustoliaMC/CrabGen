@@ -2,7 +2,8 @@
 
 **Goal for 1.0.0.** An independent Rust consumer can read, write, inspect and
 compact Anvil region files without a generation engine, CLI, GUI, Minecraft
-installation or server. The proposed package name is `crabgen-anvil`.
+installation or server. The [current crate](../../crates/crabgen-anvil/README.md)
+supports reading and fresh writes. Editing and recovery are planned.
 See the [architecture](architecture.md) for its place in CrabGen.
 
 ## Package boundary

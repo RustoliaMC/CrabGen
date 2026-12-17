@@ -13,15 +13,15 @@ There are no Rust-generated worlds or measured Rust generation rates yet.
 | ID | Capability | Status | Milestones | Evidence needed to close |
 |---|---|---|---|---|
 | W1 | Create a complete vanilla save | Unimplemented | P04, P11 | Stock 26.4 opens, saves, reopens and generates adjacent terrain without replacing finished chunks. Conflicting paths remain unchanged. |
-| W2 | Numeric, text and random seeds | Unimplemented | P01, P08 | Signed limits, zero, text including Unicode and a persisted random seed reproduce after restart. |
-| W3 | Three dimensions and four Overworld presets | Unimplemented | P08–P11 | Verify each supported profile, independent dimension sizes, spawn and portals across vanilla reloads. |
+| W2 | Numeric, text and random seeds | Partial | P01, P08 | [Seed tests](../../src/seed.rs) and [CLI replay](../../tests/planning.rs) cover numeric limits, zero, Unicode and random selection. Persist resolved seeds with jobs and verify restart. |
+| W3 | Three dimensions and four Overworld presets | Partial | P01, P08–P11 | [Plan settings](../../src/profile.rs) recognize these inputs. Verify generation, independent dimension sizes, spawn and portals across vanilla reloads. |
 | W4 | Standard world creation settings | Unimplemented | P04, P11 | Change each setting, check saved values and observable effects, reject conflicting combinations. |
 | W5 | Same-version expansion and skipping | Unimplemented | P04, P11 | Preserve pre-existing edits, handle supported partial neighbors and prove idempotence on repeat. |
-| W7 | Compatibility checks | Unimplemented | P01, P04 | Wrong version, unsupported content, ambiguous layout, live save or blending requirement rejected without mutation. |
+| W7 | Compatibility checks | Partial | P01, P04 | [Plan tests](../../tests/planning.rs) reject unknown versions, dimensions and presets. Reject unsupported content, ambiguous layout, live save or blending before mutation. |
 | S1 | Nine selection shapes | Partial | P06 | [Square planner](../../src/lib.rs) exists. Match exact coordinate fixtures for all shapes. |
 | S2 | Units, size forms, anchors and adjustments | Partial | P06 | CLI accepts side and center. Verify radius equivalence, X/Z radii, corners, spawn, border, expansion and contraction. |
 | S3 | Membership and one traversal | Partial | P06, P07 | Validate negative bounds, clipped masks, exact counts, no duplicates and unchanged membership across queue orders. |
-| S4 | Read-only planning and estimates | Partial | P06, P12 | Existing [plan command](../user-guide/commands.md) reports ranges and totals. Add effective inputs, remaining work, time and storage estimates with uncertainty. |
+| S4 | Read-only planning and estimates | Partial | P06, P12 | [Seeded plans](../user-guide/commands.md#plan-a-specific-world) report ranges, totals and world settings. Add remaining work, time and storage estimates with uncertainty. |
 | J1 | Multiple jobs and worlds | Unimplemented | P07 | Two worlds and a second dimension make concurrent progress with one pool. Conflicting writers are excluded. |
 | J2 | Lifecycle and recovery | Unimplemented | P07, P11 | Pause, restart, resume, cancel, duplicate and view history. Recover each injected failure exactly once. |
 | J3 | Resource management | Unimplemented | P07, P13 | Enforce limits, exercise compression choices, apply backpressure and pause before exhausting disk. |

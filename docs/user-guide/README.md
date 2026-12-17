@@ -25,6 +25,10 @@ Chunk X 1008..=1039    Chunk Z 1008..=1039
 Both range endpoints count. The example spans 32 chunks along each axis.
 Minecraft and Java are unnecessary for these calculations.
 
+To include the same seed and world settings as the vanilla pilot, run
+`cargo run --locked -- plan 512 16384 16384 --seed 12345`. Use
+`cargo run --locked -- versions` to check which game versions are recognized.
+
 To build a standalone executable, run `cargo build --release --locked`.
 Use the executable directly on Windows in PowerShell
 

@@ -26,7 +26,8 @@ Chunk X 1008..=1039    Chunk Z 1008..=1039
 
 Both endpoints count, so this square spans 32 chunks on each axis. A chunk
 counts even if the square touches just one block in it. Omit both center
-coordinates to plan around the origin.
+coordinates to plan around the origin. Add `--seed 12345` for the world
+settings used by the vanilla pilot, or `--random-seed` for a fresh number.
 
 See the [user guide](docs/user-guide/README.md) for build instructions and
 the [command reference](docs/user-guide/commands.md) for limits and examples.

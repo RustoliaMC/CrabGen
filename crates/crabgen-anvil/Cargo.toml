@@ -1,0 +1,18 @@
+[package]
+name = "crabgen-anvil"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+repository = "https://github.com/RustoliaMC/CrabGen"
+description = "Read, inspect and create Minecraft Anvil region files in safe Rust"
+
+[lints]
+workspace = true
+
+[dependencies]
+flate2 = "1.1"
+lz4_flex = { version = "0.14", default-features = false, features = ["std", "safe-encode", "safe-decode", "checked-decode"] }
+xxhash-rust = { version = "0.8", features = ["xxh32"] }
+
+[dev-dependencies]
+tempfile = { version = "3", default-features = false }

@@ -1,0 +1,13 @@
+[package]
+name = "crabgen-worldgen"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+description = "Deterministic Java Edition world generation primitives for CrabGen"
+publish = false
+
+[dependencies]
+md5 = { version = "0.8.1", default-features = false }
+
+[lints]
+workspace = true
