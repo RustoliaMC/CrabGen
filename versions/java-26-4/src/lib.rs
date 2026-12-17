@@ -23,6 +23,7 @@ pub mod light;
 pub mod lush;
 pub mod magma;
 pub mod mansions;
+pub mod marine_blocks;
 pub mod material;
 pub mod mineshaft;
 pub mod mineshaft_blocks;

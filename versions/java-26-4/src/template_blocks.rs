@@ -4,6 +4,7 @@
 //! for their distinct palette streams, clipping and liquid rules.
 
 mod catalog;
+mod marine;
 mod placement;
 mod shapes;
 #[cfg(test)]
@@ -74,6 +75,17 @@ pub enum Error {
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum Effect {
+    /// Supply a chest loot table from a shipwreck or ocean ruin marker.
+    Loot {
+        /// Absolute chest position.
+        at: Pos,
+        /// Namespaced stock loot table.
+        table: &'static str,
+        /// Signed seed from the current decoration slot.
+        loot_seed: i64,
+    },
+    /// Spawn a persistent drowned at the horizontal block center.
+    Drowned(Pos),
     /// Schedule a normal priority fluid update.
     FluidTick {
         /// Fluid position.
@@ -264,6 +276,10 @@ pub struct Prepared {
 }
 
 impl Prepared {
+    pub(crate) fn state_info(&self, id: StateId) -> Result<states::Info, Error> {
+        Ok(self.catalog.states.get(id)?)
+    }
+
     /// Prepare several templates in input order with one shared block catalog.
     ///
     /// # Errors
