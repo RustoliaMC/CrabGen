@@ -50,6 +50,8 @@ pub mod poi;
 pub mod population;
 pub mod population_rules;
 pub mod portals;
+mod profile;
+pub use profile::PROFILE;
 pub mod postprocess;
 pub mod relic_blocks;
 pub mod rooms;

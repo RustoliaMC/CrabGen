@@ -2,9 +2,9 @@
 
 **Primary target · Minecraft Java Edition 26.3 · Windows and Linux x86-64**
 
-This specification defines the 1.0.0 requirements. The current build has a
-26.4 provider. Keep its capabilities and regression tests while developing
-26.3. The [feature matrix](feature-matrix.md) records evidence by version.
+This specification defines the 1.0.0 requirements. The standalone generator targets
+26.4. Keep its capabilities and regression tests while extending the
+[26.3 engine](engine.md). The [feature matrix](feature-matrix.md) records evidence by version.
 The [command reference](../user-guide/commands.md) describes what runs today.
 
 ## Release promise

@@ -5,6 +5,7 @@ pub mod climate;
 pub mod noise;
 pub mod random;
 pub mod spline;
+pub mod stage;
 pub mod upscale;
 
 pub mod aquifer;

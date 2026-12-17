@@ -3,7 +3,7 @@
 
 #![cfg(test)]
 
-#[path = "live_terrain/stock.rs"]
+#[path = "../../../test/vanilla/live263_stock.rs"]
 mod stock;
 
 use crabgen_data::DataPack;

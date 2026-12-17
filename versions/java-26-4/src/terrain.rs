@@ -32,6 +32,12 @@ impl Terrain {
         terrain::Terrain::with_preset(data, seed, preset).map(Self)
     }
 
+    /// Hand the verified terrain binding to the in-memory stage runner.
+    #[must_use]
+    pub fn into_terrain(self) -> terrain::Terrain {
+        self.0
+    }
+
     /// Signed world seed.
     #[must_use]
     pub const fn seed(&self) -> i64 {

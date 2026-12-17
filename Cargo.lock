@@ -510,6 +510,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "crabgen-engine"
+version = "0.1.0"
+dependencies = [
+ "crabgen-data",
+ "crabgen-java-26-3",
+ "crabgen-java-26-4",
+ "crabgen-worldgen",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "crabgen-java-26-3"
+version = "0.1.0"
+dependencies = [
+ "crabgen-data",
+ "crabgen-worldgen",
+]
+
+[[package]]
 name = "crabgen-java-26-4"
 version = "0.1.0"
 dependencies = [

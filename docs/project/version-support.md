@@ -1,9 +1,11 @@
 # Vanilla versions and save compatibility
 
-**Primary target** · Java 26.3 (DataVersion 5023). **Existing provider** ·
+**Primary target** · Java 26.3 (DataVersion 5023). **Standalone provider** ·
 Java 26.4 (5136). Keep the 26.4 implementation and its fixtures separate
 from new 26.3 evidence. Qualify Windows and Linux x86-64 independently.
-Keep the [Anvil library](anvil-library.md) independent of game versions.
+The [engine](engine.md) exposes the first 26.3 terrain operations. No 26.3
+save writer is available yet. Keep the [Anvil library](anvil-library.md)
+independent of game versions.
 
 ## Vanilla save qualification
 

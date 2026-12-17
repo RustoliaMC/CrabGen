@@ -114,6 +114,12 @@ impl Biomes {
         &self.router
     }
 
+    /// Namespaced keys in local ID order. A host can map these once at
+    /// world initialization and index the result with [`BiomeId::index`].
+    pub fn names(&self) -> impl ExactSizeIterator<Item = &str> {
+        self.names.iter().map(String::as_str)
+    }
+
     /// Resolve a local identifier to its namespaced registry key.
     #[must_use]
     pub fn name(&self, id: BiomeId) -> Option<&str> {

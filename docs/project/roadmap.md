@@ -35,6 +35,10 @@ of those work areas used by the test.
 Neither this extraction nor the offline 26.3 save pipeline blocks the first
 Rustolia request.
 
+[Engine checks](engine.md#verification) cover the first stage contract and
+[stock terrain comparisons](terrain-26.3.md) cover fresh, structure-free
+terrain. Host mapping, live requests and persistence need separate checks.
+
 ### First 26.3 comparison
 
 Reuse the coordinates of the [26.4 pilot](vanilla-26.4.md). Generate fresh

@@ -1,0 +1,14 @@
+[package]
+name = "crabgen-java-26-3"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+description = "Java Edition 26.3 generation provider for CrabGen"
+publish = false
+
+[dependencies]
+crabgen-data = { path = "../../crates/crabgen-data" }
+crabgen-worldgen = { path = "../../crates/crabgen-worldgen" }
+
+[lints]
+workspace = true

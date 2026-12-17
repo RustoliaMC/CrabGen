@@ -27,7 +27,7 @@ resolves the probe's 67 biome IDs by name. Local biome IDs depend on the
 provider's climate table and must never cross the boundary as raw indices.
 
 Each case uses one seeded terrain worker and a separate quart sampler.
-The [streaming reader](../../crates/crabgen-worldgen/tests/live_terrain/stock.rs)
+The [streaming reader](../../test/vanilla/live263_stock.rs)
 checks the header, count, seeds, positions and end of each file. It only
 holds one expected chunk at a time. Across the four cases the test compares
 all of the following with exact equality.
