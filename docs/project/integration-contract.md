@@ -23,14 +23,14 @@ release, generator or algorithm on a failed invocation.
 ## Installation and binding
 
 Use one direct dependency. Pin a full commit and retain the Cargo lockfile.
-For the first local build, use the same checkout as the
-[reference consumer](engine.md#reference-consumer). For a deployment use
-the full hash from the [validated pair](#revision-evidence) as the Git
-revision in place of the path. Never follow a moving branch in production.
+The following revision includes the engine API and
+[reference consumer](engine.md#reference-consumer) used for the first
+[isolated Rustolia qualification](contract-validation-26.3.md).
 
 ```toml
 [dependencies.crabgen-engine]
-path = "../CrabGen/crates/crabgen-engine"
+git = "https://github.com/RustoliaMC/CrabGen.git"
+rev = "cab770c45538435ad8005f3182e1f5966b0cc81d"
 default-features = false
 features = ["java-26-3"]
 ```
@@ -480,19 +480,19 @@ CrabGen owns version-specific generation algorithms and prerequisites.
 Rustolia owns tickets, priorities, workers, region concurrency, callbacks
 and plugin edits, simulation, live entity activation, networking, registry
 translation and persistence. Current exceptions on the
-[audited Rustolia branch](https://github.com/RustoliaMC/Rustolia/tree/4f3c5e7fd63f5a49683acb8dff5b8b4cc21fa626/src)
+[audited Rustolia branch](https://github.com/RustoliaMC/Rustolia/tree/1646aad23e0237cb2d529ee7faa1cee51015765e/src)
 are migration work. Paths below are relative to Rustolia's `src/`.
 
 | Area | Current implementation | Target boundary |
 | --- | --- | --- |
-| Admission and dispatch | `generation/live.rs` binds fresh normal Overworld `BiomeFeatures` and `TrialChambers`. `generation.rs` still selects stages and windows. Blending, custom and flat generators, other presets and dimensions use separate host paths outside this contract. | CrabGen declares settings, status dependencies and generation rules. Rustolia validates admission, retains demand and schedules the work. |
+| Admission and dispatch | `generation/crabgen.rs` checks bound capabilities at initialization. `generation/live.rs` binds fresh normal Overworld `BiomeFeatures` and `TrialChambers`. `generation.rs` still selects stages and windows. Blending, custom and flat generators, other presets and dimensions use separate host paths outside this contract. | CrabGen declares settings, status dependencies and generation rules. Rustolia validates admission, retains demand and schedules the work. |
 | Registry, cache and terrain | `generation/crabgen.rs` opens data, binds the world, translates states and biomes, builds rules and calls the fresh terrain methods. It consumes section quarts, block IDs, flags, ordered marks and the generation ocean floor. `generation/live.rs` and `generation.rs` retain per-generator immutable results. | CrabGen validates version data and generates terrain. Rustolia keeps translations, cache policy, scratch lifetime and revision checks. |
 | Biomes and lookup | `generation.rs` uses ready quarts for `generated_biome` but can sample host climate on a cache miss. `terrain/ore/compile.rs` and `terrain/ore/mod.rs` use `BiomeZoom` in bound filters. | CrabGen supplies consistent bound generation and lookup. Rustolia keeps nonblocking access to available results. |
 | Structures | `generation/crabgen.rs` caches complete starts including empties and calls `structure_references_if_invariant` for density only. `generation.rs`, `generation/locate.rs`, `terrain/structure/` and `terrain/ore/structures.rs` still plan placement, searches, pieces and saved records independently. | CrabGen owns starts, location rules, references, influences, placement, progress and generation records. Rustolia routes requests and stores the records. |
 | Decoration and effects | `generation.rs` and `terrain/ore/mod.rs` replay overlapping sources on host grids. `terrain/ore/common.rs` carries terrain marks forward. `terrain/ore/frost/iceberg.rs` uses the rotation helper. `terrain/ore/vegetation/tree/edges.rs` generates callbacks and pending effects. `terrain/ore/tests/planned.rs` exercises `FeaturePlan` in tests only. | CrabGen determines source dependencies, order, placements, generated block entities, marks and ticks. Rustolia coordinates all affected owners and retains history. |
 | Lighting and heights | `lighting.rs`, `lighting/` and `chunk/heightmap.rs` compute host lighting and maps. `play/world/point_light.rs` and `play/world/streaming.rs` supply light reads and delivery. | CrabGen supplies generation lighting and generation heights. Rustolia handles live relighting, edits and delivery. |
 | Spawn and residents | `generation.rs`, `play/world/save/spawn.rs`, `play/world/mobs/population.rs` and `play/world/mobs.rs` supply spawn selection, initial population and live admission. | CrabGen selects initial spawn and creates initial population and structure entity data. Rustolia activates and simulates live entities. |
-| Activation | `generation/crabgen.rs` and `generation/crabgen/activation.rs` use `activation_263::Rules` on single and linked images. `chunk/post/activation.rs` and its children validate transitions and stage queues. `play/world/terrain_activation.rs` checks eligible fresh images, groups destinations and coordinates publication. Retained images have a narrower queue-only path. | CrabGen owns generation postprocessing semantics and destination requirements. Rustolia supplies stable reads, validates translations and revisions, commits atomically and executes subsequent simulation ticks. |
+| Activation | `generation/crabgen.rs` and `generation/crabgen/activation.rs` use `activation::Planner` on single and linked images. `chunk/post/activation.rs` and its children validate transitions and stage queues. `play/world/terrain_activation.rs` checks eligible fresh images, groups destinations and coordinates publication. Retained images have a narrower queue-only path. | CrabGen owns generation postprocessing semantics and destination requirements. Rustolia supplies stable reads, validates translations and revisions, commits atomically and executes subsequent simulation ticks. |
 | Promotion and storage | `chunk/volume.rs` assembles decorated records, promotes previews and activates block entity records. `play/world/save/` and `play/world/streaming.rs` handle storage and client delivery. | CrabGen returns complete generation records and pending work. Rustolia owns promotion into live holders, plugin hooks, serialization, saves and packets. |
 
 Do not infer complete decoration, structure, queue or activation parity from
@@ -504,6 +504,8 @@ stock evidence and host validation.
 
 ## Revision evidence
 
+The [qualification report](contract-validation-26.3.md) records the
+published revision pair, local edits, tests and outstanding differences.
 The initial source audit on 2026-12-17 used local Git objects and
 remote-tracking refs. The following distinguishes committed source from
 local work. A source audit alone establishes no performance or runtime
@@ -514,4 +516,5 @@ validation result.
 | Rustolia `877ba35e978e6330399eb906ac867b8157f3ef89` | Both manifest and lock pinned CrabGen `e28bc8dd96114007ea9b79215da74015a2d29290`. The ordered planner was test-only. Local flowing-water edits initially observed against this revision were outside that commit. |
 | Rustolia `4f3c5e7fd63f5a49683acb8dff5b8b4cc21fa626` | Clean `feat/crabgen-263` checkout matching its remote-tracking ref at recheck. Manifest and lock now pin `10611aa296e8d83b00310d20d9f1dac0adb00769` with only `java-26-3`. Includes the water validation change. Neither `FeatureStep` nor the new bound activation facade is used by this pin. |
 | CrabGen `5d2a0e527afaa7e1580b1d068ccca756d05d9c8e` | Committed feature history API on `origin/feat/feature-history-263`, newer than the host pin. It supplies the earlier operations but predates the contract-specific API. |
-| CrabGen `e7c43e19128bd7426d1f011d6ccafb387622f374` plus local edits | Base for the contract draft on `feat/engine-contract`. `CONTRACT_VERSION`, capabilities, error routing, `activation::Planner` and the independent consumer were working-tree additions at the time of inspection. Only a subsequent committed and validated revision can establish their consumer compatibility. |
+| CrabGen `cab770c45538435ad8005f3182e1f5966b0cc81d` | Contract 0.1, bound capabilities, error routing, activation planner and independent consumer. The engine-only consumer also ran against this exact Git source outside the main workspace. |
+| Rustolia `1646aad23e0237cb2d529ee7faa1cee51015765e` | Published adapter on `feat/crabgen-263`, pinned to the contract revision above. The [live qualification](contract-validation-26.3.md) records 65 targeted library and 11 non-square live checks. |

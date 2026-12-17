@@ -96,6 +96,15 @@ costs, and cancellation and retry costs. Report correctness and
 
 ### Initial G4 completion
 
+Use the [published qualification](contract-validation-26.3.md) for the
+first consumer and adapter evidence. Track [C01–C07](https://github.com/RustoliaMC/CrabGen/issues/216)
+through review. The remaining generation work includes
+[neighboring feature history](https://github.com/RustoliaMC/CrabGen/issues/215),
+[structure placement and decoration](https://github.com/RustoliaMC/CrabGen/issues/219),
+[lighting and finalization](https://github.com/RustoliaMC/CrabGen/issues/220),
+[population](https://github.com/RustoliaMC/CrabGen/issues/221) and
+[host tick execution](https://github.com/RustoliaMC/CrabGen/issues/222).
+
 Close this milestone only when all of the following have reviewable evidence.
 
 - [ ] A single authoritative public integration specification exists.

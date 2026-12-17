@@ -282,6 +282,15 @@ comparison separate from unit tests that use production Rust code.
 | Interface | Same resolved request through CLI, batch, egui and local background control | Matching plans, output and errors. Reconnection preserves job identity and progress. |
 | Performance | [Square workloads and mixed jobs](performance.md) with independent output checks | Validated persisted output, bounded resource use and reproducible measurements |
 
+### Public engine integration
+
+Use the [contract checks](contract-validation-26.3.md) before updating
+the Rustolia pin. Run the [consumer](engine.md#reference-consumer)
+and [provider matrix](engine.md#verification) from the proposed
+CrabGen revision. Record both Git revisions and all local modifications
+with every host trial. Report interface conformance, Java comparisons
+and performance independently.
+
 ### Live generation in Rustolia
 
 See the [baseline and integrated requests](rustolia-26.3.md). Run the

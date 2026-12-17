@@ -77,11 +77,14 @@ The experiment is limited to 32 chunks on each axis. See the
 
 ## Development direction
 
-The [first priority](docs/project/roadmap.md#migration-order) is generating
-Java 26.3 chunks as players explore Rustolia. The [Rust engine](docs/project/engine.md)
-can generate fresh 26.3 Overworld terrain in memory with structures off.
-Live delivery remains under development. The CLI and native egui desktop
-still target 26.4. Check each provider against its matching stock server.
+The [two primary workstreams](docs/project/roadmap.md#concurrent-primary-workstreams)
+are live Java 26.3 generation in Rustolia and the
+[public Rust integration contract](docs/project/integration-contract.md).
+The [engine-only example](docs/project/engine.md#reference-consumer) generates
+fresh normal Overworld terrain with structures disabled or enabled.
+Rustolia still handles later stages, including placement and lighting.
+The CLI and native egui desktop still target 26.4. Check each provider
+against its matching stock server.
 
 How closely do two runs of Minecraft itself agree? In our [six vanilla
 trials](docs/project/vanilla-26.4.md), every run saved all 1,024 chunks.

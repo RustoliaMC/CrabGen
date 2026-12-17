@@ -8,6 +8,8 @@ and their evidence.
 |---|---|---|
 | [live263_activation.py](vanilla/live263_activation.py) | [Compare ordered mark processing](../docs/project/activation-26.3.md) across full and activated 26.3 chunks | Yes |
 | [live263_bubble_shapes.py](vanilla/live263_bubble_shapes.py) and [live263_mushroom_edge.py](vanilla/live263_mushroom_edge.py) | Verify [bubble callbacks](../docs/project/activation-bubble-26.3.md#falling-blocks-and-caps) and [edge mushroom survival](../docs/project/mushroom-26.3.md#edge-control) on Java 26.3 | Yes |
+| [check_dependencies.py](integration/check_dependencies.py) | Check the [reference consumer](../docs/project/engine.md#reference-consumer) and the engine-only dependency boundary in each provider configuration | Yes |
+| [live263_order.py](vanilla/live263_order.py) | Compare [single-ticket Java 26.3 feature orders](../docs/project/feature-order-26.3.md) and the saved rings | Yes |
 | [live263_edge.py](vanilla/live263_edge.py) | [Trace water requests across a shared chunk edge](../docs/project/bubble-edge-26.3.md) on Java 26.3 | Yes |
 | [live263_bubble.py](vanilla/live263_bubble.py) and [live263_mushroom.py](vanilla/live263_mushroom.py) | Compare [bubble transitions](../docs/project/activation-bubble-26.3.md) and [mushroom survival](../docs/project/mushroom-26.3.md) in Java 26.3 | Yes |
 | [live263_tree_edges.py](vanilla/live263_tree_edges.py) | Verify [tree face callbacks and generation ticks](../docs/project/tree-edges-26.3.md) on stock Java 26.3 | Yes |

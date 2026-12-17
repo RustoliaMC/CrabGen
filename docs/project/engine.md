@@ -51,7 +51,8 @@ planned=minecraft:gravel delay=2
 ```
 
 The block sample is local X and Z 8 at absolute Y −9. The first mark
-is a zero-based section index and a packed local offset. For the full
+pairs the absolute section Y with a packed local offset. Section Y 1
+is array index 5 for a world starting at section −4. For the full
 comparison, use the [structure controls](#generating-with-structure-starts).
 The example alone cannot establish chunk parity.
 
@@ -196,17 +197,24 @@ changes, including [wet lichen](wet-26.3.md) and
 also computes interior water-to-bubble replacements on a private copy.
 For cross-chunk callbacks, use [`Rules::transition_window`](bubble-edge-26.3.md#engine-contract)
 with an explicit visit order and one atomic commit across all destinations.
+New integrations use `world.activation_planner()?.transition_window(...)`
+as in the [reference consumer](#reference-consumer). This binds the planner
+to the world's registry and exposes classified errors.
 
 ## Verification
 
 Run the [26.3 capture](reference-26.3.md) for at least `pilot` and
 `negative`. Prepare reports for both releases for the mixed-version check.
+The suite also needs the [structure stage captures](#structure-stage-checks).
 From the workspace root in PowerShell, set the paths to those outputs.
 
 ```powershell
 $env:CRABGEN_DATA_263 = (Resolve-Path test/runs/data-dev/26.3).Path
 $env:CRABGEN_DATA = (Resolve-Path test/runs/data-dev/26.4).Path
 $env:CRABGEN_TERRAIN_263 = (Resolve-Path test/runs/live263/terrain).Path
+$env:CRABGEN_STRUCTURES_263 = (Resolve-Path test/runs/live263/structures).Path
+$env:CRABGEN_MIXED_263 = (Resolve-Path test/runs/live263/mixed-both).Path
+cargo test --release --locked -p crabgen-engine --no-default-features --features java-26-4 -- --include-ignored
 cargo test --release --locked -p crabgen-engine --no-default-features --features java-26-3 -- --include-ignored
 cargo test --release --locked -p crabgen-engine --all-features -- --include-ignored
 cargo tree --locked -p crabgen-engine --no-default-features --features java-26-3 --edges normal
@@ -236,7 +244,7 @@ Set each variable to the directory containing the corresponding capture.
 
 ```powershell
 $env:CRABGEN_DATA_263 = (Resolve-Path test/runs/data-dev/26.3).Path
-$env:CRABGEN_STRUCTURES_263 = (Resolve-Path test/runs/live263/structures-repeat).Path
+$env:CRABGEN_STRUCTURES_263 = (Resolve-Path test/runs/live263/structures).Path
 $env:CRABGEN_MIXED_263 = (Resolve-Path test/runs/live263/mixed-both).Path
 cargo test --locked --release -p crabgen-engine --no-default-features --features java-26-3 --test structures -- --include-ignored --test-threads=1
 ```
