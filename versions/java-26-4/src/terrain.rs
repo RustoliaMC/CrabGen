@@ -1,12 +1,13 @@
 //! Normal Overworld blocks and biomes before feature placement.
 //!
-//! This stage runs without structures and old terrain blending. The output
+//! This stage accepts structure density inputs and omits old terrain blending. The output
 //! carries pending fluid updates, which are left for the game to process.
 
 mod fill;
 
 use crate::{
     aquifer::{self, Aquifer, Substance},
+    beardifier::Beardifier,
     biomes::{self, BiomeId, BiomeSampler, Biomes},
     carvers::{self, Carvers, CarvingMask},
     density::Sampler,
@@ -165,7 +166,7 @@ impl Worker<'_> {
     ///
     /// Rejects chunks outside the 26.4 normal world or invalid generation data.
     pub fn uncarved(&mut self, position: [i32; 2]) -> Result<Chunk, Error> {
-        self.generate(position, None)
+        self.generate(position, None, None)
     }
 
     /// Generate fresh terrain with cave and canyon carving, without structures,
@@ -176,10 +177,31 @@ impl Worker<'_> {
     /// Rejects out-of-range coordinates or invalid generation data.
     pub fn generate_terrain(&mut self, position: [i32; 2]) -> Result<Chunk, Error> {
         let mask = self.source.carvers.mask(position)?;
-        self.generate(position, Some(&mask))
+        self.generate(position, Some(&mask), None)
     }
 
-    fn generate(&mut self, position: [i32; 2], mask: Option<&CarvingMask>) -> Result<Chunk, Error> {
+    /// Generate carved terrain with the ordered influence of already selected
+    /// pieces. The caller supplies only pieces relevant to this target chunk.
+    /// This affects terrain shape and does not place the structure blocks.
+    ///
+    /// # Errors
+    ///
+    /// Rejects out-of-range coordinates or invalid generation data.
+    pub fn with_structures(
+        &mut self,
+        position: [i32; 2],
+        influences: &Beardifier,
+    ) -> Result<Chunk, Error> {
+        let mask = self.source.carvers.mask(position)?;
+        self.generate(position, Some(&mask), Some(influences))
+    }
+
+    fn generate(
+        &mut self,
+        position: [i32; 2],
+        mask: Option<&CarvingMask>,
+        influences: Option<&Beardifier>,
+    ) -> Result<Chunk, Error> {
         let [x, z] = position;
         let mut chunk = Chunk {
             position,
@@ -190,11 +212,14 @@ impl Worker<'_> {
         for y in -4..20 {
             chunk.biomes.extend(self.biomes.section([x, y, z])?);
         }
-        let mut fluids = Aquifer::new(self.source.seed, chunk.position, &self.density)?;
+        let adjusted = influences
+            .filter(|input| !input.is_empty())
+            .map(|input| self.source.biomes.router().volume_with_structures(input));
+        let density = adjusted.as_ref().unwrap_or(&self.density);
+        let mut fluids = Aquifer::new(self.source.seed, chunk.position, density)?;
+        self.scratch.substances(&mut chunk, density, &mut fluids)?;
         self.scratch
-            .substances(&mut chunk, &self.density, &mut fluids)?;
-        self.scratch
-            .fill(self.source, &self.density, &mut chunk, &mut fluids, mask)?;
+            .fill(self.source, density, &mut chunk, &mut fluids, mask)?;
         Ok(chunk)
     }
 }

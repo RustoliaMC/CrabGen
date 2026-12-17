@@ -128,8 +128,9 @@ impl Compiler<'_> {
             .strip_prefix("minecraft:")
             .ok_or_else(|| Error::Unsupported(ty.into()))?;
         let node = match op {
-            // Fresh terrain with no legacy blending or structure influence.
-            "blend_offset" | "beardifier" => Node::Constant(0.0),
+            // Fresh terrain with no legacy blending.
+            "beardifier" => Node::Beardifier,
+            "blend_offset" => Node::Constant(0.0),
             "blend_alpha" => Node::Constant(1.0),
             "cache" | "blend_density" => return self.compile(&v["input"]),
             "spline" => return self.spline(&v["spline"]),

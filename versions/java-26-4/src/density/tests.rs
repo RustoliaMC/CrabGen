@@ -2,6 +2,23 @@
 use super::*;
 use crabgen_worldgen::random::{RandomSource, Xoroshiro};
 
+#[test]
+fn influence_contexts_never_share_results() {
+    use crate::beardifier::{Adjustment, Beardifier, Rigid};
+    let mut graph = example();
+    graph.final_density = Id(graph.nodes.len());
+    graph.nodes.push(Node::Beardifier);
+    let rigid = Rigid::new([0, 0, 0], [4, 7, 4], Adjustment::Bury, 0).unwrap();
+    let pieces = Beardifier::new(vec![rigid], Vec::new());
+    let fresh = graph.volume_sampler();
+    let adjusted = graph.volume_with_structures(&pieces);
+    let at = [0, 0, 0];
+    assert_eq!(fresh.density(at).to_bits(), 0);
+    assert!(adjusted.density(at) > 0.0);
+    assert_eq!(adjusted.density(at).to_bits(), pieces.sample(at).to_bits());
+    assert_eq!(fresh.density(at).to_bits(), 0);
+}
+
 fn example() -> Router {
     let nodes = vec![
         Node::Gradient {
