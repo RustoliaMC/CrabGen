@@ -5,11 +5,13 @@
 
 use crate::{
     branches::{self, Branches},
+    columns::{self, Columns},
     decoration::{self, HeightSource, Modifiers, PlacementContext},
     deposits::{self, Deposits},
     freeze::{self, Freeze},
     geode::{self, Geode},
     heightmaps::{self, Heightmap, Heightmaps, Kind, Rules, VOLUME},
+    icebergs::{self, Icebergs},
     lake::{self, Lake},
     magma::{self, Magma},
     ores::{self, OreWorld, Ores},
@@ -51,6 +53,15 @@ pub enum Error {
     /// Invalid feature selection or placement chain.
     #[error(transparent)]
     Placement(#[from] decoration::Error),
+    /// The three rows of a working strip are incomplete or too short.
+    #[error("expected three equal rows at least three chunks wide, received {0} chunks")]
+    Rows(usize),
+    /// A column placement failed.
+    #[error(transparent)]
+    Column(#[from] columns::Error),
+    /// An iceberg or blue ice placement failed.
+    #[error(transparent)]
+    Ice(#[from] icebergs::Error),
     /// A configured selector or sequence failed.
     #[error(transparent)]
     Branch(#[from] branches::Error),
@@ -140,6 +151,8 @@ pub struct Features<'a> {
     geode: Geode,
     magma: Magma,
     simple: SimpleBlocks,
+    columns: Columns,
+    icebergs: Icebergs,
     ores: Ores,
     deposits: Deposits,
     freeze: Freeze,
@@ -162,6 +175,8 @@ pub enum Pass {
     Lakes,
     /// Add underwater magma, amethyst geodes and direct simple block features.
     Plants,
+    /// Add direct block columns, icebergs and blue ice.
+    Ocean,
 }
 
 enum Handler {
@@ -170,6 +185,8 @@ enum Handler {
     Magma,
     Geode,
     Simple,
+    Column,
+    Ice,
     Lake,
     Deposit,
     Freeze,
@@ -190,6 +207,8 @@ impl<'a> Features<'a> {
             source,
             heights: Rules::load(data, blocks)?,
             modifiers,
+            icebergs: Icebergs::load(data, blocks)?,
+            columns: Columns::load(data, blocks, &branches)?,
             simple: SimpleBlocks::load(data, blocks, &branches)?,
             geode: Geode::load(data, blocks, source.seed())?,
             magma: Magma::load(data, blocks)?,
@@ -274,29 +293,56 @@ impl<'a> Features<'a> {
     }
 
     fn handler(&self, id: &str, pass: Pass) -> Option<Handler> {
-        if self.ores.supports(id) {
-            Some(Handler::Ore)
-        } else if pass != Pass::Ores && self.deposits.supports(id) {
-            Some(Handler::Deposit)
-        } else if matches!(pass, Pass::Freeze | Pass::Lakes | Pass::Plants)
-            && id == "minecraft:freeze_top_layer"
-        {
-            Some(Handler::Freeze)
-        } else if matches!(pass, Pass::Lakes | Pass::Plants) && id == "minecraft:lake_lava" {
-            Some(Handler::Lake)
-        } else if matches!(pass, Pass::Lakes | Pass::Plants)
-            && id.starts_with("minecraft:ice_cave_ore_")
-        {
-            Some(Handler::Sequence)
-        } else if pass == Pass::Plants && id == "minecraft:amethyst_geode" {
-            Some(Handler::Geode)
-        } else if pass == Pass::Plants && id == "minecraft:underwater_magma" {
-            Some(Handler::Magma)
-        } else if pass == Pass::Plants && self.simple.supports(id) {
-            Some(Handler::Simple)
-        } else {
-            None
+        let frozen = matches!(
+            pass,
+            Pass::Freeze | Pass::Lakes | Pass::Plants | Pass::Ocean
+        );
+        let underground = matches!(pass, Pass::Lakes | Pass::Plants | Pass::Ocean);
+        let plants = matches!(pass, Pass::Plants | Pass::Ocean);
+        Some(match id {
+            _ if self.ores.supports(id) => Handler::Ore,
+            _ if pass != Pass::Ores && self.deposits.supports(id) => Handler::Deposit,
+            "minecraft:freeze_top_layer" if frozen => Handler::Freeze,
+            "minecraft:lake_lava" if underground => Handler::Lake,
+            _ if underground && id.starts_with("minecraft:ice_cave_ore_") => Handler::Sequence,
+            "minecraft:amethyst_geode" if plants => Handler::Geode,
+            "minecraft:underwater_magma" if plants => Handler::Magma,
+            _ if plants && self.simple.supports(id) => Handler::Simple,
+            _ if pass == Pass::Ocean && self.icebergs.supports(id) => Handler::Ice,
+            _ if pass == Pass::Ocean && self.columns.supports(id) => Handler::Column,
+            _ => return None,
+        })
+    }
+
+    /// Decorate the inner centers of three equal, consecutive rows.
+    /// Supply rows north to south, chunks west to east. The first and last
+    /// column are for neighbor access. The next call can retire the northern
+    /// row, retain the other two and append a new southern row. Each inner
+    /// center produces a separate stream of diagnostic slot results.
+    ///
+    /// # Errors
+    ///
+    /// Rejects malformed strips and placement errors. Discard all affected
+    /// chunks after an error, even when earlier centers succeeded.
+    pub fn diagnostic_row(
+        &self,
+        rows: &mut [DecorationChunk],
+        pass: Pass,
+    ) -> Result<Vec<Vec<Slot>>, Error> {
+        let length = rows.len();
+        if length < 9 || !length.is_multiple_of(3) {
+            return Err(Error::Rows(length));
         }
+        let width = length / 3;
+        let mut out = Vec::with_capacity(width - 2);
+        for x in 0..width - 2 {
+            let offsets = std::array::from_fn(|i| x + i % 3 + width * (i / 3));
+            let chunks = rows
+                .get_disjoint_mut(offsets)
+                .map_err(|_| Error::Rows(length))?;
+            out.push(self.diagnostic(chunks, pass)?);
+        }
+        Ok(out)
     }
 
     /// Run a fixed subset of the schedule at the center of nine exclusive
@@ -351,6 +397,8 @@ impl<'a> Features<'a> {
                             },
                         ),
                         Handler::Geode => Ok(self.geode.place(world, at, stream)?),
+                        Handler::Column => Ok(self.columns.place(world, feature, at, stream)?),
+                        Handler::Ice => Ok(self.icebergs.place(world, feature, at, stream)?),
                         Handler::Magma => Ok(self.magma.place(world, at, stream)?),
                         Handler::Simple => Ok(self.simple.place(world, feature, at, stream)?),
                         Handler::Lake => Ok(self.lake.place(world, at, stream)?),

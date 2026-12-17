@@ -14,6 +14,7 @@ mod feature_values;
 pub mod freeze;
 pub mod geode;
 pub mod heightmaps;
+pub mod icebergs;
 pub mod jigsaw;
 pub mod lake;
 pub mod light;

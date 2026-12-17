@@ -31,7 +31,7 @@ verifies ordered seeds and [modifier traversal](decoration.md#modifier-replay)
 separately from block changes. Trace [nested selector decisions](branches.md)
 and [lava lake writes and block ticks](lake.md) independently. Check
 [geode fluid queues](geode.md), [magma face coverage](magma.md),
-[column length and provider draws](columns.md)
+[column length and provider draws](columns.md), [iceberg rotations](icebergs.md)
 and the regional stream for [simple blocks](simple-blocks.md). Check [ore callbacks and ordered writes](ores.md)
 with controlled materials, then [overlapping real terrain](neighborhood.md)
 including ordered marks and pending fluid ticks in the combined pass.

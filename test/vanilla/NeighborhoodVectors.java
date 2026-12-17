@@ -15,6 +15,9 @@ import java.util.Map;
 import net.minecraft.SharedConstants;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.levelgen.feature.BlueIceFeature;
+import net.minecraft.world.level.levelgen.feature.BlockColumnFeature;
+import net.minecraft.world.level.levelgen.feature.IcebergFeature;
 import net.minecraft.world.level.levelgen.feature.GeodeFeature;
 import net.minecraft.world.level.levelgen.feature.SimpleBlockFeature;
 import net.minecraft.world.level.levelgen.feature.UnderwaterMagmaFeature;
@@ -61,13 +64,13 @@ class NeighborhoodVectors {
     private final NoiseBasedChunkGenerator generator;
     private final long seed;
     private final WorldGenLevel level;
-    private enum Pass { ORES, DEPOSITS, FREEZE, LAKES, PLANTS }
+    private enum Pass { ORES, DEPOSITS, FREEZE, LAKES, PLANTS, OCEAN }
     private final RandomState state;
     private RandomSource regionRandom;
     private final Pass pass;
     private long order;
 
-    NeighborhoodVectors(RegistryAccess.Frozen registry, long seed, int cx, int cz, Pass pass) throws Exception {
+    NeighborhoodVectors(RegistryAccess.Frozen registry, long seed, int cx, int cz, Pass pass, int side) throws Exception {
         this.seed = seed;
         this.pass = pass;
         var preset = registry.lookupOrThrow(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST)
@@ -80,8 +83,8 @@ class NeighborhoodVectors {
         var create = NoiseBasedChunkGenerator.class.getDeclaredMethod("createNoiseChunk",
                 RandomState.class, DensityVolume.class, ContextMap.class);
         create.setAccessible(true);
-        for (int z = cz - 1; z <= cz + 2; ++z) {
-            for (int x = cx - 1; x <= cx + 2; ++x) {
+        for (int z = cz - 1; z <= cz + side; ++z) {
+            for (int x = cx - 1; x <= cx + side; ++x) {
                 var pos = new ChunkPos(x, z);
                 var chunk = TerrainVectors.prepareBiomes(state, generator, height, palettes, pos);
                 TerrainVectors.materialize(state, generator, create, chunk, true);
@@ -182,13 +185,17 @@ class NeighborhoodVectors {
                 boolean frost = feature instanceof SnowAndFreezeFeature;
                 boolean underground = feature instanceof LakeFeature || (feature instanceof SequenceFeature
                         && slot.feature().unwrapKey().orElseThrow().identifier().toString().startsWith("minecraft:ice_cave_ore_"));
+                boolean plants = feature instanceof GeodeFeature || feature instanceof UnderwaterMagmaFeature
+                        || feature instanceof SimpleBlockFeature;
+                boolean ocean = feature instanceof IcebergFeature || feature instanceof BlueIceFeature
+                        || feature instanceof BlockColumnFeature;
                 boolean enabled = switch (pass) {
                     case ORES -> ore;
                     case DEPOSITS -> ore || extra;
                     case FREEZE -> ore || extra || frost;
                     case LAKES -> ore || extra || frost || underground;
-                    case PLANTS -> ore || extra || frost || underground || feature instanceof GeodeFeature
-                            || feature instanceof UnderwaterMagmaFeature || feature instanceof SimpleBlockFeature;
+                    case PLANTS -> ore || extra || frost || underground || plants;
+                    case OCEAN -> ore || extra || frost || underground || plants || ocean;
                 };
                 if (!enabled) continue;
                 if (biomes.stream().noneMatch(b -> b.value().getGenerationSettings().hasFeature(slot))) continue;
@@ -205,28 +212,26 @@ class NeighborhoodVectors {
         out.writeByte(255);
     }
 
-    private void dump(DataOutputStream out, int cx, int cz) throws IOException {
+    private void dumpRow(DataOutputStream out, int cx, int z, int side) throws IOException {
         var pos = new BlockPos.MutableBlockPos();
-        for (int z = cz - 1; z <= cz + 2; ++z) {
-            for (int x = cx - 1; x <= cx + 2; ++x) {
-                var chunk = chunk(x, z);
-                for (int y = -64; y < 320; ++y) {
-                    for (int dz = 0; dz < 16; ++dz) {
-                        for (int dx = 0; dx < 16; ++dx) {
-                            pos.set(16 * x + dx, y, 16 * z + dz);
-                            out.writeShort(Block.getId(chunk.getBlockState(pos)));
-                        }
+        for (int x = cx - 1; x <= cx + side; ++x) {
+            var chunk = chunk(x, z);
+            for (int y = -64; y < 320; ++y) {
+                for (int dz = 0; dz < 16; ++dz) {
+                    for (int dx = 0; dx < 16; ++dx) {
+                        pos.set(16 * x + dx, y, 16 * z + dz);
+                        out.writeShort(Block.getId(chunk.getBlockState(pos)));
                     }
                 }
-                for (var kind : List.of(Heightmap.Types.WORLD_SURFACE, Heightmap.Types.OCEAN_FLOOR,
-                        Heightmap.Types.MOTION_BLOCKING, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
-                        Heightmap.Types.WORLD_SURFACE_WG, Heightmap.Types.OCEAN_FLOOR_WG)) {
-                    for (int dz = 0; dz < 16; ++dz) {
-                        for (int dx = 0; dx < 16; ++dx) out.writeShort(chunk.getHeight(kind, dx, dz) + 1);
-                    }
-                }
-                if (pass != Pass.ORES) dumpPending(out, chunk);
             }
+            for (var kind : List.of(Heightmap.Types.WORLD_SURFACE, Heightmap.Types.OCEAN_FLOOR,
+                    Heightmap.Types.MOTION_BLOCKING, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+                    Heightmap.Types.WORLD_SURFACE_WG, Heightmap.Types.OCEAN_FLOOR_WG)) {
+                for (int dz = 0; dz < 16; ++dz) {
+                    for (int dx = 0; dx < 16; ++dx) out.writeShort(chunk.getHeight(kind, dx, dz) + 1);
+                }
+            }
+            if (pass != Pass.ORES) dumpPending(out, chunk);
         }
     }
 
@@ -236,7 +241,7 @@ class NeighborhoodVectors {
             if (section != null) for (short mark : section) out.writeShort(mark);
         }
         var ticks = chunk.getTicksForSerialization(0L);
-        if (pass == Pass.LAKES || pass == Pass.PLANTS) {
+        if (pass == Pass.LAKES || pass == Pass.PLANTS || pass == Pass.OCEAN) {
             out.writeInt(ticks.blocks().size());
             for (var tick : ticks.blocks()) {
                 out.writeShort(Block.getId(tick.type().defaultBlockState()));
@@ -261,13 +266,14 @@ class NeighborhoodVectors {
 
     public static void main(String[] args) throws Exception {
         if (args.length < 1 || args.length > 2) {
-            throw new IllegalArgumentException("Expected new file [--deposits|--freeze|--lakes|--plants]");
+            throw new IllegalArgumentException("Expected new file [--deposits|--freeze|--lakes|--plants|--square]");
         }
         var pass = args.length == 1 ? Pass.ORES : switch (args[1]) {
             case "--deposits" -> Pass.DEPOSITS;
             case "--freeze" -> Pass.FREEZE;
             case "--lakes" -> Pass.LAKES;
             case "--plants" -> Pass.PLANTS;
+            case "--square" -> Pass.OCEAN;
             default -> throw new IllegalArgumentException(args[1]);
         };
         SharedConstants.tryDetectVersion();
@@ -276,6 +282,19 @@ class NeighborhoodVectors {
         var registry = DecorationVectors.loadRegistries();
         try (var out = new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(
                 Path.of(args[0]), StandardOpenOption.CREATE_NEW)))) {
+            if (pass == Pass.OCEAN) {
+                // The selected 32 x 32 pilot needs a one-chunk decoration
+                // border plus another one-chunk halo of carved terrain.
+                int first = 1007, side = 34;
+                var region = new NeighborhoodVectors(registry, 12345L, first, first, pass, side);
+                for (int z = first; z < first + side; ++z) {
+                    for (int x = first; x < first + side; ++x) region.decorate(out, x, z);
+                    region.dumpRow(out, first, z - 1, side);
+                }
+                region.dumpRow(out, first, first + side - 1, side);
+                region.dumpRow(out, first, first + side, side);
+                return;
+            }
             var points = new java.util.ArrayList<>(List.of(new long[][] {
                     {12345L, 1023, 1023}, {0L, -1, -1}, {12345L, 4449, 7185}, {-1L, 0, -1}
             }));
@@ -293,11 +312,11 @@ class NeighborhoodVectors {
                 out.writeLong(point[0]);
                 out.writeInt(cx);
                 out.writeInt(cz);
-                var region = new NeighborhoodVectors(registry, point[0], cx, cz, pass);
+                var region = new NeighborhoodVectors(registry, point[0], cx, cz, pass, 2);
                 for (int z = cz; z <= cz + 1; ++z) {
                     for (int x = cx; x <= cx + 1; ++x) region.decorate(out, x, z);
                 }
-                region.dump(out, cx, cz);
+                for (int z = cz - 1; z <= cz + 2; ++z) region.dumpRow(out, cx, z, 2);
             }
         }
     }

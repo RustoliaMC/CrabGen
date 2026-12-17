@@ -15,13 +15,13 @@ fn offsets_at_negative_boundaries() {
     assert_eq!(cell([0, 320, 0]), None);
 }
 
-fn take<const N: usize>(input: &mut Cursor<Vec<u8>>) -> [u8; N] {
+fn take<const N: usize>(input: &mut impl Read) -> [u8; N] {
     let mut bytes = [0; N];
     input.read_exact(&mut bytes).unwrap();
     bytes
 }
 
-fn check_chunk(chunk: &DecorationChunk, input: &mut Cursor<Vec<u8>>, rules: &Rules) {
+fn check_chunk(chunk: &DecorationChunk, input: &mut impl Read, rules: &Rules) {
     let terrain = chunk.terrain();
     for (i, &id) in terrain.blocks.iter().enumerate() {
         let expected = u16::from_be_bytes(take(input));
@@ -78,7 +78,7 @@ fn real_plant_neighborhoods() {
     compare("CRABGEN_PLANT_NEIGHBORHOODS", Pass::Plants);
 }
 
-fn check_pending(chunk: &DecorationChunk, input: &mut Cursor<Vec<u8>>, pass: Pass) {
+fn check_pending(chunk: &DecorationChunk, input: &mut impl Read, pass: Pass) {
     let pos = chunk.terrain().position;
     for section in -4..20 {
         let count = u32::from_be_bytes(take(input));
@@ -93,7 +93,7 @@ fn check_pending(chunk: &DecorationChunk, input: &mut Cursor<Vec<u8>>, pass: Pas
             .collect();
         assert_eq!(marks, expected, "{pos:?}, section {section}");
     }
-    if matches!(pass, Pass::Lakes | Pass::Plants) {
+    if matches!(pass, Pass::Lakes | Pass::Plants | Pass::Ocean) {
         let count = u32::from_be_bytes(take(input));
         assert_eq!(
             chunk.block_ticks().len(),
@@ -195,7 +195,9 @@ fn compare(path: &str, pass: Pass) {
             let placed = match pass {
                 Pass::Ores => rules.ores_only(chunks),
                 Pass::Deposits => rules.with_deposits(chunks),
-                Pass::Freeze | Pass::Lakes | Pass::Plants => rules.diagnostic(chunks, pass),
+                Pass::Freeze | Pass::Lakes | Pass::Plants | Pass::Ocean => {
+                    rules.diagnostic(chunks, pass)
+                }
             };
             for slot in placed.unwrap() {
                 let expected = Slot {
@@ -222,4 +224,60 @@ fn compare(path: &str, pass: Pass) {
         input.get_ref().len()
     );
     println!("Compared {slots} slots, {successes} successful, over {count} chunks");
+}
+
+#[test]
+#[ignore = "needs local 26.4 cache and NeighborhoodVectors --square"]
+fn real_square() {
+    let data = DataPack::open(std::env::var_os("CRABGEN_DATA").unwrap()).unwrap();
+    let terrain = Terrain::overworld(&data, 12345).unwrap();
+    let features = Features::new(&data, &terrain).unwrap();
+    let mut worker = terrain.worker();
+    assert!(matches!(
+        features.diagnostic_row(&mut [], Pass::Ocean),
+        Err(Error::Rows(0))
+    ));
+    let file = std::fs::File::open(std::env::var_os("CRABGEN_FEATURE_SQUARE").unwrap()).unwrap();
+    let mut input = std::io::BufReader::new(file);
+    let mut rows = Vec::with_capacity(36 * 3);
+    let (mut slots, mut successes, mut draws) = (0, 0, 0_i64);
+    for z in 1006..=1041 {
+        for x in 1006..=1041 {
+            rows.push(
+                features
+                    .prepare(worker.generate_terrain([x, z]).unwrap())
+                    .unwrap(),
+            );
+        }
+        if z < 1008 {
+            continue;
+        }
+        let results = features.diagnostic_row(&mut rows, Pass::Ocean).unwrap();
+        assert_eq!(results.len(), 34);
+        for (x, placements) in (1007..).zip(results) {
+            for slot in placements {
+                let expected = Slot {
+                    step: take::<1>(&mut input)[0],
+                    index: u16::from_be_bytes(take(&mut input)),
+                    success: take::<1>(&mut input)[0] != 0,
+                    draws: i32::from_be_bytes(take(&mut input)),
+                };
+                assert_eq!(slot, expected, "center ({x},{})", z - 1);
+                slots += 1;
+                successes += u32::from(slot.success);
+                draws += i64::from(slot.draws);
+            }
+            assert_eq!(take::<1>(&mut input), [255], "center ({x},{})", z - 1);
+        }
+        for chunk in rows.drain(..36) {
+            check_chunk(&chunk, &mut input, &features.heights);
+            check_pending(&chunk, &mut input, Pass::Ocean);
+        }
+    }
+    for chunk in &rows {
+        check_chunk(chunk, &mut input, &features.heights);
+        check_pending(chunk, &mut input, Pass::Ocean);
+    }
+    assert_eq!(input.read(&mut [0]).unwrap(), 0);
+    assert_eq!((slots, successes, draws), (69_463, 26_950, 12_176_652));
 }
