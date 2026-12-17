@@ -1,7 +1,7 @@
 //! Bounded reads of stopped vanilla 26.4 world metadata.
 
 use super::SaveError;
-use crate::profile::{JAVA_26_4, Preset, WorldSettings};
+use crate::profile::{Dimension, JAVA_26_4, Preset, WorldSettings};
 use crabgen_nbt::{Compound, Document, Limits, Tag, decode_gzip};
 use std::{fs::File, io::Read, path::Path};
 
@@ -112,6 +112,27 @@ fn parse_settings(root: &Compound) -> Result<WorldSettings, SaveError> {
         structures,
         ..WorldSettings::normal(seed)
     })
+}
+
+pub(super) fn check_dimension(metadata: &Metadata, dimension: Dimension) -> Result<(), SaveError> {
+    let (id, key) = match dimension {
+        Dimension::Overworld => return Ok(()), // Already validated by parse_settings.
+        Dimension::Nether => ("minecraft:the_nether", "minecraft:nether"),
+        Dimension::End => ("minecraft:the_end", "minecraft:end"),
+    };
+    let data = compound(&metadata.generation.root, "data")?;
+    let world = compound(compound(data, "dimensions")?, id)?;
+    check_text(world, "type", id)?;
+    let generator = compound(world, "generator")?;
+    check_text(generator, "type", "minecraft:noise")?;
+    check_text(generator, "settings", key)?;
+    let biomes = compound(generator, "biome_source")?;
+    if dimension == Dimension::Nether {
+        check_text(biomes, "type", "minecraft:multi_noise")?;
+        check_text(biomes, "preset", key)
+    } else {
+        check_text(biomes, "type", id)
+    }
 }
 
 /// Read vanilla 26.4 metadata without creating or editing files.

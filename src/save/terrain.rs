@@ -1,11 +1,11 @@
-//! In-memory terrain fields for a normal Java 26.4 Overworld.
+//! In-memory terrain fields for a Java 26.4 dimension.
 //!
 //! The result intentionally has no generation status. It is suitable for
 //! inspecting intermediate terrain and cannot stand alone as a full chunk.
 
 use crate::{
     palette::{self, CELLS, Kind, Palette, State},
-    profile::JAVA_26_4,
+    profile::{Dimension, JAVA_26_4},
 };
 use crabgen_nbt::{Compound, Tag, TagType};
 use std::collections::{BTreeMap, btree_map::Entry};
@@ -29,8 +29,9 @@ pub struct Heightmaps {
     pub motion_blocking_no_leaves: [i64; 37],
 }
 
-/// Borrowed input for a single normal Overworld chunk. Each volume contains
-/// 98,304 cells, X fastest, then Z, then Y ascending from −64 to 319.
+/// Borrowed input for one chunk. Each volume contains 98,304 cells in
+/// the Overworld or 65,536 in the Nether and End. Use X fastest, then Z,
+/// then ascending Y from the dimension's build floor.
 /// Registry IDs are local to their source and never written to the save.
 #[derive(Debug, Clone, Copy)]
 pub struct Input<'a, B, M, U = bool> {
@@ -51,13 +52,13 @@ pub struct Input<'a, B, M, U = bool> {
 pub struct Update {
     /// Chunk-local X in `0..16`.
     pub x: u8,
-    /// Absolute block Y in `-64..320`.
+    /// Absolute block Y within the dimension.
     pub y: i16,
     /// Chunk-local Z in `0..16`.
     pub z: u8,
 }
 
-/// Why the input cannot be encoded as normal 26.4 Overworld terrain fields.
+/// Why the input cannot be encoded as Java 26.4 terrain fields.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
@@ -65,14 +66,16 @@ pub enum Error {
     #[error("chunk {0:?} lies beyond the 30 million block limit")]
     Position([i32; 2]),
     /// A volume has the wrong number of cells.
-    #[error("expected {VOLUME} {field} cells, got {actual}")]
+    #[error("expected {expected} {field} cells, got {actual}")]
     Volume {
+        /// Required cell count for this dimension.
+        expected: usize,
         /// Affected input.
         field: &'static str,
         /// Actual number of cells.
         actual: usize,
     },
-    /// A height exceeds 384 or a word contains nonzero padding.
+    /// A height exceeds the selected build height or a word contains nonzero padding.
     #[error("invalid packed {key} word {word}")]
     Heightmap {
         /// Saved field name.
@@ -158,15 +161,22 @@ pub fn encode<'a, B: Copy + Ord, M: Copy + Ord>(
     block_lookup: impl FnMut(B) -> Option<State>,
     biome_lookup: impl FnMut(M) -> Option<&'a str>,
 ) -> Result<Compound, Error> {
-    assemble(&input, block_lookup, biome_lookup, |flags| {
-        if flags.len() != VOLUME {
-            return Err(Error::Volume {
-                field: "update",
-                actual: flags.len(),
-            });
-        }
-        Ok(flags.as_chunks::<CELLS>().0.iter().map(offsets).collect())
-    })
+    assemble(
+        Dimension::Overworld,
+        &input,
+        block_lookup,
+        biome_lookup,
+        |flags| {
+            if flags.len() != VOLUME {
+                return Err(Error::Volume {
+                    field: "update",
+                    expected: VOLUME,
+                    actual: flags.len(),
+                });
+            }
+            Ok(flags.as_chunks::<CELLS>().0.iter().map(offsets).collect())
+        },
+    )
 }
 
 /// Assemble the same partial fields as [`encode`] from an ordered stream
@@ -183,10 +193,22 @@ pub fn encode_ordered<'a, B: Copy + Ord, M: Copy + Ord>(
     block_lookup: impl FnMut(B) -> Option<State>,
     biome_lookup: impl FnMut(M) -> Option<&'a str>,
 ) -> Result<Compound, Error> {
-    assemble(&input, block_lookup, biome_lookup, ordered_offsets)
+    ordered_for(Dimension::Overworld, input, block_lookup, biome_lookup)
+}
+
+pub(super) fn ordered_for<'a, B: Copy + Ord, M: Copy + Ord>(
+    dimension: Dimension,
+    input: Input<'_, B, M, Update>,
+    block_lookup: impl FnMut(B) -> Option<State>,
+    biome_lookup: impl FnMut(M) -> Option<&'a str>,
+) -> Result<Compound, Error> {
+    assemble(dimension, &input, block_lookup, biome_lookup, |marks| {
+        ordered_offsets(dimension, marks)
+    })
 }
 
 fn assemble<'a, B: Copy + Ord, M: Copy + Ord, U>(
+    dimension: Dimension,
     input: &Input<'_, B, M, U>,
     block_lookup: impl FnMut(B) -> Option<State>,
     mut biome_lookup: impl FnMut(M) -> Option<&'a str>,
@@ -199,16 +221,21 @@ fn assemble<'a, B: Copy + Ord, M: Copy + Ord, U>(
     {
         return Err(Error::Position(input.position));
     }
+    let range = JAVA_26_4.sections(dimension);
+    let expected = range.len() * CELLS;
     for (field, actual) in [("block", input.blocks.len()), ("biome", input.biomes.len())] {
-        if actual != VOLUME {
-            return Err(Error::Volume { field, actual });
+        if actual != expected {
+            return Err(Error::Volume {
+                field,
+                expected,
+                actual,
+            });
         }
     }
-    let maps = heightmaps(input.heightmaps)?;
+    let maps = heightmaps(dimension, input.heightmaps)?;
     let updates = postprocessing(input.updates)?;
     let mut blocks = cached(block_lookup);
     let mut biomes = cached(|id| biome_lookup(id).map(State::new));
-    let range = JAVA_26_4.overworld_sections();
     let mut sections = Vec::with_capacity(range.len());
     for (index, y) in range.clone().enumerate() {
         let cells = index * CELLS..(index + 1) * CELLS;
@@ -299,17 +326,20 @@ fn offsets(flags: &[bool; CELLS]) -> Tag {
     Tag::List(TagType::Short, positions)
 }
 
-fn ordered_offsets(updates: &[Update]) -> Result<Vec<Tag>, Error> {
+fn ordered_offsets(dimension: Dimension, updates: &[Update]) -> Result<Vec<Tag>, Error> {
     if updates.len() > crabgen_nbt::Limits::default().max_tags {
         return Err(Error::UpdateCount(updates.len()));
     }
-    let mut sections = vec![Vec::new(); JAVA_26_4.overworld_sections().len()];
+    let range = JAVA_26_4.sections(dimension);
+    let start = i16::from(range.start) * 16;
+    let end = i16::from(range.end) * 16;
+    let mut sections = vec![Vec::new(); range.len()];
     for (index, &update) in updates.iter().enumerate() {
         let Update { x, y, z } = update;
-        if x >= 16 || z >= 16 || !(-64..320).contains(&y) {
+        if x >= 16 || z >= 16 || !(start..end).contains(&y) {
             return Err(Error::Update { index, update });
         }
-        let section = usize::from((y + 64).cast_unsigned() / 16);
+        let section = usize::from((y - start).cast_unsigned() / 16);
         let packed = i16::from(x) | ((y & 15) << 4) | (i16::from(z) << 8);
         sections[section].push(Tag::Short(packed));
     }
@@ -326,7 +356,9 @@ fn ordered_offsets(updates: &[Update]) -> Result<Vec<Tag>, Error> {
         .collect())
 }
 
-fn heightmaps(maps: &Heightmaps) -> Result<Tag, Error> {
+fn heightmaps(dimension: Dimension, maps: &Heightmaps) -> Result<Tag, Error> {
+    let range = JAVA_26_4.build_range(dimension);
+    let limit = u64::from(range.end.abs_diff(range.start));
     let mut fields = Compound::new();
     for (key, words) in [
         ("WORLD_SURFACE", &maps.world_surface),
@@ -338,7 +370,7 @@ fn heightmaps(maps: &Heightmaps) -> Result<Tag, Error> {
             let mut bits = packed.cast_unsigned();
             let count = (256 - word * 7).min(7);
             for _ in 0..count {
-                if bits & 511 > 384 {
+                if bits & 511 > limit {
                     return Err(Error::Heightmap { key, word });
                 }
                 bits >>= 9;

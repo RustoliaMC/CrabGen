@@ -117,6 +117,7 @@ pub(super) struct Form {
     pub world: String,
     pub creation: Creation,
     pub expected_seed: String,
+    pub verify_dimension: Dimension,
     pub expected_preset: Preset,
     pub expected_structures: bool,
 }
@@ -144,6 +145,7 @@ impl Default for Form {
                 spawn_at_center: false,
             },
             expected_seed: String::new(),
+            verify_dimension: Dimension::default(),
             expected_preset: Preset::default(),
             expected_structures: true,
         }
@@ -258,6 +260,7 @@ impl Form {
                     .trim()
                     .parse()
                     .map_err(|_| "Enter the signed 64-bit seed shown by Inspect.")?,
+                dimension: self.verify_dimension,
                 preset: self.expected_preset,
                 structures: self.expected_structures,
             },

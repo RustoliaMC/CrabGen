@@ -59,6 +59,7 @@ fn motion_includes_fluid_even_inside_leaves() {
 #[test]
 fn rows_pack_without_crossing_longs() {
     let map = Heightmap {
+        bottom: BOTTOM,
         relative: std::array::from_fn(|i| u16::try_from(i + 1).unwrap()),
     };
     let mut words = map.packed();
@@ -128,4 +129,30 @@ fn live_edits_match_priming_from_scratch() {
     );
     assert_eq!(rules.replace(&mut maps, &mut states, VOLUME, SOLID), None);
     assert_eq!(maps, rules.compute(&states).unwrap());
+}
+
+#[test]
+fn nether_and_end_floor_top_and_live_changes() {
+    let rules = rules();
+    let mut chunk = vec![AIR; 65_536];
+    chunk[1] = SOLID;
+    chunk[65_535] = SOLID;
+    let mut maps = rules.compute_256(&chunk).unwrap();
+    for kind in Kind::ALL {
+        let map = maps.get(kind);
+        assert_eq!(map.first_available(0, 0), Some(0));
+        assert_eq!(map.first_available(1, 0), Some(1));
+        assert_eq!(map.first_available(15, 15), Some(256));
+        assert_eq!(Heightmap::decode_256(&map.packed()).as_ref().unwrap(), map);
+    }
+    assert_eq!(
+        rules.replace(&mut maps, &mut chunk, 65_535, AIR),
+        Some(SOLID)
+    );
+    assert_eq!(maps, rules.compute_256(&chunk).unwrap());
+    assert!(rules.compute_256(&chunk[1..]).is_err());
+    let mut invalid = [0; WORDS];
+    invalid[0] = 257;
+    assert!(Heightmap::decode_256(&invalid).is_err());
+    assert!(Heightmap::decode(&invalid).is_ok());
 }

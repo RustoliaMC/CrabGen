@@ -1,11 +1,14 @@
-//! Java 26.4 full terrain records for a fresh normal Overworld.
+//! Java 26.4 full terrain records for a fresh vanilla dimension.
 //!
 //! This is a serialization boundary. The caller must finish generation,
 //! postprocessing appropriate to the save point, and lighting before use.
 //! It neither promotes protochunks nor writes to a world.
 
 use super::terrain;
-use crate::{palette::State, profile::JAVA_26_4};
+use crate::{
+    palette::State,
+    profile::{Dimension, JAVA_26_4},
+};
 use crabgen_java_26_4::{
     heightmaps::{self, Kind},
     light,
@@ -48,7 +51,7 @@ pub struct BlockEntity {
     pub packing: Packing,
 }
 
-/// All finalized terrain-store inputs for one normal 26.4 Overworld chunk.
+/// All finalized terrain-store inputs for one 26.4 chunk.
 /// Entity and POI stores are independent. No fields default to a completed stage.
 #[derive(Debug)]
 pub struct Input<'a, B, M, L = &'a [light::Section; light::SECTIONS]> {
@@ -121,6 +124,19 @@ pub fn packed_heightmaps(maps: &heightmaps::Heightmaps) -> terrain::Heightmaps {
 ///
 /// Rejects positions outside this chunk and lists exceeding the tag budget.
 pub fn updates(position: [i32; 2], marks: &[[i32; 3]]) -> Result<Vec<terrain::Update>, Error> {
+    updates_for(Dimension::Overworld, position, marks)
+}
+
+/// Convert absolute marks using the selected dimension's build range.
+///
+/// # Errors
+///
+/// Fails for out-of-bounds marks or too many NBT entries.
+pub fn updates_for(
+    dimension: Dimension,
+    position: [i32; 2],
+    marks: &[[i32; 3]],
+) -> Result<Vec<terrain::Update>, Error> {
     if marks.len() > Limits::default().max_tags {
         return Err(terrain::Error::UpdateCount(marks.len()).into());
     }
@@ -133,7 +149,9 @@ pub fn updates(position: [i32; 2], marks: &[[i32; 3]]) -> Result<Vec<terrain::Up
                 index,
                 reason: "outside chunk",
             };
-            if [x.div_euclid(16), z.div_euclid(16)] != position || !(-64..320).contains(&y) {
+            if [x.div_euclid(16), z.div_euclid(16)] != position
+                || !JAVA_26_4.build_range(dimension).contains(&y)
+            {
                 return Err(outside());
             }
             Ok(terrain::Update {
@@ -167,17 +185,33 @@ pub fn encode<'a, B: Copy + Ord, M: Copy + Ord>(
     block_lookup: impl FnMut(B) -> Option<State>,
     biome_lookup: impl FnMut(M) -> Option<&'a str>,
 ) -> Result<Document, Error> {
+    encode_dimension(Dimension::Overworld, input, block_lookup, biome_lookup)
+}
+
+/// Build a full terrain document for the selected dimension. Light includes
+/// the two boundaries, giving 26 sections in the Overworld or 18 elsewhere.
+///
+/// # Errors
+///
+/// Fails as [`encode`], or on wrong light counts or Nether skylight.
+pub fn encode_dimension<'a, B: Copy + Ord, M: Copy + Ord, L: AsRef<[light::Section]> + Copy>(
+    dimension: Dimension,
+    input: Input<'_, B, M, L>,
+    block_lookup: impl FnMut(B) -> Option<State>,
+    biome_lookup: impl FnMut(M) -> Option<&'a str>,
+) -> Result<Document, Error> {
     let light = input.light;
-    let mut doc = body(input, block_lookup, biome_lookup)?;
-    finish(&mut doc, light)?;
+    let mut doc = body(dimension, input, block_lookup, biome_lookup)?;
+    finish(dimension, &mut doc, light.as_ref())?;
     Ok(doc)
 }
 
 pub(crate) fn finish(
+    dimension: Dimension,
     doc: &mut Document,
-    light: &[light::Section; light::SECTIONS],
+    light: &[light::Section],
 ) -> Result<(), Error> {
-    attach_light(&mut doc.root, light)?;
+    attach_light(dimension, &mut doc.root, light)?;
     doc.root.insert("isLightOn".into(), Tag::Byte(1));
     doc.root
         .insert("status".into(), Tag::String("minecraft:full".into()));
@@ -186,6 +220,7 @@ pub(crate) fn finish(
 
 /// Shared terrain fields before full lighting or partial status is attached.
 pub(crate) fn body<'a, B: Copy + Ord, M: Copy + Ord, L>(
+    dimension: Dimension,
     input: Input<'_, B, M, L>,
     block_lookup: impl FnMut(B) -> Option<State>,
     biome_lookup: impl FnMut(M) -> Option<&'a str>,
@@ -208,8 +243,8 @@ pub(crate) fn body<'a, B: Copy + Ord, M: Copy + Ord, L>(
     structures::validate(position, &input.structures)?;
     let blocks = ticks(position, "block_ticks", input.block_ticks)?;
     let fluids = ticks(position, "fluid_ticks", input.fluid_ticks)?;
-    let entities = block_entities(position, input.block_entities)?;
-    let mut root = terrain::encode_ordered(input.terrain, block_lookup, biome_lookup)?;
+    let entities = block_entities(dimension, position, input.block_entities)?;
+    let mut root = terrain::ordered_for(dimension, input.terrain, block_lookup, biome_lookup)?;
     root.extend([
         ("structures".into(), Tag::Compound(input.structures)),
         ("block_ticks".into(), blocks),
@@ -225,14 +260,21 @@ pub(crate) fn body<'a, B: Copy + Ord, M: Copy + Ord, L>(
 }
 
 fn attach_light(
+    dimension: Dimension,
     root: &mut Compound,
-    light: &[light::Section; light::SECTIONS],
+    light: &[light::Section],
 ) -> Result<(), Error> {
     let Some(Tag::List(TagType::Compound, sections)) = root.get_mut("sections") else {
         return Err(Error::Field("sections"));
     };
-    let [below, middle @ .., above] = light;
-    if sections.len() != middle.len() {
+    let [below, middle @ .., above] = light else {
+        return Err(Error::Field("light"));
+    };
+    let range = JAVA_26_4.sections(dimension);
+    if dimension == Dimension::Nether && light.iter().any(|layer| layer.sky.is_some()) {
+        return Err(Error::Field("SkyLight"));
+    }
+    if sections.len() != middle.len() || sections.len() != range.len() {
         return Err(Error::Field("sections"));
     }
     for (section, data) in sections.iter_mut().zip(middle) {
@@ -241,8 +283,8 @@ fn attach_light(
         };
         add_layers(fields, data);
     }
-    let top = JAVA_26_4.overworld_sections().end;
-    for (y, data) in [(light::MIN_SECTION, below), (top, above)] {
+    let top = range.end;
+    for (y, data) in [(range.start - 1, below), (top, above)] {
         if data.block.is_some() || data.sky.is_some() {
             let mut fields = Compound::from([("Y".into(), Tag::Byte(y))]);
             add_layers(&mut fields, data);
@@ -313,7 +355,11 @@ fn ticks(position: [i32; 2], field: &'static str, ticks: &[Tick<'_>]) -> Result<
     Ok(compound_list(entries))
 }
 
-fn block_entities(position: [i32; 2], entities: Vec<BlockEntity>) -> Result<Tag, Error> {
+fn block_entities(
+    dimension: Dimension,
+    position: [i32; 2],
+    entities: Vec<BlockEntity>,
+) -> Result<Tag, Error> {
     let mut seen = BTreeSet::new();
     let mut entries = Vec::with_capacity(entities.len());
     for (
@@ -334,7 +380,9 @@ fn block_entities(position: [i32; 2], entities: Vec<BlockEntity>) -> Result<Tag,
         else {
             return Err(invalid("missing integer coordinates"));
         };
-        if [x.div_euclid(16), z.div_euclid(16)] != position || !(-64..320).contains(&y) {
+        if [x.div_euclid(16), z.div_euclid(16)] != position
+            || !JAVA_26_4.build_range(dimension).contains(&y)
+        {
             return Err(invalid("outside chunk"));
         }
         if !seen.insert([x, y, z]) {

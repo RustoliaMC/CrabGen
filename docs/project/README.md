@@ -36,7 +36,7 @@ offline on **Windows and Linux x86-64**. Server-specific exports are
 | Diagnosing pieces and planning decoration steps | [Fresh and saved structure inputs](structure-inputs.md), [template transforms](templates.md), [template placement and igloos](template-blocks.md), [pieces and references](pieces.md), [mineshaft networks](mineshafts.md), [mineshaft placement](mineshaft-blocks.md), [monument placement](monument-blocks.md), [shipwrecks and ocean ruins](marine-blocks.md), [trial chamber placement](trial-blocks.md), [template entity conversion](template-entities.md), [ruined portal starts](portals.md), [ruined portal placement](ruined-portal-blocks.md), [mansions](mansions.md), [jigsaw starts](jigsaw.md) and [decoration order and filters](decoration.md) |
 | Placing settlements and scattered structures | [Mansion placement](mansion-blocks.md), [stronghold placement](stronghold-blocks.md), [outposts, trail ruins and ancient cities](relic-blocks.md), [scattered structures](scattered-blocks.md), [complete Overworld feature inventory](neighborhood.md#normal-overworld-feature-coverage), [settlement processors](settlement-blocks.md), [village piles](piles.md) and [block entities and cushions](settlement-entities.md) |
 | Generating End cities | [City starts and layout](end-city.md), [blocks, loot and inhabitants](end-city-blocks.md) |
-| Computing initial sky and block light | [Overworld lighting](light.md) |
+| Computing initial sky and block light | [Initial lighting](light.md) |
 | Planning initial creature groups | [Creature population](population.md), [live placement and species rules](population-rules.md) and [entity records](entities.md) |
 | Deriving fresh points of interest from final blocks | [Point records and tickets](poi.md) |
 | Applying configured features | [Nested placements](branches.md), [ores](ores.md), [lava lakes and sulfur pools](lake.md), [geodes](geode.md), [monster rooms](rooms.md), [underwater magma](magma.md), [simple blocks](simple-blocks.md), [block columns](columns.md), [trees](trees.md), [multiface growth](multiface.md), [icebergs](icebergs.md), [ice caves and dripstone](ice-caves.md), [lush caves](lush.md), [disks and springs](deposits.md), [ice and snow](freeze.md), [live neighborhoods](neighborhood.md) and [postprocessing](postprocess.md) |
@@ -55,7 +55,7 @@ offline on **Windows and Linux x86-64**. Server-specific exports are
 | [Rust library](../../src/lib.rs) | Validate square bounds, convert blocks to inclusive chunk ranges and count intersecting chunks. |
 | [Game profiles](../../src/profile.rs) | Bind coverage to a dimension, version and resolved vanilla seed and settings. |
 | [CLI](../user-guide/commands.md) and [egui](../../src/bin/crabgen-gui/main.rs) | Plan squares, create experimental saves, list game versions, benchmark terrain, inspect metadata and verify records. |
-| [Save reader](../../src/save.rs) | Read stock Overworld metadata, check sections and [decode palettes](../../src/palette.rs). |
+| [Save reader](../../src/save.rs) | Read stock save metadata, check sections and [decode palettes](../../src/palette.rs). |
 | [NBT](../../crates/crabgen-nbt/README.md) | Read and write bounded binary data and compressed world metadata. |
 | [Anvil](../../crates/crabgen-anvil/README.md) | Validate region files, read chunk payloads and create fresh regions. |
 | [World generation primitives](../../crates/crabgen-worldgen/README.md) | Reproduce Java random streams, positional seed derivation and [noise samplers](../../crates/crabgen-worldgen/NOISE.md) with numeric reference tests. |

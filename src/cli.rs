@@ -41,7 +41,7 @@ enum Command {
         /// Directory containing level.dat.
         world: PathBuf,
     },
-    /// Check a square of saved Overworld records without writing.
+    /// Check a square of saved records without writing.
     Verify {
         /// Stopped vanilla 26.4 world directory.
         world: PathBuf,
@@ -50,6 +50,9 @@ enum Command {
         /// Expected signed 64-bit seed.
         #[arg(long, allow_negative_numbers = true)]
         seed: i64,
+        /// Dimension to read (`overworld`, `nether` or `end`).
+        #[arg(long, default_value_t = Dimension::default())]
+        dimension: Dimension,
         /// Expected preset (`normal`, `large_biomes`, `amplified` or `superflat`).
         #[arg(long, default_value_t = Preset::default())]
         preset: Preset,
@@ -243,12 +246,14 @@ impl Cli {
                 world,
                 square,
                 seed,
+                dimension,
                 preset,
                 no_structures,
             } => Request::Verify {
                 world,
                 area: square.into(),
                 seed,
+                dimension,
                 preset,
                 structures: !no_structures,
             },

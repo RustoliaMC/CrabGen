@@ -76,6 +76,7 @@ fn missing_slot_and_mixed_order_survive_bounded_round_trip() {
         &bytes,
         crabgen_anvil::ChunkPos::new(-1, 0),
         crate::save::Store::Entities,
+        crate::profile::Dimension::Overworld,
     )
     .unwrap();
     assert_eq!(result, decoded);

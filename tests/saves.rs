@@ -192,6 +192,7 @@ fn cancel_verification_from_terrain_progress() {
         },
         world: dir.path().to_owned(),
         seed: 0,
+        dimension: crabgen::profile::Dimension::Overworld,
         preset: crabgen::profile::Preset::Normal,
         structures: true,
     };
@@ -239,4 +240,49 @@ fn cli_checks_saved_preset_before_terrain() {
         assert_eq!(call(other).status.code(), Some(1));
         assert_eq!(call("unknown").status.code(), Some(2));
     }
+}
+
+#[test]
+fn verify_uses_selected_dimension_directory_and_section_range() {
+    use crabgen::profile::Dimension;
+    let dir = world();
+    let root = dir.path();
+    let fresh = save::fresh::metadata(WorldSettings::normal(0), "Test", [0, 64, 0]).unwrap();
+    metadata(&root.join(GENERATION), fresh.generation.root);
+    let mut chunk = terrain();
+    chunk.root.insert("yPos".into(), Tag::Int(0));
+    if let Some(Tag::List(_, sections)) = chunk.root.get_mut("sections") {
+        sections.drain(..4);
+        sections.truncate(16);
+    }
+    let call = |dimension: Dimension| {
+        Command::new(env!("CARGO_BIN_EXE_crabgen"))
+            .arg("verify")
+            .arg(root)
+            .args([
+                "1",
+                "-1",
+                "-1",
+                "--seed",
+                "0",
+                "--dimension",
+                &dimension.to_string(),
+            ])
+            .output()
+            .unwrap()
+    };
+    for dimension in [Dimension::Nether, Dimension::End] {
+        assert_eq!(call(dimension).status.code(), Some(1));
+        put(root, &chunk);
+        fs::rename(root.join(OVERWORLD), root.join(dimension.directory())).unwrap();
+        let result = call(dimension);
+        assert!(result.status.success(), "{result:?}");
+        assert!(
+            String::from_utf8(result.stdout)
+                .unwrap()
+                .contains(dimension.label())
+        );
+    }
+    put(root, &chunk);
+    assert_eq!(call(Dimension::Overworld).status.code(), Some(1));
 }

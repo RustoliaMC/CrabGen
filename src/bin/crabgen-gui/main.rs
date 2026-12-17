@@ -277,6 +277,7 @@ fn verify_action(ui: &mut Ui, form: &mut Form, report: &Report) {
                 return;
             };
             path.clone_into(&mut form.world);
+            form.verify_dimension = crabgen::profile::Dimension::Overworld;
             created.settings
         }
         Report::Inspect(settings) if ui.button("Use settings in Verify").clicked() => *settings,

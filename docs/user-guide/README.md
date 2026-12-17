@@ -134,7 +134,7 @@ crabgen benchmark 512 0 0 --data=test/runs/data-dev/26.4 --threads 4 --seed 1234
 Stop the game or server. In **Inspect**, use **Browse** to choose the
 directory containing `level.dat`, then **Inspect world**. Choose
 **Use settings in Verify** to fill the world path, expected seed, preset and
-structures flag. Set the square and click **Verify chunks**. You can also
+structures flag. Choose **Dimension**, set the square in that dimension's blocks and click **Verify chunks**. You can also
 enter the expected settings directly on the **Verify** tab. Both actions
 are read-only. See [inspect and verify](commands.md#inspect-and-verify)
 for their scope. **Versions** → **List versions** runs the equivalent of
@@ -152,7 +152,8 @@ worlds. The benchmark discards each chunk after calculating its checksum.
 Run `cargo run --locked -- inspect "path/to/world"` to see the saved seed and
 settings. Then use [verify](commands.md#inspect-and-verify) to check a square
 of completed chunks. These commands currently support the vanilla Java 26.4
-Overworld with the four [stock presets](commands.md#create).
+world format with four [stock Overworld presets](commands.md#create).
+Verification can read existing Overworld, Nether and End chunks.
 
 ## Command reference
 

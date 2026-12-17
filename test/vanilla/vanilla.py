@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+from typing import NamedTuple
 import queue
 import re
 import subprocess
@@ -12,6 +13,26 @@ import time
 
 ROOT = Path(__file__).resolve().parent
 SHA256 = "1b7108022d738aa558ae4834cc361f9fc0082f63b9d4962f21b191866e62465d"
+
+
+class Dimension(NamedTuple):
+    key: str
+    sections: range
+
+    @property
+    def volume(self):
+        return 4096 * len(self.sections)
+
+    @property
+    def directory(self):
+        return Path('dimensions/minecraft') / self.key
+
+
+DIMENSIONS = {
+    'overworld': Dimension('overworld', range(-4, 20)),
+    'nether': Dimension('the_nether', range(16)),
+    'end': Dimension('the_end', range(16)),
+}
 
 
 def bounds(center, side):
@@ -72,9 +93,11 @@ class Console:
         self.send('time query gametime')
         return int(self.wait(r'The game time is (\d+)', 15)[1])
 
-    def load(self, idx, x, z, x2, z2):
+    def load(self, idx, x, z, x2, z2, dimension='overworld'):
+        key = DIMENSIONS[dimension].key
+        prefix = '' if dimension == 'overworld' else f'execute in minecraft:{key} run '
         rect = f'{16*x} {16*z} {16*x2+15} {16*z2+15}'
-        self.send('forceload add ' + rect)
+        self.send(prefix + 'forceload add ' + rect)
         self.wait(r'Marked .* to be force loaded')
         pending = set(range(z, z2 + 1))
         deadline = time.monotonic() + 180
@@ -85,7 +108,7 @@ class Console:
             for row in sorted(pending):
                 checks = ' '.join(f'if loaded {16*i+8} 64 {16*row+8}'
                                   for i in range(x, x2+1))
-                self.send(f'execute {checks} run say CG_ROW_{idx}_{row}')
+                self.send(prefix + f'execute {checks} run say CG_ROW_{idx}_{row}')
             self.send(f'say CG_END_{idx}')
             while True:
                 msg = self.wait(rf'\[Server\] CG_(?:ROW_{idx}_(-?\d+)|END_{idx})$')
@@ -94,7 +117,7 @@ class Console:
                 pending.discard(int(msg[1]))
             if pending:
                 time.sleep(.25)
-        self.send('forceload remove ' + rect)
+        self.send(prefix + 'forceload remove ' + rect)
         self.wait(r'Unmarked .* for force loading')
 
     def close(self):
@@ -131,7 +154,7 @@ def trial(folder, config, frozen):
         run = time.monotonic()
         for i, batch in enumerate(batches(config['area'])):
             t = time.monotonic()
-            srv.load(i, *batch)
+            srv.load(i, *batch, dimension=config['dimension'])
             row = dict(chunks=batch, seconds=round(time.monotonic()-t, 3),
                        gametime=srv.clock())
             print(folder.name, row, flush=True)
@@ -166,6 +189,8 @@ def main():
     p.add_argument('--side', type=int, default=512)
     p.add_argument('--preset', choices=['normal', 'large_biomes', 'amplified', 'flat'], default='normal',
                    help='Vanilla level-type preset. flat selects the default Superflat profile.')
+    p.add_argument('--dimension', choices=DIMENSIONS, default='overworld',
+                   help='Request chunks in this dimension. Center and side use its own blocks.')
     p.add_argument('--processors', type=int, help='Override the JVM active processor count')
     p.add_argument('--center', nargs=2, type=int, default=[16384, 16384])
     p.add_argument('--out', type=Path, required=True)
@@ -185,7 +210,7 @@ def main():
             p.error('Use a positive processor count')
         flags.append(f'-XX:ActiveProcessorCount={a.processors}')
     config = dict(version='26.4', data_version=5136, sha256=SHA256, seed=a.seed, preset=a.preset,
-                  center=a.center, side=a.side, area=[bounds(i, a.side) for i in a.center],
+                  dimension=a.dimension, center=a.center, side=a.side, area=[bounds(i, a.side) for i in a.center],
                   java=subprocess.check_output([a.java,'-version'], stderr=subprocess.STDOUT,
                                                text=True).strip(),
                   command=[a.java, *flags, '-Xmx3G', '-jar', str(a.jar.resolve()), 'nogui'],

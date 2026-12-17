@@ -1,4 +1,4 @@
-//! Inspection and metadata for stopped Overworld saves from Java 26.4.
+//! Inspection and metadata for stopped saves from Java 26.4.
 
 pub mod complete;
 pub mod creatures;
@@ -14,7 +14,7 @@ pub use record::RecordError;
 
 use crate::{
     ChunkPlan,
-    profile::{ProfileError, WorldSettings},
+    profile::{Dimension, ProfileError, WorldSettings},
 };
 use crabgen_anvil::{ChunkPos, Entry, Region, RegionPos};
 use crabgen_nbt::Document;
@@ -25,7 +25,7 @@ use std::{
 };
 
 /// Overworld root relative to the world directory.
-pub const OVERWORLD: &str = "dimensions/minecraft/overworld";
+pub const OVERWORLD: &str = Dimension::Overworld.directory();
 
 /// Physical stores associated with a chunk.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -151,9 +151,28 @@ pub fn visit_records<E: From<SaveError>>(
     root: &Path,
     settings: WorldSettings,
     chunks: &ChunkPlan,
+    visitor: impl FnMut(Record) -> Result<(), E>,
+) -> Result<Coverage, E> {
+    visit_dimension(root, settings, Dimension::Overworld, chunks, visitor)
+}
+
+/// Visit full records using the selected dimension's native coordinates.
+/// Checks the generator metadata, store path and vertical section range.
+///
+/// # Errors
+///
+/// As for [`visit_records`]. Nether and End selections must also have
+/// corresponding built-in dimension definitions.
+pub fn visit_dimension<E: From<SaveError>>(
+    root: &Path,
+    settings: WorldSettings,
+    dimension: Dimension,
+    chunks: &ChunkPlan,
     mut visitor: impl FnMut(Record) -> Result<(), E>,
 ) -> Result<Coverage, E> {
-    let found = inspect(root)?.settings;
+    let metadata = inspect(root)?;
+    metadata::check_dimension(&metadata, dimension)?;
+    let found = metadata.settings;
     if settings != found {
         return Err(SaveError::Settings {
             expected: settings,
@@ -161,7 +180,7 @@ pub fn visit_records<E: From<SaveError>>(
         }
         .into());
     }
-    let folder = root.join(OVERWORLD);
+    let folder = root.join(dimension.directory());
     let mut coverage = Coverage::default();
     for (region, xs, zs) in regions(chunks) {
         for store in [Store::Terrain, Store::Entities, Store::Poi] {
@@ -172,7 +191,7 @@ pub fn visit_records<E: From<SaveError>>(
             for z in zs.clone() {
                 for x in xs.clone() {
                     let pos = ChunkPos::new(x, z);
-                    if let Some(record) = read_record(&path, &mut file, pos, store)? {
+                    if let Some(record) = read_record(&path, &mut file, pos, store, dimension)? {
                         visitor(record)?;
                         match store {
                             Store::Terrain => coverage.terrain += 1,
@@ -208,6 +227,7 @@ fn read_record(
     file: &mut Region,
     pos: ChunkPos,
     store: Store,
+    dimension: Dimension,
 ) -> Result<Option<Record>, SaveError> {
     let error = |source| SaveError::Record {
         path: path.to_owned(),
@@ -223,7 +243,7 @@ fn read_record(
     let bytes = file
         .read(pos, crabgen_anvil::Limits::default())?
         .ok_or_else(|| error(RecordError::Missing))?;
-    let document = record::decode(&bytes, pos, store).map_err(error)?;
+    let document = record::decode(&bytes, pos, store, dimension).map_err(error)?;
     Ok(Some(Record {
         store,
         entry,

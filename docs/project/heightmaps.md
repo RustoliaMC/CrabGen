@@ -98,3 +98,12 @@ try {
 }
 cargo test --locked -p crabgen-java-26-4 --test heightmaps -- --ignored
 ```
+
+## Nether and End
+
+Use `Rules::compute_256` for 65,536 resolved states in ascending Y
+from 0 through 255. Use `Heightmap::decode_256` for the packed maps in
+these dimensions. Both still use nine bits per column and 37 longs per
+map. The first free Y is 0 for an empty column and 256 above a solid
+ceiling. [Stock comparisons](complete-records.md#nether-and-end-reference-saves)
+recompute all four maps as part of the terrain record test.

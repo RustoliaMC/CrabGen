@@ -140,10 +140,11 @@ fn arguments(request: &Request) -> Result<Vec<String>, &'static str> {
             area,
             world,
             seed,
+            dimension,
             preset,
             structures,
         } => {
-            args.push("verify".into());
+            args.extend(["verify".into(), "--dimension".into(), dimension.to_string()]);
             generator(&mut args, *seed, *preset, *structures);
             args.extend(["--".into(), path(world)?.to_owned()]);
             square(&mut args, *area);
@@ -202,6 +203,7 @@ mod tests {
                 area,
                 world,
                 seed: i64::MIN,
+                dimension: Dimension::End,
                 preset: Preset::Amplified,
                 structures: false,
             },

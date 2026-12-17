@@ -1,12 +1,21 @@
 # Java 26.4 full terrain records
 
 [`save::complete::encode`](../../src/save/complete.rs) builds one in-memory
-NBT document for the terrain store of a fresh normal Overworld. Use it
+NBT document for the terrain store of a fresh Overworld. Use it
 only after the provider has finished the chunk and resolved every write
 from its neighbors. This API has no file, scheduler or publication side
 effects. It cannot infer that generation finished from a block volume.
 Use [terrain fields](terrain-records.md) or a
 [terrain checkpoint](proto.md) while more stages are needed.
+
+The dimension-aware API is `save::complete::encode_dimension`. It uses the
+same input fields and registry lookups. The table below describes the
+Overworld defaults. For Nether and End, use 65,536 cells per volume,
+16 mark lists, Y from 0 to 255, and 18 light sections including the two
+boundaries. Use `complete::updates_for` to convert absolute marks.
+Reject Nether skylight, marks and block entities outside build height,
+incorrect light counts and maps above 256. Scheduled ticks can still
+target positions outside build height.
 
 ## Inputs at the save point
 
@@ -82,3 +91,43 @@ both boundaries, both packing modes, repeated marks, invalid ownership,
 tick uniqueness and malformed inputs. The comparison establishes
 serialization fidelity given completed inputs. Generating those inputs
 from a seed requires separate parity checks.
+
+## Nether and End reference saves
+
+The [stock controller](testing.md#run-fresh-trials) runs its load tickets,
+readiness checks and removals in the requested dimension. The local
+[comparison tool](../../test/vanilla/compare.py) reads its dimension
+directory, uses the native section range and reports absolute Y. Never
+scale coordinates between dimensions. From a PowerShell session with
+the test environment active, an accepted EULA and a prepared 26.4 cache,
+use fresh output paths.
+
+```powershell
+foreach ($dim in 'end','nether') {
+    $root = "test/runs/$dim-origin"
+    python test/vanilla/vanilla.py --out $root --dimension $dim --center 0 0 --side 128 --seed 12345 --processors 2 --modes frozen frozen --compare --accept-eula
+    if ($LASTEXITCODE) { throw "Reference failed for $dim" }
+    foreach ($trial in '01-frozen','02-frozen') {
+        crabgen verify "$root/$trial/world" 128 --dimension $dim --seed 12345
+        if ($LASTEXITCODE) { throw "Invalid records for $dim" }
+    }
+    cargo run --release --locked --example check_complete -- test/runs/data-dev/26.4 "$root/01-frozen/world" --dimension $dim --center 0 0 --side 128 --relight
+    if ($LASTEXITCODE) { throw "Re-encoding failed for $dim" }
+}
+```
+
+All four runs had zero generation ticks on Windows x86-64. Within
+each pair all 4,194,304 block states and biome names matched. No
+compared Nether fields differed. Ten End chunks differed in the raw
+entity list, with equality after removing UUIDs. Rust verified 64 full
+terrain records per save and ten End entity records per End save.
+
+For each first run the checker resolved blocks and biomes from the
+local cache, recomputed all four heightmaps, rebuilt the terrain records
+using saved lighting and re-decoded the NBT. All 128 documents matched
+exactly, including palette order. The Nether case included 542 pending
+fluid ticks, two block ticks, a loaded block entity, one structure start
+and two references. The normal Overworld regression used 64 chunks at
+(16384, 16384) in the second pilot and matched all 64 documents.
+These tests measure encoding from saved input. The separate [lighting
+comparison](light.md#nether-and-end) starts with just the final blocks.

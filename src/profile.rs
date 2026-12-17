@@ -49,6 +49,22 @@ impl GameVersion {
         self.overworld_sections.0..self.overworld_sections.1
     }
 
+    /// Buildable vertical section range, excluding light-only boundaries.
+    #[must_use]
+    pub fn sections(self, dimension: Dimension) -> Range<i8> {
+        match dimension {
+            Dimension::Overworld => self.overworld_sections(),
+            Dimension::Nether | Dimension::End => 0..16,
+        }
+    }
+
+    /// Absolute buildable Y in this dimension. The end is exclusive.
+    #[must_use]
+    pub fn build_range(self, dimension: Dimension) -> Range<i32> {
+        let range = self.sections(dimension);
+        i32::from(range.start) * 16..i32::from(range.end) * 16
+    }
+
     /// Reject a record from another data version before decoding its fields.
     ///
     /// # Errors
@@ -96,6 +112,28 @@ pub enum Dimension {
     Nether,
     /// The End, in its own block coordinates.
     End,
+}
+
+impl Dimension {
+    /// Directory under the vanilla 26.4 world root, before the store name.
+    #[must_use]
+    pub const fn directory(self) -> &'static str {
+        match self {
+            Self::Overworld => "dimensions/minecraft/overworld",
+            Self::Nether => "dimensions/minecraft/the_nether",
+            Self::End => "dimensions/minecraft/the_end",
+        }
+    }
+
+    /// English display name used in reports.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Overworld => "Overworld",
+            Self::Nether => "Nether",
+            Self::End => "End",
+        }
+    }
 }
 
 impl FromStr for Dimension {

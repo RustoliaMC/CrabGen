@@ -1,4 +1,4 @@
-"""Compare all requested 26.4 Overworld chunks after the vanilla processes exit."""
+"""Compare all requested 26.4 chunks after the vanilla processes exit."""
 import argparse
 from collections import Counter
 from functools import lru_cache
@@ -10,6 +10,8 @@ import zlib
 
 import nbtlib
 import numpy as np
+
+from vanilla import DIMENSIONS
 
 
 @lru_cache(maxsize=16)
@@ -97,15 +99,23 @@ def unpack(container, min_bits, ids):
     return np.asarray(palette, dtype=np.uint32)[indices]
 
 
-def chunk(world, pos, data_version, ids):
-    root = world/'dimensions/minecraft/overworld'
+def chunk(world, pos, data_version, ids, dimension='overworld'):
+    profile = DIMENSIONS[dimension]
+    root = world / profile.directory
     data = read(root/'region', *pos)
     if (not data or data.get('status') != 'minecraft:full' or
-            (data['xPos'], data['zPos']) != pos or data['DataVersion'] != data_version):
+            (data['xPos'], data['zPos']) != pos or data['DataVersion'] != data_version or
+            data.get('yPos') != profile.sections.start):
         raise ValueError(f'Missing, incomplete or incompatible chunk {pos} in {world}')
     sections = sorted(data.pop('sections'), key=lambda s: s['Y'])
-    real = [s for s in sections if -4 <= s['Y'] < 20]
-    if [s['Y'] for s in real] != list(range(-4, 20)):
+    lower, upper = profile.sections.start - 1, profile.sections.stop
+    if (len({s['Y'] for s in sections}) != len(sections) or
+            any(s['Y'] not in profile.sections and
+                (s['Y'] not in (lower, upper) or 'block_states' in s or 'biomes' in s)
+                for s in sections)):
+        raise ValueError(f'Bad boundary section at {pos} in {world}')
+    real = [s for s in sections if s['Y'] in profile.sections]
+    if [s['Y'] for s in real] != list(profile.sections):
         raise ValueError(f'Bad section range at {pos} in {world}')
     cells = [np.concatenate([unpack(s.pop(key), bits, ids) for s in real])
              for key, bits in [('block_states', 4), ('biomes', 1)]]
@@ -125,6 +135,8 @@ def chunk(world, pos, data_version, ids):
 
 def compare(root):
     plan = json.loads((root/'plan.json').read_text())
+    dimension = plan.get('dimension', 'overworld')
+    profile = DIMENSIONS[dimension]
     trials = plan['trials']
     runs = {}
     for name in trials:
@@ -147,7 +159,7 @@ def compare(root):
             ids = {}
             chunks = {}
             for name in trials:
-                cells, fields = chunk(root/name/'world', (x,z), plan['data_version'], ids)
+                cells, fields = chunk(root/name/'world', (x,z), plan['data_version'], ids, dimension)
                 chunks[name] = (cells,fields)
                 runs[name]['full_chunks'] += 1
                 runs[name]['entities'].update(fields['entity_types'])
@@ -178,12 +190,13 @@ def compare(root):
                             out['transitions'][before+' -> '+after] += 1
                             if len(out['examples']) < 10:
                                 y, h = divmod(int(j),256)
-                                out['examples'].append([x*16+h%16, y-64, z*16+h//16, before, after])
+                                out['examples'].append([x*16+h%16, y+profile.sections.start*16,
+                                                        z*16+h//16, before, after])
                 out['different_chunks'].update(diff)
                 if diff:
                     out['coordinates'][f'{x},{z}'] = sorted(diff)
         print(f'Checked {(z-z0+1)*(x1-x0+1)}/{n} per save', flush=True)
-    result = dict(plan=plan, runs=runs, blocks_per_save=n*98304, biomes_per_save=n*98304,
+    result = dict(plan=plan, runs=runs, blocks_per_save=n*profile.volume, biomes_per_save=n*profile.volume,
                   comparisons={a+' vs '+b:v for (a,b),v in pairs.items()})
     if len(normal) >= 2 and len(frozen) >= 2:
         result['consistent_frozen_to_normal'] = mode_differences
