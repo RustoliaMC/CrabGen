@@ -173,15 +173,12 @@ enum Reducer {
 
 impl Reducer {
     fn allows(self, seed: i64, [x, z]: [i32; 2]) -> Result<bool, InvalidBound> {
-        let mut random = WorldgenRandom::new(LegacyRandom::new(0));
         match self {
             Self::Always => Ok(true),
             Self::Outposts(bound) => placement::legacy_outpost(seed, [x, z], bound),
-            Self::Treasure(frequency) => {
-                random.set_large_feature_with_salt(seed, x, z, 10_387_320);
-                Ok(random.next_float() < frequency)
-            }
+            Self::Treasure(frequency) => Ok(placement::legacy_treasure(seed, [x, z], frequency)),
             Self::Mineshafts(frequency) => {
+                let mut random = WorldgenRandom::new(LegacyRandom::new(0));
                 random.set_large_feature_seed(seed, x, z);
                 Ok(random.next_double() < f64::from(frequency))
             }

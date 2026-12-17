@@ -1,6 +1,6 @@
 //! Bind the stock ocean ruin planner to the 26.4 template size cache.
 
-use super::{Error, Layout};
+use super::Error;
 use crabgen_worldgen::ocean_ruin;
 pub(super) use ocean_ruin::Ruin;
 
@@ -14,17 +14,5 @@ impl From<ocean_ruin::Error> for Error {
             ocean_ruin::Error::Random(e) => Self::Random(e),
             ocean_ruin::Error::Chunk(at) => Self::Chunk(at),
         }
-    }
-}
-
-impl Layout<'_> {
-    pub(super) fn ruins(&mut self, settings: &Ruin) -> Result<(), Error> {
-        let [x, _, z] = self.origin;
-        let start = settings.generate(&mut self.random, [x >> 4, z >> 4], |path| {
-            self.source.sizes.get(path).copied()
-        })?;
-        self.bounds = Some(start.bounds());
-        self.children = start.children();
-        Ok(())
     }
 }

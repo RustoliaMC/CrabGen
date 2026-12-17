@@ -129,6 +129,24 @@ floor placement excludes fluid support. The final generation point
 determines biome eligibility and temperature. The sole child retains
 the transformed bounds, setup and properties. It contributes no density.
 
+## Treasure, scattered buildings and shipwrecks
+
+The [six selectors](../../versions/java-26-3/src/structures/scattered.rs)
+test the unzoomed biome column through the center of each eligible
+chunk. The treasure grid nominates every chunk and applies a separate
+`legacy_type_2` one-percent frequency test using salt 10387320. Both
+pyramid types require the base surface at each of the four corners to
+reach at least Y 63. The corner offsets use the full unrotated dimensions,
+21 by 21 for a desert pyramid and 12 by 15 for a jungle temple.
+
+The final center biome check uses the ocean floor for treasure and
+submerged wrecks, and the surface for beached wrecks, igloos, swamp
+huts and both pyramids. The [geometry](../../crates/crabgen-worldgen/src/scattered.rs)
+starts each accepted layout from a fresh large-feature stream. A buried
+treasure child is still a single point at local (9, 90, 9). Igloos and
+wrecks also start at Y 90 before placement. The two ship variants retain
+separate pools of 20 submerged and 11 beached templates.
+
 ## Replay
 
 Capture the three [original controls](structures-26.3.md) first.
@@ -263,20 +281,33 @@ reference arrays. It uses the observed ID order for the density and terrain
 comparison. Neither experiment establishes a general rule for guessing
 future mixed traversals.
 
+### Scattered structures and woodland controls
+
+```powershell
+.venv/Scripts/python.exe -B test/vanilla/live263_structures.py --out test/runs/live263/remaining --cases treasure temple jungle igloo hut ship beached mansion mansion_alt mansion_rejected --data test/runs/data-dev/26.3
+$env:CRABGEN_REMAINING_263 = (Resolve-Path test/runs/live263/remaining).Path
+cargo test --locked --release -p crabgen-java-26-3 --test structures scattered_halos -- --ignored --nocapture
+```
+
+The seven scattered targets cover treasure, both pyramid types, a
+single-piece igloo, a swamp hut and both shipwreck types. All 29 starts,
+2,540 children and 79 links across the seven owner halos matched. The
+igloo selected a top without a basement. The ship and beach targets
+exercise six links per ship type. These targets also match all density,
+terrain and biome fields and 284 marks.
+
 ### Combined result
 
-With the four capture directories set above, run all seven checks together.
+With the five capture directories set above, run all eight checks together.
 
 ```powershell
 cargo test --locked --release -p crabgen-java-26-3 --test structures -- --ignored --nocapture
 ```
 
-Across 32 target chunks, the comparison covered 11,210 owner positions
-and 282 reference queries, including repeated coordinates. It matched
-94 supported starts with 9,631 children, 307 links, all 3,145,728
-structure density samples and all 3,145,728 terrain cells. There were
-129,530 nonzero density contributions and 951 marks on 942 distinct
-cells counted per target. Three additional shipwreck starts in the
-captures fall outside the supported sets. They have no terrain adjustment.
-The result covers eleven normal Overworld sets and does not establish
-full structure placement or live status parity.
+Across 39 target chunks, the comparison covered 13,737 owner positions
+and 345 reference queries, including repeated coordinates. It matched
+126 supported starts with 12,174 children, 386 links, all 3,833,856
+structure density samples and all 3,833,856 terrain cells. There were
+142,275 nonzero structure density samples and 1,235 marks on 1,225
+distinct cells counted per target. This covers seventeen normal Overworld
+sets and does not establish full structure placement or live status parity.

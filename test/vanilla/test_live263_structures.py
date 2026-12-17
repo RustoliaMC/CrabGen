@@ -37,6 +37,18 @@ class LiveStructureTest(unittest.TestCase):
         self.assertEqual(requests("monument"), [(12345, 1037, 1014)])
         self.assertEqual(requests("swamp_portal"), [(12345, -1619698, -288098)])
 
+    def test_remaining_structure_queries_use_absolute_candidate_chunks(self):
+        self.assertEqual(requests("treasure"), [(0, 0, -22)])
+        self.assertEqual(requests("temple"), [(12345, -1184976, 970253)])
+        self.assertEqual(requests("jungle"), [(12345, 1545605, 665892)])
+        self.assertEqual(requests("igloo"), [(12345, 1010, 1004)])
+        self.assertEqual(requests("hut"), [(12345, -824433, -989290)])
+        self.assertEqual(requests("ship"), [(12345, 1051, 1025)])
+        self.assertEqual(requests("beached"), [(0, 14, 8)])
+        self.assertEqual(requests("mansion"), [(12345, 390679, -1089234)])
+        self.assertEqual(requests("mansion_alt"), [(12345, 1314733, 1010426)])
+        self.assertEqual(requests("mansion_rejected"), [(12345, 273080, -377790)])
+
     def test_signed_packing_and_rehash(self):
         self.assertEqual(packed((-1, -1)), -1)
         self.assertEqual(packed((0, -1)), -(1 << 32))

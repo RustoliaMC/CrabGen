@@ -33,6 +33,7 @@ fn affecting(id: &str) -> bool {
 fn supported(id: &str) -> bool {
     affecting(id)
         || id.starts_with("minecraft:ruined_portal")
+        || crabgen_worldgen::scattered::Kind::from_id(id).is_some()
         || matches!(
             id,
             "minecraft:mineshaft"
@@ -244,7 +245,11 @@ fn extended_halos() {
 }
 
 fn family_cases(pack: &DataPack, seed: i64, cases: &[(&str, [i32; 2])]) {
-    let dir = input("CRABGEN_FAMILIES_263");
+    replay_cases("CRABGEN_FAMILIES_263", pack, seed, cases);
+}
+
+fn replay_cases(variable: &str, pack: &DataPack, seed: i64, cases: &[(&str, [i32; 2])]) {
+    let dir = input(variable);
     let terrain = overworld(pack, seed).unwrap();
     let provider = Structures::new(pack, &terrain).unwrap();
     for &(case, target) in cases {
@@ -254,6 +259,31 @@ fn family_cases(pack: &DataPack, seed: i64, cases: &[(&str, [i32; 2])]) {
             links(&provider, pos, owners[&pos], &starts).inputs
         });
     }
+}
+
+#[test]
+#[ignore = "requires CRABGEN_DATA_263 and CRABGEN_REMAINING_263 with scattered structures"]
+fn scattered_halos() {
+    let pack = DataPack::open_for(input("CRABGEN_DATA_263"), "26.3").unwrap();
+    let source = "CRABGEN_REMAINING_263";
+    replay_cases(
+        source,
+        &pack,
+        0,
+        &[("treasure", [0, -22]), ("beached", [14, 8])],
+    );
+    replay_cases(
+        source,
+        &pack,
+        12345,
+        &[
+            ("temple", [-1_184_976, 970_253]),
+            ("jungle", [1_545_605, 665_892]),
+            ("igloo", [1010, 1004]),
+            ("hut", [-824_433, -989_290]),
+            ("ship", [1051, 1025]),
+        ],
+    );
 }
 
 #[test]

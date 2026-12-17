@@ -10,6 +10,7 @@ mod mineshaft;
 mod monuments;
 mod portals;
 mod ruins;
+mod scattered;
 mod strongholds;
 use ruins::OceanRuins;
 pub use ruins::RuinError;
@@ -23,7 +24,7 @@ use crabgen_worldgen::{
     placement::{self, Grid, Spread},
     portals as portal,
     random::InvalidBound,
-    starts, stronghold,
+    scattered as scatter, starts, stronghold,
     templates::Bounds,
     terrain::Terrain,
 };
@@ -31,7 +32,7 @@ pub use links::Linked;
 use mineshaft::Mineshafts;
 
 /// Implemented structure sets in query order.
-pub const SUPPORTED_SETS: [&str; 11] = [
+pub const SUPPORTED_SETS: [&str; 17] = [
     mine::SET,
     ocean_ruin::SET,
     jigsaws::SETS[0],
@@ -43,6 +44,12 @@ pub const SUPPORTED_SETS: [&str; 11] = [
     strongholds::SET,
     monuments::SET,
     portal::SET,
+    scattered::SETS[0],
+    scattered::SETS[1],
+    scattered::SETS[2],
+    scattered::SETS[3],
+    scattered::SETS[4],
+    scattered::SETS[5],
 ];
 
 /// Failed to resolve or link the selected 26.3 structure families.
@@ -66,6 +73,9 @@ pub enum Error {
     /// A ruined portal setup, climate or geometry query failed.
     #[error(transparent)]
     Portal(#[from] portal::Error),
+    /// The scattered structure layout could not be generated.
+    #[error(transparent)]
+    Scattered(#[from] scatter::Error),
     /// A base column could not be sampled.
     #[error(transparent)]
     Height(#[from] crabgen_worldgen::aquifer::Error),
@@ -111,6 +121,7 @@ pub struct Structures<'a> {
     strongholds: strongholds::Strongholds<'a>,
     monuments: monuments::Monuments<'a>,
     portals: portals::Portals<'a>,
+    scattered: scattered::Scattered<'a>,
 }
 
 impl<'a> Structures<'a> {
@@ -133,6 +144,7 @@ impl<'a> Structures<'a> {
             strongholds: strongholds::Strongholds::new(data, terrain)?,
             monuments: monuments::Monuments::new(data, terrain)?,
             portals: portals::Portals::new(data, terrain)?,
+            scattered: scattered::Scattered::new(data, terrain)?,
         })
     }
 
@@ -169,6 +181,9 @@ impl<'a> Structures<'a> {
         if let Some(start) = self.portals.in_chunk(chunk)? {
             found.push(owner(Family::Portal(start)));
         }
+        for start in self.scattered.in_chunk(chunk)? {
+            found.push(owner(Family::Scattered(start)));
+        }
         Ok(found)
     }
 }
@@ -181,6 +196,7 @@ enum Family {
     Stronghold(stronghold::Generated),
     Monument(monument::Building),
     Portal(portal::Start),
+    Scattered(scatter::Start),
 }
 
 /// Unplaced accepted structure, retaining typed layout in memory.
@@ -202,6 +218,7 @@ impl Start {
             Family::Stronghold(_) => strongholds::ID,
             Family::Monument(_) => monuments::ID,
             Family::Portal(start) => start.id(),
+            Family::Scattered(start) => start.id(),
         }
     }
 
@@ -221,6 +238,7 @@ impl Start {
             Family::Stronghold(start) => start.bounds(),
             Family::Monument(start) => start.bounds(),
             Family::Portal(start) => start.bounds(),
+            Family::Scattered(start) => start.bounds(),
         }
     }
 
@@ -230,7 +248,11 @@ impl Start {
             Family::Jigsaw(start) => {
                 start.adjustment != crabgen_worldgen::beardifier::Adjustment::None
             }
-            Family::Mine(_) | Family::Ruin(_) | Family::Monument(_) | Family::Portal(_) => false,
+            Family::Mine(_)
+            | Family::Ruin(_)
+            | Family::Monument(_)
+            | Family::Portal(_)
+            | Family::Scattered(_) => false,
         }
     }
 
@@ -241,7 +263,11 @@ impl Start {
     /// Rejects inverted child bounds.
     pub fn contribute(&self, inputs: &mut Inputs) -> Result<(), InvalidBox> {
         match &self.family {
-            Family::Mine(_) | Family::Ruin(_) | Family::Monument(_) | Family::Portal(_) => Ok(()),
+            Family::Mine(_)
+            | Family::Ruin(_)
+            | Family::Monument(_)
+            | Family::Portal(_)
+            | Family::Scattered(_) => Ok(()),
             Family::Jigsaw(start) => start.layout.contribute(inputs, start.adjustment),
             Family::Stronghold(start) => start.contribute(inputs),
         }
@@ -257,6 +283,7 @@ impl Start {
             Family::Stronghold(start) => start.children(),
             Family::Monument(start) => vec![start.child()],
             Family::Portal(start) => vec![start.child()],
+            Family::Scattered(start) => start.children().to_vec(),
         };
         let children = children.into_iter().map(Tag::Compound).collect();
         Compound::from([
