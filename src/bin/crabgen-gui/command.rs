@@ -86,6 +86,7 @@ fn generator(
 fn arguments(request: &Request) -> Result<Vec<String>, &'static str> {
     let mut args = vec!["crabgen".to_owned()];
     match request {
+        Request::Selection(job) => crate::planning::arguments(job, &mut args)?,
         Request::Plan { area, world } => {
             args.push("plan".into());
             square(&mut args, *area);

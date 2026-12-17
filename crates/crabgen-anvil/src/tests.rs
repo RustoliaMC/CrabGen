@@ -4,6 +4,24 @@ use super::*;
 use std::fs;
 use tempfile::{TempDir, tempdir};
 
+#[test]
+fn parse_region_names_without_opening_files() {
+    for (x, z) in [(-2, 0), (0, 1), (i32::MIN / 32, i32::MAX / 32)] {
+        let key = RegionPos::new(x, z).unwrap();
+        let path = Path::new("unused").join(key.file_name());
+        assert_eq!(RegionPos::parse(&path).unwrap(), key);
+    }
+    for name in [
+        "r.-0.0.mca",
+        "r.01.2.mca",
+        "r.1.z.mca",
+        "r.0.67108864.mca",
+        "c.0.0.mcc",
+    ] {
+        assert!(RegionPos::parse(Path::new(name)).is_err());
+    }
+}
+
 const ORIGIN: ChunkPos = ChunkPos::new(0, 0);
 const ALL: [Compression; 4] = [
     Compression::Gzip,

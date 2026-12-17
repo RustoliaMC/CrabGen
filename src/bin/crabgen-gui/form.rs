@@ -152,6 +152,7 @@ pub(super) struct Creation {
 #[derive(Debug)]
 pub(super) struct Form {
     pub mode: Mode,
+    pub planning: crate::planning::Planning,
     pub side: String,
     pub x: String,
     pub z: String,
@@ -175,6 +176,7 @@ impl Default for Form {
     fn default() -> Self {
         Self {
             mode: Mode::Plan,
+            planning: crate::planning::Planning::default(),
             side: "512".into(),
             x: "0".into(),
             z: "0".into(),
@@ -209,7 +211,7 @@ impl Form {
         parse_square(&self.side, &self.x, &self.z)
     }
 
-    fn world_path(&self) -> Result<PathBuf, String> {
+    pub(super) fn world_path(&self) -> Result<PathBuf, String> {
         if self.world.is_empty() {
             return Err("Choose a stopped world containing level.dat.".into());
         }
@@ -266,6 +268,7 @@ impl Form {
 
     pub(super) fn request(&mut self) -> Result<Request, String> {
         Ok(match self.mode {
+            Mode::Plan if self.planning.active() => crate::planning::request(self)?,
             Mode::Plan => Request::Plan {
                 area: self.area()?,
                 world: if self.seeded {

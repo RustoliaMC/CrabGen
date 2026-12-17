@@ -10,7 +10,9 @@ mod record;
 pub mod terrain;
 
 pub use metadata::{GENERATION, LEVEL, Metadata, inspect};
+pub(crate) use metadata::{check_dimension, read as read_metadata};
 pub use record::RecordError;
+pub(crate) use record::decode as decode_record;
 
 use crate::{
     ChunkPlan,

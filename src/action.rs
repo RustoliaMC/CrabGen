@@ -3,6 +3,8 @@
 //! The caller owns the coordinator thread and decides how to present results.
 //! A request contains only resolved seeds. Replaying it never draws new seeds.
 
+pub mod selection;
+
 use crate::{
     ChunkPlan, PlanError, benchmark, create,
     profile::{Dimension, Preset, VERSIONS, WorldSettings},
@@ -35,6 +37,8 @@ impl Square {
 /// One offline request. Only creation writes a new save.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Request {
+    /// Resolve shape geometry, optionally reading a stopped world.
+    Selection(selection::Request),
     /// Calculate coverage, optionally including world settings.
     Plan {
         /// Requested block area.
@@ -95,6 +99,8 @@ pub enum Progress {
 /// A completed action. Failed or cancelled jobs do not produce reports.
 #[derive(Debug, Clone)]
 pub enum Report {
+    /// Resolved shape plan and optional existing terrain counts.
+    Selection(selection::Report),
     /// Coverage and requested world settings.
     Plan {
         /// Original block area.
@@ -119,6 +125,9 @@ pub enum Report {
 /// Validation, input and execution errors.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    /// Invalid shape or anchor.
+    #[error(transparent)]
+    Selection(#[from] crate::selection::Error),
     /// Invalid block selection.
     #[error(transparent)]
     Plan(#[from] PlanError),
@@ -153,6 +162,7 @@ impl Request {
             return Err(Error::Cancelled);
         }
         let result = match self {
+            Self::Selection(job) => Report::Selection(job.run(stop)?),
             Self::Plan { area, world } => {
                 let chunks = if let Some((settings, dimension)) = world {
                     let [x, z] = area.center;
@@ -260,6 +270,7 @@ impl fmt::Display for Report {
                     )?;
                 }
             }
+            Self::Selection(report) => report.fmt(f)?,
             Self::Benchmark(seeds, report) => format_benchmark(f, seeds, report)?,
             Self::Created(report) => report.fmt(f)?,
             Self::Inspect(settings) => {

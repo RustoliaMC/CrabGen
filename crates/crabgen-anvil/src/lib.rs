@@ -129,7 +129,20 @@ impl RegionPos {
         format!("r.{}.{}.mca", self.x, self.z)
     }
 
-    fn parse(path: &Path) -> Result<Self, Error> {
+    /// Parse the canonical `r.<x>.<z>.mca` file name without opening a file.
+    /// Parent directories are ignored.
+    ///
+    /// # Errors
+    /// Rejects noncanonical names and coordinates beyond the Anvil domain.
+    ///
+    /// ```
+    /// use crabgen_anvil::RegionPos;
+    /// use std::path::Path;
+    /// let pos = RegionPos::parse(Path::new("region/r.-2.0.mca"))?;
+    /// assert_eq!((pos.x(), pos.z()), (-2, 0));
+    /// # Ok::<(),crabgen_anvil::Error>(())
+    /// ```
+    pub fn parse(path: &Path) -> Result<Self, Error> {
         let invalid = || Error::new(path, None, ErrorKind::InvalidName);
         let name = path
             .file_name()
