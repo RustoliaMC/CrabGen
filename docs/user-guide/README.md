@@ -1,8 +1,8 @@
 # Using CrabGen
 
-CrabGen currently answers a planning question. Given a square in block
-coordinates, how many Minecraft chunks intersect it? Planning is offline,
-requires only Rust and leaves the filesystem free of generated worlds.
+CrabGen calculates how many Minecraft chunks intersect a square and reads
+existing normal Overworld saves. The current commands work offline and
+leave saves unchanged.
 
 ## Build and run
 
@@ -37,6 +37,13 @@ Use the executable directly on Windows in PowerShell
 ```
 
 On Linux, use `./target/release/crabgen plan 10000`.
+
+## Check a stopped world
+
+Run `cargo run --locked -- inspect "path/to/world"` to see the saved seed and
+settings. Then use [verify](commands.md#inspect-and-verify) to check a square
+of completed chunks. These commands currently support the vanilla Java 26.4
+normal Overworld only.
 
 ## Command reference
 

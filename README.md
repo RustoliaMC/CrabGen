@@ -1,11 +1,11 @@
 # CrabGen
 
-CrabGen calculates which Minecraft Java Edition chunks intersect a square.
-Give it a side length and a center in blocks. The Rust CLI prints the chunk
-coordinates and total count offline, without opening a world or starting Java.
+CrabGen plans square selections and checks existing vanilla Java 26.4 saves
+offline. The Rust CLI runs without starting Minecraft or Java.
 
-**Early development.** The CLI and Rust library support square planning.
-Terrain generation, save editing and the desktop app are still planned.
+**Early development.** Use [inspect and verify](docs/user-guide/commands.md#inspect-and-verify)
+to check a stopped normal Overworld. Terrain generation, editing existing
+saves and the desktop app are still planned.
 
 ## Try the planner
 

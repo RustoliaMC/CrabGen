@@ -6,8 +6,9 @@ The first table lists release requirements. Examples and API sketches do not cou
 as implementations. Update each row with the implementing revision, tested
 scope and evidence as work lands.
 
-**Current status.** The Rust library and CLI plan squares. Python can
-drive stock 26.4 and compare its pilot saves. The desktop prototype is HTML.
+**Current status.** The Rust library and CLI plan squares and inspect normal
+Overworld records. Python drives stock 26.4 and checks the Rust storage
+[round trip](testing.md#round-trip-the-pilot). The desktop prototype is HTML.
 There are no Rust-generated worlds or measured Rust generation rates yet.
 
 | ID | Capability | Status | Milestones | Evidence needed to close |
@@ -29,7 +30,7 @@ There are no Rust-generated worlds or measured Rust generation rates yet.
 | J5 | Parallel generation within one job | Unimplemented | P07, P09, P11, P13 | Show overlapping generation on distinct workers in one region, identical decoded output with one and many workers, and [single-world scaling results](performance.md#single-world-scaling). |
 | I1 | CLI and egui feature equivalence | Partial | P01, P12 | CLI planner exists. Every workflow uses equivalent typed requests. Copied commands reproduce settings. |
 | I2 | Background process and local IPC | Unimplemented | P07, P12 | Second terminal reconnects and controls jobs. Disconnect is harmless. Other users and incompatible clients are rejected. |
-| M1 | Read-only inspection and verification | Unimplemented | P04, P05 | Identify corrupt or incomplete records without changes, including timestamps. Python reference tooling is separate. |
+| M1 | Read-only inspection and verification | Partial | P04, P05 | [Save tests](../../tests/saves.rs) cover metadata, negative slots, missing and incomplete terrain. Extend beyond normal Overworld and collect multiple diagnostics. |
 | M2 | Trim | Unimplemented | P05, P06 | Inside, outside and inclusive inhabited-time tests. Dry-run and actual deletions agree. Stale plans fail. |
 | M3 | Compaction | Unimplemented | P03, P05 | Recover space without changing retained payloads or losing sidecars. Interrupt and reopen safely. |
 
