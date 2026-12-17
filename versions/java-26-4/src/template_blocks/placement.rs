@@ -253,6 +253,9 @@ impl<W: OreWorld, F: FnMut(&mut W, Effect) -> Result<(), Error>> Placement<'_, W
                 | "minecraft:sheep"
                 | "minecraft:cow"
                 | "minecraft:pig"
+                | "minecraft:hoglin"
+                | "minecraft:piglin"
+                | "minecraft:piglin_brute"
                 | "minecraft:camel"
                     if pool =>
                 {

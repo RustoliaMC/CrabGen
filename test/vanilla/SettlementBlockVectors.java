@@ -189,7 +189,7 @@ class SettlementBlockVectors {
         }
     }
 
-    private static final class Capture {
+    static final class Capture {
         final IntArrayList events = new IntArrayList();
         final Map<BlockPos, BlockState> blocks = new HashMap<>();
         final WorldGenLevel level;
@@ -200,31 +200,40 @@ class SettlementBlockVectors {
         ListTag features = new ListTag();
 
         final boolean protect;
+        final boolean nether;
+        RandomSource region;
+        ListTag residents = new ListTag();
 
         Capture(GameTestServer server, boolean protect) {
+            this(server, protect, false);
+        }
+
+        Capture(GameTestServer server, boolean protect, boolean nether) {
             this.protect = protect;
+            this.nether = nether;
             var registry = server.registryAccess();
-            var biome = registry.lookupOrThrow(Registries.BIOME).getOrThrow(Biomes.PLAINS);
+            var biome = registry.lookupOrThrow(Registries.BIOME).getOrThrow(nether ? Biomes.NETHER_WASTES : Biomes.PLAINS);
+            var actualLevel = nether ? java.util.Objects.requireNonNull(server.getLevel(Level.NETHER)) : server.overworld();
             level = (WorldGenLevel) Proxy.newProxyInstance(getClass().getClassLoader(),
                     new Class<?>[]{WorldGenLevel.class}, (proxy, method, args) -> switch (method.getName()) {
-                        case "getMinY" -> -64;
-                        case "getMaxY" -> 319;
-                        case "getSeaLevel" -> 63;
-                        case "getLevel" -> server.overworld();
+                        case "getMinY" -> nether ? 0 : -64;
+                        case "getMaxY" -> nether ? 255 : 319;
+                        case "getSeaLevel" -> nether ? 32 : 63;
+                        case "getLevel" -> actualLevel;
                         case "getBiome" -> biome;
                         case "getEntities" -> List.of();
                         case "addFreshEntity" -> true;
-                        case "getRandom" -> server.overworld().getRandom();
+                        case "getRandom" -> nether ? region : actualLevel.getRandom();
                         case "getServer" -> server;
-                        case "getCurrentDifficultyAt" -> server.overworld().getCurrentDifficultyAt((BlockPos) args[0]);
-                        case "environmentAttributes" -> server.overworld().environmentAttributes();
+                        case "getCurrentDifficultyAt" -> actualLevel.getCurrentDifficultyAt((BlockPos) args[0]);
+                        case "environmentAttributes" -> actualLevel.environmentAttributes();
                         case "isClientSide" -> false;
                         case "playSound", "gameEvent", "addParticle" -> null;
                         case "registryAccess" -> registry;
-                        case "enabledFeatures" -> server.overworld().enabledFeatures();
+                        case "enabledFeatures" -> actualLevel.enabledFeatures();
                         case "getBlockTicks", "getFluidTicks" -> BlackholeTickAccess.emptyLevelList();
                         case "getHeight" -> {
-                            if (args == null) yield 384;
+                            if (args == null) yield nether ? 256 : 384;
                             if (args[0] != Heightmap.Types.WORLD_SURFACE_WG) throw new AssertionError(args[0]);
                             int x = (int) args[1];
                             int z = (int) args[2];
@@ -242,6 +251,12 @@ class SettlementBlockVectors {
                             tag.putFloat("pitch", entity.getXRot());
                             event(entity.blockPosition(), -3, mobs.size());
                             mobs.add(tag);
+                            if (nether) {
+                                var out = net.minecraft.world.level.storage.TagValueOutput.createWithContext(
+                                        net.minecraft.util.ProblemReporter.DISCARDING, registry);
+                                if (!entity.save(out)) throw new AssertionError("Failed to save bastion resident");
+                                residents.add(out.buildResult());
+                            }
                             yield null;
                         }
                         case "getBlockState" -> read((BlockPos) args[0]);
@@ -312,6 +327,8 @@ class SettlementBlockVectors {
         private BlockState read(BlockPos p) {
             var written = blocks.get(p);
             if (written != null) return written;
+            if (nether) return (p.getY() < 32 ? Blocks.LAVA : p.getY() < 55
+                    ? Blocks.NETHERRACK : Blocks.AIR).defaultBlockState();
             return switch (Math.floorMod(3 * p.getX() + 7 * p.getY() + 11 * p.getZ(), 17)) {
                 case 0 -> Blocks.ICE.defaultBlockState();
                 case 1 -> Blocks.GRASS_BLOCK.defaultBlockState();
@@ -337,6 +354,11 @@ class SettlementBlockVectors {
             result.put("defaults", defaults);
             result.put("mobs", mobs);
             result.put("features", features);
+            if (nether) {
+                result.put("residents", residents);
+                residents = new ListTag();
+                result.putLong("region", region.nextLong());
+            }
             entities = new ListTag();
             defaults = new ListTag();
             mobs = new ListTag();

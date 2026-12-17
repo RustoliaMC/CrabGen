@@ -1,6 +1,7 @@
 //! Vanilla Java Edition 26.4 generation from verified local data.
 
 pub mod aquifer;
+pub mod bastion;
 pub mod beardifier;
 pub mod biomes;
 pub mod branches;

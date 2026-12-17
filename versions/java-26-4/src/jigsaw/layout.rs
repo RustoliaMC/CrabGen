@@ -85,8 +85,15 @@ struct Pending {
     depth: i32,
 }
 
+struct Source<'a> {
+    seed: i64,
+    catalog: &'a super::Catalog,
+    dimensions: [i32; 2],
+    overworld: Option<&'a Jigsaws<'a>>,
+}
+
 struct Builder<'a> {
-    source: &'a Jigsaws<'a>,
+    source: Source<'a>,
     rule: &'a Rule,
     random: Random,
     aliases: BTreeMap<&'a str, &'a str>,
@@ -102,34 +109,61 @@ pub(super) fn generate(
     chunk: [i32; 2],
     biome: &mut impl FnMut(Pos) -> BiomeId,
 ) -> Result<Option<(Pos, Generated)>, Error> {
+    let source = Source {
+        seed: source.seed,
+        catalog: &source.catalog,
+        dimensions: [-64, 319],
+        overworld: Some(source),
+    };
+    assemble(source, rule, chunk, &mut |at| {
+        rule.biomes.contains(&biome(at))
+    })
+}
+
+pub(super) fn bastion(layout: &super::BastionLayout, chunk: [i32; 2]) -> Result<Generated, Error> {
+    let source = Source {
+        seed: layout.seed,
+        catalog: &layout.catalog,
+        dimensions: [0, 255],
+        overworld: None,
+    };
+    assemble(source, &layout.rule, chunk, &mut |_| true)?
+        .map(|(_, start)| start)
+        .ok_or(Error::Field("bastion start"))
+}
+
+fn assemble(
+    source: Source<'_>,
+    rule: &Rule,
+    chunk: [i32; 2],
+    allowed: &mut impl FnMut(Pos) -> bool,
+) -> Result<Option<(Pos, Generated)>, Error> {
+    let [min_y, max_y] = source.dimensions;
     let mut random = Random::new(LegacyRandom::new(0));
     random.set_large_feature_seed(source.seed, chunk[0], chunk[1]);
     let base = [chunk[0] * 16, rule.height(&mut random)?, chunk[1] * 16];
     let mut builder = Builder {
-        source,
         rule,
         random,
         aliases: rule.aliases.resolve(source.seed, base)?,
+        source,
         pieces: Vec::new(),
         spaces: Vec::new(),
         pending: BinaryHeap::new(),
         surfaces: BTreeMap::new(),
     };
-    let Some((point, root)) = builder.first(base, biome)? else {
+    let Some((point, root)) = builder.first(base, allowed)? else {
         return Ok(None);
     };
-    if !rule
-        .biomes
-        .contains(&biome(point.map(|v| v.div_euclid(4) * 4)))
-    {
+    if !allowed(point.map(|v| v.div_euclid(4) * 4)) {
         return Ok(None);
     }
     let mut limit = Bounds {
         min: point.map(|v| v - rule.limit),
         max: point.map(|v| v + rule.limit),
     };
-    limit.min[1] = limit.min[1].max(-64 + rule.padding);
-    limit.max[1] = limit.max[1].min(319 - rule.padding);
+    limit.min[1] = limit.min[1].max(min_y + rule.padding);
+    limit.max[1] = limit.max[1].min(max_y - rule.padding);
     builder.spaces.push(Space {
         limit,
         occupied: vec![root.bounds],
@@ -153,7 +187,11 @@ impl<'a> Builder<'a> {
     }
 
     fn surface(&mut self, x: i32, z: i32) -> Result<i32, Error> {
-        if self.source.flat.is_some() {
+        let overworld = self
+            .source
+            .overworld
+            .ok_or(Error::Field("surface projection"))?;
+        if overworld.flat.is_some() {
             return Ok(crate::flat::SURFACE);
         }
         // Many alternatives can share a parent connector or a column.
@@ -161,7 +199,7 @@ impl<'a> Builder<'a> {
         if let Some(&height) = self.surfaces.get(&[x, z]) {
             return Ok(height);
         }
-        let height = base_heights(self.source.seed, self.source.biomes, [x, z])?.surface + 1;
+        let height = base_heights(self.source.seed, overworld.biomes, [x, z])?.surface + 1;
         self.surfaces.insert([x, z], height);
         Ok(height)
     }
@@ -169,7 +207,7 @@ impl<'a> Builder<'a> {
     fn first(
         &mut self,
         base: Pos,
-        biome: &mut impl FnMut(Pos) -> BiomeId,
+        accepts: &mut impl FnMut(Pos) -> bool,
     ) -> Result<Option<(Pos, Location<'a>)>, Error> {
         let rotation = TURNS[draw(&mut self.random, 4)?];
         let pool = self.pool(&self.rule.start_pool)?;
@@ -191,11 +229,8 @@ impl<'a> Builder<'a> {
         let center = |i: usize| i32::midpoint(area.min[i], area.max[i]);
         let (x, z) = (center(0), center(2));
         let target = if self.rule.surface {
-            let allowed = (-16..=79).any(|q| {
-                self.rule
-                    .biomes
-                    .contains(&biome([x.div_euclid(4) * 4, q * 4, z.div_euclid(4) * 4]))
-            });
+            let allowed =
+                (-16..=79).any(|q| accepts([x.div_euclid(4) * 4, q * 4, z.div_euclid(4) * 4]));
             if !allowed {
                 return Ok(None);
             }
@@ -206,8 +241,9 @@ impl<'a> Builder<'a> {
         let dy = target - area.min[1] - 1;
         origin[1] += dy;
         area = moved(area, [0, dy, 0]);
+        let [min_y, max_y] = self.source.dimensions;
         if self.rule.padding > 0
-            && (area.min[1] < -64 + self.rule.padding || area.max[1] > 319 - self.rule.padding)
+            && (area.min[1] < min_y + self.rule.padding || area.max[1] > max_y - self.rule.padding)
         {
             return Ok(None);
         }

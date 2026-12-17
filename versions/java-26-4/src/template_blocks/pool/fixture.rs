@@ -11,6 +11,7 @@ pub(crate) struct World {
     chunk: [i32; 2],
     blocks: BTreeMap<Pos, StateId>,
     initial: [StateId; 5],
+    nether: Option<[StateId; 3]>,
     pub(crate) protected: Option<StateId>,
     events: Vec<[i32; 5]>,
     loads: Vec<(Pos, StateId, Compound)>,
@@ -26,11 +27,20 @@ impl World {
             chunk: [0; 2],
             blocks: BTreeMap::new(),
             initial,
+            nether: None,
             protected: None,
             events: Vec::new(),
             loads: Vec::new(),
             mobs: Vec::new(),
             features: Vec::new(),
+        }
+    }
+
+    pub(crate) fn nether(registry: &BlockRegistry) -> Self {
+        let floor = ["lava", "netherrack", "air"].map(|id| registry.default_state(id).unwrap());
+        Self {
+            nether: Some(floor),
+            ..Self::new(registry)
         }
     }
 
@@ -168,6 +178,13 @@ impl PlacementContext for World {
     }
     fn block(&self, [x, y, z]: Pos) -> Option<StateId> {
         assert!((x >> 4).abs_diff(self.chunk[0]) <= 1 && (z >> 4).abs_diff(self.chunk[1]) <= 1);
+        if let Some([lava, rock, air]) = self.nether {
+            return self.blocks.get(&[x, y, z]).copied().or(Some(match y {
+                ..32 => lava,
+                32..55 => rock,
+                _ => air,
+            }));
+        }
         let index = match (3 * x + 7 * y + 11 * z).rem_euclid(17) {
             0 => 2,
             1 => 3,

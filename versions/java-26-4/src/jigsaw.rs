@@ -1,4 +1,4 @@
-//! Java Edition 26.4 normal Overworld jigsaw layout before block placement.
+//! Java Edition 26.4 jigsaw layout before block placement.
 //!
 //! Use [`Jigsaws::in_chunk`] to generate pool pieces and junctions. Collect
 //! the required neighborhood before computing [`beardifier`] or serializing
@@ -171,6 +171,29 @@ impl<'a> Jigsaws<'a> {
         set.rules.try_select(self.seed, chunk, |rule| {
             layout::generate(self, rule, chunk, &mut cursor)
         })
+    }
+}
+
+/// A selected bastion uses a rigid template pool with Nether bounds.
+#[derive(Debug)]
+pub(crate) struct BastionLayout {
+    seed: i64,
+    rule: Rule,
+    catalog: Catalog,
+}
+
+impl BastionLayout {
+    pub(crate) fn new(data: &DataPack, registry: &BlockRegistry, seed: i64) -> Result<Self, Error> {
+        Ok(Self {
+            seed,
+            rule: Rule::bastion(data)?,
+            catalog: Catalog::bastion(data, registry)?,
+        })
+    }
+
+    pub(crate) fn selected(&self, chunk: [i32; 2]) -> Result<Generated, Error> {
+        validate(chunk)?;
+        layout::bastion(self, chunk)
     }
 }
 
