@@ -4,6 +4,13 @@
 
 ## Using the layout
 
+The provider binds the 26.4 release, biome selectors, weighted structure
+choices and surface-height callback. The [shared catalog](../../crates/crabgen-worldgen/src/jigsaw/catalog.rs)
+loads template pools from that same cache. The [layout](../../crates/crabgen-worldgen/src/jigsaw/layout.rs)
+keeps typed geometry and junctions in acceptance order. The 26.4 provider
+requests the corresponding child tags for its existing `Generated` starts.
+Nether bastions use separate rigid pools and vertical bounds.
+
 Build `Jigsaws::overworld(data, registry, seed, biomes, placements)?` once per world. `in_chunk([cx, cz])?` takes absolute chunk coordinates and returns the [generated starts](pieces.md) owned by that chunk. Each call uses its own random streams, collision state and terrain-height cache. Chunk evaluation order is independent.
 
 Gather these and the other supported starts across the target chunk and its square eight-chunk halo. Pass that collection to `pieces::structures` for starts and references. The reference box for these six families is the union of the child boxes inflated by 12 blocks on each side. The saved children keep their original boxes.

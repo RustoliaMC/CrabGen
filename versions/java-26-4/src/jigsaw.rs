@@ -4,10 +4,7 @@
 //! the required neighborhood before computing [`beardifier`] or serializing
 //! [`crate::pieces::structures`]. No template blocks or processors run here.
 
-mod aliases;
-mod catalog;
 mod density;
-mod layout;
 mod rule;
 #[cfg(test)]
 mod tests;
@@ -18,11 +15,13 @@ use crate::{
     pieces::Generated,
     placement::{self, Placements, RandomSpread},
     starts::{self, choice::Choices},
-    templates::{self, Bounds, Rotation, Transform},
+    templates,
 };
-use catalog::Catalog;
 use crabgen_data::{DataPack, blocks::BlockRegistry};
-use crabgen_worldgen::random::{InvalidBound, LegacyRandom, RandomSource, WorldgenRandom};
+use crabgen_worldgen::{
+    jigsaw::{self as shared, Catalog, Pools},
+    random::InvalidBound,
+};
 pub use density::beardifier;
 use rule::Rule;
 
@@ -45,6 +44,12 @@ pub enum Error {
     /// A template could not be decoded or transformed.
     #[error(transparent)]
     Template(#[from] templates::Error),
+    /// The verified catalog and rule have incompatible identities.
+    #[error("jigsaw rule and catalog fingerprints differ")]
+    Profile,
+    /// The provider could not sample a projected terrain column.
+    #[error("cannot resolve the projected jigsaw height")]
+    Surface(#[source] Box<dyn std::error::Error + Send + Sync>),
     /// Grid, frequency or exclusion test failed.
     #[error(transparent)]
     Placement(#[from] placement::Error),
@@ -68,7 +73,21 @@ pub enum Error {
     Chunk([i32; 2]),
 }
 
-type Random = WorldgenRandom<LegacyRandom>;
+impl From<shared::Error> for Error {
+    fn from(error: shared::Error) -> Self {
+        match error {
+            shared::Error::Data(e) => Self::Data(e),
+            shared::Error::Template(e) => Self::Template(e),
+            shared::Error::Field(field) => Self::Field(field),
+            shared::Error::Pool(name) => Self::Pool(name),
+            shared::Error::Chunk(chunk) => Self::Chunk(chunk),
+            shared::Error::Random(e) => Self::Random(e),
+            shared::Error::Profile => Self::Profile,
+            shared::Error::Surface(e) => Self::Surface(e),
+        }
+    }
+}
+
 type Pos = [i32; 3];
 
 #[derive(Debug)]
@@ -123,6 +142,7 @@ impl<'a> Jigsaws<'a> {
         placements: &'a Placements,
         flat: Option<BiomeId>,
     ) -> Result<Self, Error> {
+        check_release(data)?;
         let mut sets = Vec::new();
         for id in SUPPORTED_SETS {
             if flat.is_some() && id != "minecraft:villages" {
@@ -137,7 +157,7 @@ impl<'a> Jigsaws<'a> {
             biomes,
             flat,
             sets,
-            catalog: Catalog::load(data, registry)?,
+            catalog: Catalog::load(data, registry, Pools::Overworld)?,
         })
     }
 
@@ -162,14 +182,23 @@ impl<'a> Jigsaws<'a> {
     }
 
     fn select(&self, set: &Set<'_>, chunk: [i32; 2]) -> Result<Option<(Pos, Generated)>, Error> {
-        if let Some(plains) = self.flat {
-            return set.rules.try_select(self.seed, chunk, |rule| {
-                layout::generate(self, rule, chunk, &mut |_| plains)
-            });
-        }
         let mut cursor = self.biomes.noise_cursor();
         set.rules.try_select(self.seed, chunk, |rule| {
-            layout::generate(self, rule, chunk, &mut cursor)
+            let allowed = |at| {
+                rule.biomes
+                    .contains(&self.flat.unwrap_or_else(|| cursor(at)))
+            };
+            let start = self
+                .catalog
+                .generate(self.seed, &rule.layout, chunk, allowed, |at| {
+                    if self.flat.is_some() {
+                        return Ok(crate::flat::SURFACE);
+                    }
+                    starts::base_heights(self.seed, self.biomes, at)
+                        .map(|h| h.surface + 1)
+                        .map_err(|e| shared::Error::Surface(Box::new(e)))
+                })?;
+            Ok(start.map(|layout| (layout.point(), generated(chunk, &rule.layout, &layout))))
         })
     }
 }
@@ -178,23 +207,50 @@ impl<'a> Jigsaws<'a> {
 #[derive(Debug)]
 pub(crate) struct BastionLayout {
     seed: i64,
-    rule: Rule,
+    rule: shared::Rule,
     catalog: Catalog,
 }
 
 impl BastionLayout {
     pub(crate) fn new(data: &DataPack, registry: &BlockRegistry, seed: i64) -> Result<Self, Error> {
+        check_release(data)?;
         Ok(Self {
             seed,
-            rule: Rule::bastion(data)?,
-            catalog: Catalog::bastion(data, registry)?,
+            rule: shared::Rule::load(data, "minecraft:bastion_remnant")?,
+            catalog: Catalog::load(data, registry, Pools::Bastion)?,
         })
     }
 
     pub(crate) fn selected(&self, chunk: [i32; 2]) -> Result<Generated, Error> {
         validate(chunk)?;
-        layout::bastion(self, chunk)
+        let layout = self
+            .catalog
+            .generate(
+                self.seed,
+                &self.rule,
+                chunk,
+                |_| true,
+                |_| Err(shared::Error::Field("surface projection")),
+            )?
+            .ok_or(Error::Field("bastion start"))?;
+        Ok(generated(chunk, &self.rule, &layout))
     }
+}
+
+fn check_release(data: &DataPack) -> Result<(), Error> {
+    if data.version() != "26.4" || data.data_version() != crabgen_data::DATA_VERSION {
+        return Err(Error::Field("DataVersion"));
+    }
+    Ok(())
+}
+
+fn generated(chunk: [i32; 2], rule: &shared::Rule, layout: &shared::Layout) -> Generated {
+    Generated::new(
+        chunk,
+        rule.name().to_owned(),
+        layout.bounds(),
+        layout.children(),
+    )
 }
 
 fn validate(chunk: [i32; 2]) -> Result<(), Error> {
@@ -206,18 +262,6 @@ fn validate(chunk: [i32; 2]) -> Result<(), Error> {
     } else {
         Err(Error::Chunk(chunk))
     }
-}
-
-fn draw(random: &mut impl RandomSource, len: usize) -> Result<usize, Error> {
-    let bound = i32::try_from(len).map_err(|_| Error::Field("pool size"))?;
-    usize::try_from(random.next_int_bound(bound)?).map_err(|_| Error::Field("index"))
-}
-
-fn shuffle<T>(random: &mut Random, values: &mut [T]) -> Result<(), Error> {
-    for i in (1..values.len()).rev() {
-        values.swap(i, draw(random, i + 1)?);
-    }
-    Ok(())
 }
 
 fn text<'a>(value: &'a serde_json::Value, field: &'static str) -> Result<&'a str, Error> {

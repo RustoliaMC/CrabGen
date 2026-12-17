@@ -12,6 +12,7 @@ mod rings;
 #[cfg(test)]
 mod tests;
 
+use crabgen_worldgen::placement::{self, Grid, Spread};
 use crabgen_worldgen::random::{InvalidBound, LegacyRandom, RandomSource, WorldgenRandom};
 use std::collections::BTreeSet;
 
@@ -30,6 +31,16 @@ pub enum Error {
     /// A draw requested an invalid exclusive upper bound.
     #[error(transparent)]
     Random(#[from] InvalidBound),
+}
+
+impl From<placement::Error> for Error {
+    fn from(value: placement::Error) -> Self {
+        match value {
+            placement::Error::Field(field) => Self::Field(field),
+            placement::Error::Coordinate(cell) => Self::Coordinate(cell),
+            placement::Error::Random(error) => Self::Random(error),
+        }
+    }
 }
 
 /// Immutable dimension-wide settings, reusable across worlds and workers.
@@ -110,7 +121,7 @@ impl RandomSpread {
     /// Grid interval in chunks along both horizontal axes.
     #[must_use]
     pub fn spacing(&self) -> i32 {
-        self.grid.spacing
+        self.grid.spacing()
     }
 
     /// Select the position in the cell containing the supplied X and Z chunk.
@@ -123,7 +134,7 @@ impl RandomSpread {
     ///
     /// Returns an error for an unrepresentable coordinate or invalid draw.
     pub fn candidate(&self, seed: i64, chunk: [i32; 2]) -> Result<Candidate, Error> {
-        let position = self.grid.position(seed, self.grid.cell(chunk))?;
+        let position = self.grid.candidate(seed, chunk)?;
         let frequency_allowed = self.reducer.allows(seed, position)?;
         let exclusion_allowed = self.clear(seed, position)?;
         Ok(Candidate {
@@ -139,7 +150,7 @@ impl RandomSpread {
     ///
     /// Returns an error for an unrepresentable coordinate or invalid draw.
     pub fn accepts(&self, seed: i64, chunk: [i32; 2]) -> Result<bool, Error> {
-        Ok(self.grid.position(seed, self.grid.cell(chunk))? == chunk
+        Ok(self.grid.candidate(seed, chunk)? == chunk
             && self.reducer.allows(seed, chunk)?
             && self.clear(seed, chunk)?)
     }
@@ -149,43 +160,6 @@ impl RandomSpread {
             Some(exclusion) => exclusion.clear(seed, position),
             None => Ok(true),
         }
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-enum Spread {
-    Linear,
-    Triangular,
-}
-
-#[derive(Debug, Clone, Copy)]
-struct Grid {
-    salt: i32,
-    spacing: i32,
-    separation: i32,
-    spread: Spread,
-}
-
-impl Grid {
-    fn cell(self, chunk: [i32; 2]) -> [i32; 2] {
-        chunk.map(|c| c.div_euclid(self.spacing))
-    }
-
-    fn position(self, seed: i64, cell: [i32; 2]) -> Result<[i32; 2], Error> {
-        let mut random = WorldgenRandom::new(LegacyRandom::new(0));
-        random.set_large_feature_with_salt(seed, cell[0], cell[1], self.salt);
-        let range = self.spacing - self.separation;
-        let mut position = [0; 2];
-        for (axis, result) in cell.into_iter().zip(&mut position) {
-            let first = random.next_int_bound(range)?;
-            let offset = match self.spread {
-                Spread::Linear => first,
-                Spread::Triangular => first.midpoint(random.next_int_bound(range)?),
-            };
-            let absolute = i64::from(axis) * i64::from(self.spacing) + i64::from(offset);
-            *result = i32::try_from(absolute).map_err(|_| Error::Coordinate(cell))?;
-        }
-        Ok(position)
     }
 }
 

@@ -8,13 +8,11 @@ publish = false
 
 [dependencies]
 crabgen-data = { path = "../crabgen-data" }
+crabgen-nbt = { path = "../crabgen-nbt" }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 thiserror = "2"
 md5 = { version = "0.8.1", default-features = false }
 sha2 = "0.11"
-
-[dev-dependencies]
-crabgen-nbt = { path = "../crabgen-nbt" }
 
 [lints]
 workspace = true

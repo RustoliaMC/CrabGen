@@ -1,4 +1,5 @@
 use super::*;
+use crate::templates::Bounds;
 use crabgen_nbt::{Compound, Limits, Tag, decode};
 use std::{env, fs};
 
@@ -14,22 +15,6 @@ fn empty_and_invalid_chunk_queries() {
         beardifier([0, i32::MIN], &[]),
         Err(Error::Chunk(_))
     ));
-}
-
-#[test]
-fn aliases_reject_invalid_weights_and_duplicate_mappings() {
-    let input = |weight| {
-        serde_json::json!({
-            "type": "minecraft:random",
-            "alias": "group",
-            "targets": [{"weight":weight, "data":"destination"}],
-        })
-    };
-    let invalid = serde_json::json!({"pool_aliases":[input(0)]});
-    assert!(aliases::Aliases::load(&invalid).is_err());
-    let duplicate = serde_json::json!({"pool_aliases":[input(1), input(2)]});
-    let choices = aliases::Aliases::load(&duplicate).unwrap();
-    assert!(choices.resolve(0, [0; 3]).is_err());
 }
 
 fn hashes(start: &Generated) -> Tag {

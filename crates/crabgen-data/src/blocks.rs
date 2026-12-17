@@ -131,10 +131,17 @@ impl<'a> BlockState<'a> {
     }
 }
 
+#[derive(Debug)]
+struct RegistrySource {
+    release: &'static str,
+    data_version: i32,
+    fingerprint: String,
+}
+
 /// Immutable bidirectional block state lookup for a single report.
 #[derive(Debug)]
 pub struct BlockRegistry {
-    source: Option<(&'static str, String)>,
+    source: Option<RegistrySource>,
     blocks: Vec<Block>,
     locations: Box<[Location]>,
 }
@@ -147,7 +154,11 @@ impl BlockRegistry {
     /// Returns an error when the block report is missing or invalid.
     pub fn load(pack: &DataPack) -> Result<Self, Error> {
         let mut registry = Self::from_report(&pack.json("reports/blocks.json")?)?;
-        registry.source = Some((pack.version(), pack.fingerprint().to_owned()));
+        registry.source = Some(RegistrySource {
+            release: pack.version(),
+            data_version: pack.data_version(),
+            fingerprint: pack.fingerprint().to_owned(),
+        });
         Ok(registry)
     }
 
@@ -155,9 +166,18 @@ impl BlockRegistry {
     /// cache fingerprint. Reports parsed with [`Self::from_report`] are unbound.
     #[must_use]
     pub fn is_for(&self, pack: &DataPack) -> bool {
-        self.source.as_ref().is_some_and(|(version, fingerprint)| {
-            *version == pack.version() && fingerprint == pack.fingerprint()
+        self.source.as_ref().is_some_and(|origin| {
+            origin.release == pack.version()
+                && origin.data_version == pack.data_version()
+                && origin.fingerprint == pack.fingerprint()
         })
+    }
+
+    /// `DataVersion` of the verified cache, or `None` for a standalone report.
+    /// Use [`Self::is_for`] when the originating cache is available.
+    #[must_use]
+    pub fn data_version(&self) -> Option<i32> {
+        self.source.as_ref().map(|origin| origin.data_version)
     }
 
     /// Validate a parsed block report. This checks consistency but does not

@@ -5,6 +5,12 @@ geometry and structure NBT for the eight sets supported by
 [start selection](starts.md). This is an intermediate stage. Later block
 placement can move pieces, populate containers and update saved fields.
 
+The [shared reference primitives](../../crates/crabgen-worldgen/src/placement.rs)
+test the horizontal intersection, limit owners to the eight-chunk halo,
+deduplicate and reproduce Java's per-type long set order. The 26.4
+provider still owns the start and reference NBT. Grouping by structure
+key does not establish the traversal order between structure types.
+
 ## Provider API
 
 Build `Pieces::overworld(&data, &registry, seed)` once for a world with

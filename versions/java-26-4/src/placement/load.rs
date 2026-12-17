@@ -131,12 +131,9 @@ fn grid(placement: &Value) -> Result<Grid, Error> {
         Some(Some("triangular")) => Spread::Triangular,
         _ => return Err(Error::Field("spread_type")),
     };
-    Ok(Grid {
-        spacing,
-        spread,
-        separation: integer(placement, "separation", 0..=spacing - 1)?,
-        salt: integer(placement, "salt", 0..=i32::MAX)?,
-    })
+    let separation = integer(placement, "separation", 0..=spacing - 1)?;
+    let salt = integer(placement, "salt", 0..=i32::MAX)?;
+    Ok(Grid::new(spacing, separation, salt, spread)?)
 }
 
 fn exclusion(data: &DataPack, zone: &Value) -> Result<Exclusion, Error> {

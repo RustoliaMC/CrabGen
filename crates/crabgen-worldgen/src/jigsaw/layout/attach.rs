@@ -1,10 +1,9 @@
 //! Test connector pairs, reserve accepted space and link both endpoints.
 
 use super::{
-    Builder, Connector, Element, Error, Location, Pending, Piece, Pos, Reverse, TURNS, bounds,
-    moved, shuffle,
+    Builder, Connector, Element, Error, Junction, Location, Pending, Piece, Pos, Reverse, TURNS,
+    bounds, moved, shuffle,
 };
-use crabgen_nbt::{Compound, Tag};
 
 impl<'a> Builder<'a> {
     pub(super) fn attach(
@@ -97,13 +96,10 @@ impl<'a> Builder<'a> {
     }
 }
 
-fn junction([x, _, z]: Pos, y: i32, delta: i32, rigid: bool) -> Tag {
-    let projection = if rigid { "rigid" } else { "terrain_matching" };
-    Tag::Compound(Compound::from([
-        ("source_x".into(), Tag::Int(x)),
-        ("source_ground_y".into(), Tag::Int(y)),
-        ("source_z".into(), Tag::Int(z)),
-        ("delta_y".into(), Tag::Int(delta)),
-        ("dest_proj".into(), Tag::String(projection.into())),
-    ]))
+fn junction([x, _, z]: Pos, y: i32, delta: i32, rigid: bool) -> Junction {
+    Junction {
+        source: [x, y, z],
+        delta,
+        rigid,
+    }
 }
