@@ -44,19 +44,23 @@ fn noise_settings_keys_are_distinct() {
     assert_eq!(NoisePreset::from_settings("minecraft:nether"), None);
 }
 
-fn compare_biomes(terrain: &Terrain, chunk: &Chunk, row: &str) {
+fn compare_biomes(
+    terrain: &Terrain,
+    chunk: &Chunk,
+    row: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
     let mut fields = row.split_whitespace();
     let preset = terrain.biomes().router().preset();
     assert_eq!(
-        format!("minecraft:{}", fields.next().unwrap()),
+        format!("minecraft:{}", fields.next().ok_or("truncated biome row")?),
         preset.settings()
     );
     let mut seen = 0;
     while let Some(count) = fields.next() {
-        let count = count.parse::<usize>().unwrap();
+        let count = count.parse::<usize>()?;
         assert!((1..=VOLUME - seen).contains(&count));
-        let name = fields.next().unwrap();
-        let expected = terrain.biomes().id(name).unwrap();
+        let name = fields.next().ok_or("truncated biome row")?;
+        let expected = terrain.biomes().id(name).ok_or("unknown biome")?;
         for (index, &actual) in chunk.biomes[seen..seen + count].iter().enumerate() {
             assert_eq!(
                 actual,
@@ -69,18 +73,26 @@ fn compare_biomes(terrain: &Terrain, chunk: &Chunk, row: &str) {
         seen += count;
     }
     assert_eq!(seen, VOLUME);
+    Ok(())
 }
 
-fn compare(carved: bool, preset: NoisePreset) -> Result<(), Box<dyn std::error::Error>> {
-    let data = DataPack::open(std::env::var_os("CRABGEN_DATA").ok_or("missing input path")?)?;
+fn transcript(preset: NoisePreset) -> Result<File, Box<dyn std::error::Error>> {
     let path = if preset == NoisePreset::Normal {
         std::path::PathBuf::from(std::env::var_os("CRABGEN_TERRAIN").ok_or("missing input path")?)
     } else {
         let dir = std::env::var_os("CRABGEN_PRESETS").ok_or("missing preset fixtures")?;
-        let key = preset.settings().strip_prefix("minecraft:").unwrap();
+        let key = preset
+            .settings()
+            .strip_prefix("minecraft:")
+            .ok_or("wrong namespace")?;
         std::path::PathBuf::from(dir).join(format!("{key}.txt"))
     };
-    let reference = File::open(path)?;
+    Ok(File::open(path)?)
+}
+
+fn compare(carved: bool, preset: NoisePreset) -> Result<(), Box<dyn std::error::Error>> {
+    let data = DataPack::open(std::env::var_os("CRABGEN_DATA").ok_or("missing input path")?)?;
+    let reference = transcript(preset)?;
     let mut rows = BufReader::new(reference).lines().peekable();
     let mut chunks = 0;
     let mut totals = BTreeMap::new();
@@ -147,7 +159,7 @@ fn compare(carved: bool, preset: NoisePreset) -> Result<(), Box<dyn std::error::
             chunks += 1;
             rows.next();
             if preset != NoisePreset::Normal {
-                compare_biomes(&terrain, &chunk, &rows.next().ok_or("missing biomes")??);
+                compare_biomes(&terrain, &chunk, &rows.next().ok_or("missing biomes")??)?;
             }
         }
     }
