@@ -12,16 +12,16 @@ use crabgen_data::{
 };
 use std::collections::BTreeSet;
 
-pub(super) const SOLID: u32 = 1;
+pub(crate) const SOLID: u32 = 1;
 pub(super) const REPLACEABLE: u32 = 1 << 1;
 pub(super) const UP: u32 = 1 << 2;
 pub(super) const DOWN: u32 = 1 << 3;
 pub(super) const LIQUID: u32 = 1 << 4;
 pub(super) const EMPTY: u32 = 1 << 5;
 pub(super) const WATER: u32 = 1 << 6;
-pub(super) const WATER_SOURCE: u32 = 1 << 7;
+pub(crate) const WATER_SOURCE: u32 = 1 << 7;
 pub(super) const LAVA: u32 = 1 << 8;
-const AIR: u32 = 1 << 9;
+pub(crate) const AIR: u32 = 1 << 9;
 const MUSHROOM: u32 = 1 << 10;
 const NO_KELP: u32 = 1 << 11;
 const ICE: u32 = 1 << 12;
@@ -49,22 +49,36 @@ pub(super) fn tag_mask(name: &str) -> Result<u32, Error> {
 }
 
 #[derive(Debug, Clone, Copy)]
-pub(super) struct Info {
-    pub(super) default: StateId,
+pub(crate) struct Info {
+    pub(crate) default: StateId,
     flags: u32,
 }
 
 impl Info {
-    pub(super) fn has(self, mask: u32) -> bool {
+    pub(crate) fn has(self, mask: u32) -> bool {
         self.flags & mask != 0
     }
 }
 
 #[derive(Debug)]
-pub(super) struct States(Box<[Info]>);
+pub(crate) struct States(Box<[Info]>);
 
 impl States {
-    pub(super) fn load(data: &DataPack, registry: &BlockRegistry) -> Result<Self, Error> {
+    #[cfg(test)]
+    pub(crate) fn from_test_flags(flags: &[u32]) -> Self {
+        Self(
+            flags
+                .iter()
+                .enumerate()
+                .map(|(index, &flags)| Info {
+                    default: StateId::new(u16::try_from(index).unwrap()),
+                    flags,
+                })
+                .collect(),
+        )
+    }
+
+    pub(crate) fn load(data: &DataPack, registry: &BlockRegistry) -> Result<Self, Error> {
         let rules = Rules::load(data, registry)?;
         let tags = TAGS
             .into_iter()
@@ -126,7 +140,7 @@ impl States {
         Ok(Self(entries.into_boxed_slice()))
     }
 
-    pub(super) fn get(&self, id: StateId) -> Result<Info, Error> {
+    pub(crate) fn get(&self, id: StateId) -> Result<Info, Error> {
         self.0
             .get(usize::from(id.get()))
             .copied()
