@@ -2,6 +2,8 @@ use super::*;
 use crate::{decoration::HeightSource, heightmaps::Kind as HeightKind};
 use std::{env, fs};
 
+mod orders;
+
 #[test]
 fn rejects_empty_rows() {
     assert!(row_width(0).is_err());

@@ -12,6 +12,8 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import jdk.jfr.consumer.RecordedEvent;
+import jdk.jfr.consumer.RecordingFile;
 import net.minecraft.SharedConstants;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.RandomSource;
@@ -260,17 +262,22 @@ final class NetherFeatureVectors {
     }
 
     public static void main(String[] args) throws Exception {
-        if (args.length != 1) throw new IllegalArgumentException("Expected new output file");
+        boolean orders = (args.length == 2 || args.length == 4) && args[1].equals("--orders");
+        if (!orders && args.length != 1) {
+            throw new IllegalArgumentException("Expected NEW_OUTPUT [--orders [BASTION_JFR ORIGIN_JFR]]");
+        }
         SharedConstants.tryDetectVersion();
         if (!"26.4".equals(SharedConstants.getCurrentVersion().id())) throw new AssertionError("Wrong version");
         Bootstrap.bootStrap();
         var storage = LevelStorageSource.createDefault(Files.createTempDirectory(Path.of("."), "nether-replay-"));
         try (var access = storage.createAccess("probe");
-             var server = server(access, ServerPacksSource.createPackRepository(access))) {
+             var server = server(access, ServerPacksSource.createPackRepository(access),
+                     new WorldOptions(0L, false, false))) {
             var init = GameTestServer.class.getDeclaredMethod("initServer");
             init.setAccessible(true);
             init.invoke(server);
-            run(Path.of(args[0]), server);
+            if (orders) runOrders(args, server);
+            else run(Path.of(args[0]), server);
         } catch (Exception | AssertionError e) {
             e.printStackTrace();
             System.exit(1);
@@ -280,8 +287,8 @@ final class NetherFeatureVectors {
 
     // The stock test server factory normally creates a flat Nether. Basalt column
     // placement resolves height anchors via the server world's real chunk generator.
-    private static GameTestServer server(LevelStorageSource.LevelStorageAccess access,
-                                         PackRepository packs) throws Exception {
+    static GameTestServer server(LevelStorageSource.LevelStorageAccess access,
+                                 PackRepository packs, WorldOptions options) throws Exception {
         var config = WorldDataConfiguration.DEFAULT;
         var init = new WorldLoader.InitConfig(new WorldLoader.PackConfig(packs, config, false, true),
                 Commands.CommandSelection.DEDICATED, LevelBasedPermissionSet.OWNER);
@@ -294,7 +301,7 @@ final class NetherFeatureVectors {
             var settings = new LevelSettings("Nether probe", GameType.CREATIVE,
                     LevelSettings.DifficultySettings.DEFAULT, true, config);
             var data = new PrimaryLevelData(settings, complete.specialWorldProperty(), complete.lifecycle());
-            var generation = new WorldGenSettings(new WorldOptions(0L, false, false), dimensions);
+            var generation = new WorldGenSettings(options, dimensions);
             return new WorldLoader.DataLoadOutput<>(
                     new LevelDataAndDimensions.WorldDataAndGenSettings(data, generation),
                     complete.dimensionsRegistryAccess());
@@ -305,6 +312,75 @@ final class NetherFeatureVectors {
         create.setAccessible(true);
         return create.newInstance(Thread.currentThread(), access, packs, stem,
                 java.util.Optional.empty(), false, 1);
+    }
+
+    private enum Order { ROWS, REVERSE, COLUMNS }
+
+    // Write the explicit sequence of centers so the reader can replay each
+    // overlapping window, independent of the production scheduler.
+    private record Replay(int x, int z, int side, Order order) {
+        void capture(GameTestServer server, DataOutputStream out) throws Exception {
+            var region = new NetherFeatureVectors(server, 12345L, x, z, side);
+            out.writeInt(x);
+            out.writeInt(z);
+            out.writeInt(side);
+            for (int i = 0; i < side * side; ++i) {
+                int j = order == Order.REVERSE ? side * side - 1 - i : i;
+                int cx = x + (order == Order.COLUMNS ? j / side : j % side);
+                int cz = z + (order == Order.COLUMNS ? j % side : j / side);
+                out.writeInt(cx);
+                out.writeInt(cz);
+                region.decorate(out, cx, cz);
+            }
+            region.dump(out, x, z, side);
+        }
+    }
+
+    private static void captureTrace(GameTestServer server, DataOutputStream out, Path path, int x, int z)
+            throws Exception {
+        var centers = RecordingFile.readAllEvents(path).stream()
+                .filter(e -> e.getEventType().getName().equals("minecraft.ChunkGeneration")
+                        && e.getString("level").equals("minecraft:the_nether")
+                        && e.getString("status").equals("minecraft:features"))
+                .sorted(java.util.Comparator.comparing(RecordedEvent::getStartTime))
+                .map(e -> new ChunkPos(e.getInt("chunkPosX"), e.getInt("chunkPosZ"))).toList();
+        int side = 14;
+        if (centers.size() != side * side || new HashSet<>(centers).size() != centers.size()) {
+            throw new IllegalArgumentException("Expected a fresh 8 by 8 forced-load area and three rings");
+        }
+        var region = new NetherFeatureVectors(server, 12345L, x, z, side);
+        out.writeInt(x);
+        out.writeInt(z);
+        out.writeInt(side);
+        for (var pos : centers) {
+            if (pos.x() < x || pos.x() >= x + side || pos.z() < z || pos.z() >= z + side) {
+                throw new IllegalArgumentException("Wrong forced-load area " + pos);
+            }
+            out.writeInt(pos.x());
+            out.writeInt(pos.z());
+            region.decorate(out, pos.x(), pos.z());
+        }
+        region.dump(out, x, z, side);
+    }
+
+    private static void runOrders(String[] args, GameTestServer server) throws Exception {
+        var cases = List.of(
+                new Replay(-102, 0, 12, Order.ROWS),
+                new Replay(-102, 0, 12, Order.REVERSE),
+                new Replay(-6, -6, 12, Order.ROWS),
+                new Replay(-6, -6, 12, Order.REVERSE),
+                new Replay(-5, -5, 10, Order.ROWS),
+                new Replay(-5, -5, 10, Order.COLUMNS));
+        try (var out = new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(
+                Path.of(args[0]), StandardOpenOption.CREATE_NEW)))) {
+            out.writeBytes("NRO1");
+            out.writeInt(cases.size() + (args.length == 4 ? 2 : 0));
+            for (var replay : cases) replay.capture(server, out);
+            if (args.length == 4) {
+                captureTrace(server, out, Path.of(args[2]), -103, -1);
+                captureTrace(server, out, Path.of(args[3]), -7, -7);
+            }
+        }
     }
 
     private static void run(Path file, GameTestServer server) throws Exception {
