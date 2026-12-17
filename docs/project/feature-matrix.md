@@ -9,12 +9,12 @@ scope and evidence as work lands.
 **Current status.** The Rust library, CLI and egui desktop plan squares and inspect normal
 Overworld records. Python drives stock 26.4 and checks the Rust storage
 [round trip](testing.md#round-trip-the-pilot).
-Rust computes [terrain before decoration](terrain-26.4.md). There are no complete
-Rust-generated worlds or measured end-to-end generation rates yet.
+A private [decorated save experiment](decorated.md) writes normal Overworld
+records from a seed. Complete generation and production rates remain unverified.
 
 | ID | Capability | Status | Milestones | Evidence needed to close |
 |---|---|---|---|---|
-| W1 | Create a complete vanilla save | Partial | P04, P11 | [Fresh metadata](fresh-save.md) survived stock restart for two seeds. Vanilla retained and finished [nine Rust terrain checkpoints](proto.md) with structures disabled. [Fresh POI encoding](poi.md) and [terrain re-encoding](complete-records.md) matched all 3,072 stopped-save slots from vanilla inputs. [Entity records](entities.md) reproduced stock carts and guardians with supplied UUIDs. Verify independently finished chunks, neighboring generation and destination safety. |
+| W1 | Create a complete vanilla save | Partial | P04, P11 | [Fresh metadata](fresh-save.md) survived stock restart for two seeds. Vanilla retained and finished [nine Rust terrain checkpoints](proto.md) with structures disabled. [Fresh POI encoding](poi.md) and [terrain re-encoding](complete-records.md) matched all 3,072 stopped-save slots from vanilla inputs. [Entity records](entities.md) reproduced stock carts and guardians with supplied UUIDs. [Private decorated trials](decorated.md) retain all 1,024 marked terrain records on reload. Complete missing placements, populations, neighbor work and destination safety. |
 | W2 | Numeric, text and random seeds | Partial | P01, P08 | [Seed tests](../../src/seed.rs) and [CLI replay](../../tests/planning.rs) cover numeric limits, zero, Unicode and random selection. Persist resolved seeds with jobs and verify restart. |
 | W3 | Three dimensions and four Overworld presets | Partial | P01, P08–P11 | [Plan settings](../../src/profile.rs) recognize these inputs. Verify generation, independent dimension sizes, spawn and portals across vanilla reloads. |
 | W4 | Standard world creation settings | Partial | P04, P11 | [Fresh metadata](fresh-save.md) preserves explicit spawn, name and structures. [Spawn search](spawn.md) reproduced nine saved positions from decorated terrain. Change each setting, check observable effects and reject conflicting combinations. |

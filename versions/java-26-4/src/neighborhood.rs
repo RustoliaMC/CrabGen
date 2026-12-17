@@ -33,7 +33,7 @@ mod springs;
 mod structures;
 use pending::Pending;
 pub use pending::{BlockTick, FluidTick};
-pub use structures::{ChestMinecart, StructurePass};
+pub use structures::{ChestMinecart, ElderGuardian, StructurePass};
 
 #[cfg(test)]
 mod tests;

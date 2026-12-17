@@ -1,0 +1,33 @@
+"""The stock witness must preserve all original data except the chosen counter."""
+from pathlib import Path
+import tempfile
+import unittest
+
+from nbtlib import Long
+
+import compare
+from check_decorated import DIM, counter, witness
+from test_roundtrip import terrain, write_slot
+
+
+class DecoratedTests(unittest.TestCase):
+    def test_negative_chunk_witness_preserves_original(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            raw = terrain()
+            raw["InhabitedTime"] = Long(0)
+            path = write_slot(base, "region", raw)
+            # Chunk (-1, -1) is the only member of this region when the
+            # 32-chunk square starts at -1 and extends through 30.
+            target = base / "copy" / path.name
+            target.parent.mkdir()
+            target.write_bytes(witness(base, path, -1))
+            before = compare.read(base / DIM / "region", -1, -1)
+            after = compare.read(target.parent, -1, -1)
+            self.assertEqual(before.pop("InhabitedTime"), 0)
+            self.assertEqual(after.pop("InhabitedTime"), 987654321)
+            self.assertEqual(compare.canonical(before), compare.canonical(after))
+
+    def test_distinct_counters_across_four_regions(self):
+        self.assertEqual({counter(x, z, -16) for z in range(-16, 16) for x in range(-16, 16)},
+                         set(range(987654321, 987654321 + 1024)))
