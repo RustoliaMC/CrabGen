@@ -1,7 +1,7 @@
 //! Seed-derived initial geometry shared by the normal Overworld terrain workers.
 //!
-//! This partial index covers the center-height sets, mineshafts, jigsaws and strongholds.
-//! It omits ruined portals and woodland mansions. No structure
+//! This partial index covers the center-height sets, mineshafts, jigsaws, ruined portals and strongholds.
+//! It omits woodland mansions. No structure
 //! blocks are placed here. Do not publish these starts as a complete save.
 
 use crate::{
@@ -10,6 +10,7 @@ use crate::{
     mineshaft::Mineshafts,
     pieces::{self, Generated, Pieces},
     placement::Placements,
+    portals::{self, Portals},
     starts::{self, Starts},
     stronghold::{self, Strongholds},
     terrain::Terrain,
@@ -44,6 +45,9 @@ pub enum Error {
     /// Geometry or reference creation failed.
     #[error(transparent)]
     Pieces(#[from] pieces::Error),
+    /// Invalid portal settings or geometry.
+    #[error(transparent)]
+    Portal(#[from] portals::Error),
     /// Invalid ring or stronghold layout.
     #[error(transparent)]
     Stronghold(#[from] stronghold::Error),
@@ -61,6 +65,7 @@ pub struct Structures<'a> {
     mines: Mineshafts<'a>,
     pools: Jigsaws<'a>,
     strongholds: Strongholds,
+    portals: Portals<'a>,
 }
 
 impl<'a> Structures<'a> {
@@ -83,6 +88,7 @@ impl<'a> Structures<'a> {
             pieces: Pieces::overworld(data, registry, seed)?,
             mines: Mineshafts::overworld(data, seed, biomes, placements)?,
             pools: Jigsaws::overworld(data, registry, seed, biomes, placements)?,
+            portals: Portals::overworld(data, registry, seed, biomes, placements)?,
             strongholds: Strongholds::overworld(data, seed, biomes, placements)?,
         })
     }
@@ -96,6 +102,7 @@ impl<'a> Structures<'a> {
         let mut found = self.pools.in_chunk(chunk)?;
         found.extend(self.mines.in_chunk(chunk)?);
         found.extend(self.strongholds.in_chunk(chunk)?);
+        found.extend(self.portals.in_chunk(chunk)?);
         for start in self.starts.in_chunk(chunk)? {
             found.push(self.pieces.generate(&start)?);
         }
