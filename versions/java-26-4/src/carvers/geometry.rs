@@ -75,9 +75,9 @@ impl CarvingMask {
             low..=high
         };
         // The generator's lower bound is exclusive. The upper seven
-        // blocks are excluded in fresh chunks, giving a top Y of 312.
-        let low = floor(y - vertical).max(-62);
-        let high = floor(y + vertical).saturating_add(1).min(312);
+        // blocks are excluded in fresh chunks of either profile.
+        let low = floor(y - vertical).max(self.limits[0]);
+        let high = floor(y + vertical).saturating_add(1).min(self.limits[1]);
         let zs = column_range(z, z0);
         for bx in column_range(x, x0) {
             let dx = (f64::from(bx) + 0.5 - x) / horizontal;

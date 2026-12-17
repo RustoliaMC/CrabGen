@@ -1,4 +1,4 @@
-//! The three providers used by the verified default Overworld profile.
+//! Providers used by the normal Overworld and Nether profiles.
 
 use super::Error;
 use crabgen_data::DataPack;
@@ -59,16 +59,31 @@ pub(super) fn load(data: &DataPack) -> Result<[Entry; 3], Error> {
     Ok([entry(first)?, entry(second)?, entry(third)?])
 }
 
+pub(super) fn nether(data: &DataPack) -> Result<Entry, Error> {
+    let biome = data.worldgen("biome", "minecraft:nether_wastes")?;
+    let id = biome["carvers"]
+        .as_str()
+        .filter(|id| *id == "minecraft:nether_cave")
+        .ok_or(Error::Parameter("nether carver"))?;
+    let input = data.worldgen("carver", id)?;
+    require(&input, "minecraft:cave")?;
+    parse_at(&input, [0, 127])
+}
+
 pub(super) fn parse(v: &Value) -> Result<Entry, Error> {
+    parse_at(v, [-64, 319])
+}
+
+fn parse_at(v: &Value, limits: [i32; 2]) -> Result<Entry, Error> {
     let probability = number(v, "probability")?;
     if !(0.0..=1.0).contains(&probability) {
         return Err(Error::Parameter("probability"));
     }
     let height = &v["y"];
     require(height, "minecraft:uniform")?;
-    let min_y = anchor(&height["min_inclusive"])?;
-    let max_y = anchor(&height["max_inclusive"])?;
-    if min_y < -64 || min_y > max_y || max_y > 319 {
+    let min_y = anchor(&height["min_inclusive"], limits)?;
+    let max_y = anchor(&height["max_inclusive"], limits)?;
+    if min_y < limits[0] || min_y > max_y || max_y > limits[1] {
         return Err(Error::Parameter("y"));
     }
     let shape = match v["type"].as_str() {
@@ -84,9 +99,13 @@ pub(super) fn parse(v: &Value) -> Result<Entry, Error> {
                 count_min,
                 count_max,
                 thickness: Trapezoid::read(&v["thickness"])?,
-                bias: v["weird_thickness_bias"]
-                    .as_bool()
-                    .ok_or(Error::Parameter("weird_thickness_bias"))?,
+                bias: match v.get("weird_thickness_bias") {
+                    None if limits == [0, 127] => false,
+                    None => return Err(Error::Parameter("weird_thickness_bias")),
+                    Some(value) => value
+                        .as_bool()
+                        .ok_or(Error::Parameter("weird_thickness_bias"))?,
+                },
                 room: Uniform::read(&v["room_vertical_radius_multiplier"])?,
                 horizontal: Uniform::read(&v["horizontal_radius_multiplier"])?,
                 vertical: Uniform::read(&v["vertical_radius_multiplier"])?,
@@ -132,12 +151,15 @@ fn require(v: &Value, name: &'static str) -> Result<(), Error> {
     Ok(())
 }
 
-fn anchor(v: &Value) -> Result<i32, Error> {
+fn anchor(v: &Value, [bottom, top]: [i32; 2]) -> Result<i32, Error> {
     if v.get("absolute").is_some() {
         integer(v, "absolute")
+    } else if v.get("below_top").is_some() {
+        top.checked_sub(integer(v, "below_top")?)
+            .ok_or(Error::Parameter("below_top"))
     } else {
         integer(v, "above_bottom")?
-            .checked_sub(64)
+            .checked_add(bottom)
             .ok_or(Error::Parameter("above_bottom"))
     }
 }
@@ -149,12 +171,16 @@ fn integer(v: &Value, field: &'static str) -> Result<i32, Error> {
         .ok_or(Error::Parameter(field))
 }
 
+fn number(v: &Value, field: &'static str) -> Result<f32, Error> {
+    scalar(&v[field], field)
+}
+
 #[expect(
     clippy::cast_possible_truncation,
     reason = "the vanilla providers decode binary32 values"
 )]
-fn number(v: &Value, field: &'static str) -> Result<f32, Error> {
-    let value = v[field].as_f64().ok_or(Error::Parameter(field))? as f32;
+fn scalar(v: &Value, field: &'static str) -> Result<f32, Error> {
+    let value = v.as_f64().ok_or(Error::Parameter(field))? as f32;
     if !value.is_finite() {
         return Err(Error::Parameter(field));
     }
@@ -162,24 +188,30 @@ fn number(v: &Value, field: &'static str) -> Result<f32, Error> {
 }
 
 #[derive(Debug)]
-pub(super) struct Uniform {
-    low: f32,
-    high: f32,
+pub(super) enum Uniform {
+    Constant(f32),
+    Range { low: f32, high: f32 },
 }
 
 impl Uniform {
     fn read(v: &Value) -> Result<Self, Error> {
+        if v.is_number() {
+            return scalar(v, "constant").map(Self::Constant);
+        }
         require(v, "minecraft:uniform")?;
         let low = number(v, "min_inclusive")?;
         let high = number(v, "max_exclusive")?;
         if low >= high {
             return Err(Error::Parameter("uniform range"));
         }
-        Ok(Self { low, high })
+        Ok(Self::Range { low, high })
     }
 
     pub(super) fn sample(&self, rng: &mut impl RandomSource) -> f32 {
-        rng.next_float() * (self.high - self.low) + self.low
+        match *self {
+            Self::Constant(value) => value,
+            Self::Range { low, high } => rng.next_float() * (high - low) + low,
+        }
     }
 }
 

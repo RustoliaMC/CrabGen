@@ -1,4 +1,4 @@
-//! Raw 26.4 Overworld cave and canyon masks for fresh terrain.
+//! Raw 26.4 cave and canyon masks for fresh terrain.
 //!
 //! A target chunk receives contributions from starts within eight chunks
 //! on each horizontal axis. No neighboring terrain or mutable shared RNG is
@@ -16,24 +16,24 @@ use crabgen_worldgen::random::{InvalidBound, LegacyRandom, RandomSource, Worldge
 use config::Entry;
 pub(crate) use geometry::{cos, sin};
 
-/// Invalid normal Overworld input or a failed positional draw.
+/// Invalid dimension input or a failed positional draw.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// The verified snapshot is missing a required definition.
     #[error(transparent)]
     Data(#[from] crabgen_data::Error),
     /// A carver provider is unsupported or outside the expected range.
-    #[error("invalid Overworld carver parameter {0}")]
+    #[error("invalid carver parameter {0}")]
     Parameter(&'static str),
     /// The requested target chunk is outside the normal world bounds.
-    #[error("chunk outside the Overworld: {0:?}")]
+    #[error("chunk outside the supported carver bounds: {0:?}")]
     Bounds([i32; 2]),
     /// The underlying stream rejected a random integer bound.
     #[error(transparent)]
     Random(#[from] InvalidBound),
 }
 
-/// Immutable carver settings for the stock Overworld.
+/// Immutable carver settings. The public constructor selects the stock Overworld.
 ///
 /// ```no_run
 /// use crabgen_data::DataPack;
@@ -48,7 +48,8 @@ pub enum Error {
 #[derive(Debug)]
 pub struct Carvers {
     seed: i64,
-    entries: [Entry; 3],
+    entries: Box<[Entry]>,
+    limits: [i32; 2],
 }
 
 impl Carvers {
@@ -61,7 +62,16 @@ impl Carvers {
     pub fn new(seed: i64, data: &DataPack) -> Result<Self, Error> {
         Ok(Self {
             seed,
-            entries: config::load(data)?,
+            entries: Box::new(config::load(data)?),
+            limits: [-62, 312],
+        })
+    }
+
+    pub(crate) fn nether(seed: i64, data: &DataPack) -> Result<Self, Error> {
+        Ok(Self {
+            seed,
+            entries: Box::new([config::nether(data)?]),
+            limits: [2, 120],
         })
     }
 
@@ -76,6 +86,7 @@ impl Carvers {
             return Err(Error::Bounds([cx, cz]));
         }
         let mut mask = CarvingMask::new([cx * 16, cz * 16]);
+        mask.limits = self.limits;
         let mut rng = WorldgenRandom::new(LegacyRandom::new(0));
         for x in cx - 8..=cx + 8 {
             for z in cz - 8..=cz + 8 {
@@ -96,6 +107,7 @@ impl Carvers {
 #[derive(Debug)]
 pub struct CarvingMask {
     origin: [i32; 2],
+    limits: [i32; 2],
     columns: Box<[[u64; 6]]>,
     empty: bool,
 }
@@ -104,6 +116,7 @@ impl CarvingMask {
     fn new(origin: [i32; 2]) -> Self {
         Self {
             origin,
+            limits: [-62, 312],
             columns: vec![[0; 6]; 256].into_boxed_slice(),
             empty: true,
         }

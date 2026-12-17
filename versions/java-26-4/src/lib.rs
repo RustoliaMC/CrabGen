@@ -34,6 +34,7 @@ pub mod mineshaft_blocks;
 pub mod monument_blocks;
 pub mod multiface;
 pub mod neighborhood;
+pub mod nether;
 pub mod ores;
 pub mod outcrops;
 pub mod pieces;
