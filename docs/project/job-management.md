@@ -1,7 +1,8 @@
 # Jobs, sessions and local control
 
-**Design for 1.0.0.** The [current CLI](../user-guide/commands.md) implements
-planning only. The following workflows and example schema guide development.
+**Design for 1.0.0.** The [current CLI](../user-guide/commands.md) offers
+planning and inspection. The [CPU pool](scheduler.md) handles submitted
+streams in memory. The following workflows and example schema guide development.
 
 ## Submit work
 

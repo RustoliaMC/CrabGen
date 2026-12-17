@@ -22,13 +22,13 @@ Rust-generated worlds or measured end-to-end generation rates yet.
 | W7 | Compatibility checks | Partial | P01, P04 | [Plan tests](../../tests/planning.rs) reject unknown versions, dimensions and presets. Reject unsupported content, ambiguous layout, live save or blending before mutation. |
 | S1 | Nine selection shapes | Partial | P06 | [Square planner](../../src/lib.rs) exists. Match exact coordinate fixtures for all shapes. |
 | S2 | Units, size forms, anchors and adjustments | Partial | P06 | CLI accepts side and center. Verify radius equivalence, X/Z radii, corners, spawn, border, expansion and contraction. |
-| S3 | Membership and one traversal | Partial | P06, P07 | Validate negative bounds, clipped masks, exact counts, no duplicates and unchanged membership across queue orders. |
+| S3 | Membership and one traversal | Partial | P06, P07 | [Region traversal](traversal.md) covers clipped squares, negative origins and sparse masks. Extend to every shape and resume. |
 | S4 | Read-only planning and estimates | Partial | P06, P12 | [Seeded plans](../user-guide/commands.md#plan-a-specific-world) report ranges, totals and world settings. Add remaining work, time and storage estimates with uncertainty. |
-| J1 | Multiple jobs and worlds | Unimplemented | P07 | Two worlds and a second dimension make concurrent progress with one pool. Conflicting writers are excluded. |
+| J1 | Multiple jobs and worlds | Partial | P07 | [Two normal Overworld jobs](scheduler.md) make concurrent progress in one pool. Verify a second dimension and conflicting writers. |
 | J2 | Lifecycle and recovery | Unimplemented | P07, P11 | Pause, restart, resume, cancel, duplicate and view history. Recover each injected failure exactly once. |
-| J3 | Resource management | Unimplemented | P07, P13 | Enforce limits, exercise compression choices, apply backpressure and pause before exhausting disk. |
+| J3 | Resource management | Partial | P07, P13 | [Pool](scheduler.md) checks CPU caps, active jobs and transient reservations. Add full RAM, compression, storage backpressure and disk limits. |
 | J4 | Monitoring and configuration | Unimplemented | P07, P12 | Counters reconcile after resume. Intervals, silent mode, JSON, aggregate reporting and config reload work. |
-| J5 | Parallel generation within one job | Unimplemented | P07, P09, P11, P13 | Show overlapping generation on distinct workers in one region, identical decoded output with one and many workers, and [single-world scaling results](performance.md#single-world-scaling). |
+| J5 | Parallel generation within one job | Partial | P07, P09, P11, P13 | [One region](scheduler.md) matched all terrain arrays across 1, 2 and 4 workers with actual overlap. Verify full saves, recovery and [single-world scaling](performance.md#single-world-scaling). |
 | I1 | CLI and egui feature equivalence | Partial | P01, P12 | CLI planner exists. Every workflow uses equivalent typed requests. Copied commands reproduce settings. |
 | I2 | Background process and local IPC | Unimplemented | P07, P12 | Second terminal reconnects and controls jobs. Disconnect is harmless. Other users and incompatible clients are rejected. |
 | M1 | Read-only inspection and verification | Partial | P04, P05 | [Save tests](../../tests/saves.rs) cover metadata, negative slots, missing and incomplete terrain. Extend beyond normal Overworld and collect multiple diagnostics. |

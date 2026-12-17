@@ -1,0 +1,13 @@
+[package]
+name = "crabgen-scheduler"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+publish = false
+description = "Bounded shared CPU scheduling for CrabGen terrain stages"
+
+[dependencies]
+thiserror = "2"
+
+[lints]
+workspace = true

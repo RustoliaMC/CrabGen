@@ -1,7 +1,8 @@
 # Selection, traversal and generation
 
 **1.0.0 target.** The current [square planner](../../src/lib.rs) supplies
-bounds and counts. Extend it independently of the world generator. A selection
+bounds, counts and lazy [region traversal](traversal.md). The [CPU pool](scheduler.md)
+accepts independent terrain tasks. A selection
 determines **which** chunks are requested. Traversal chooses **where to work
 next**. The version implementation determines **what can run safely**.
 

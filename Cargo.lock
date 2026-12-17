@@ -149,6 +149,7 @@ dependencies = [
  "crabgen-data",
  "crabgen-java-26-4",
  "crabgen-nbt",
+ "crabgen-scheduler",
  "crabgen-worldgen",
  "getrandom",
  "tempfile",
@@ -190,6 +191,13 @@ name = "crabgen-nbt"
 version = "0.1.0"
 dependencies = [
  "flate2",
+]
+
+[[package]]
+name = "crabgen-scheduler"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
 ]
 
 [[package]]

@@ -18,6 +18,7 @@ license = "GPL-3.0-only"
 clap = { version = "4.6", features = ["derive"] }
 crabgen-anvil = { path = "crates/crabgen-anvil" }
 crabgen-nbt = { path = "crates/crabgen-nbt" }
+crabgen-scheduler = { path = "crates/crabgen-scheduler" }
 crabgen-worldgen = { path = "crates/crabgen-worldgen" }
 getrandom = { version = "0.4", features = ["std"] }
 thiserror = "2"

@@ -15,6 +15,9 @@ separately. For the in-memory encoder, compare [terrain record fields](terrain-r
 and ordered postprocessing lists. A candidate position does not guarantee a
 structure will start there.
 
+Use the [shared scheduler comparison](scheduler.md#evidence) to check
+one region and concurrent worlds against a serial in-memory reference.
+
 ## Set up the Python tools
 
 Run from the repository root with Python 3.10. These PowerShell commands create
