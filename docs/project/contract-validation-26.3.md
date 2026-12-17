@@ -1,9 +1,38 @@
-# Contract 0.1 qualification on Java 26.3
+# Integration contract qualification on Java 26.3
 
 The [public contract](integration-contract.md) defines host obligations.
 The [reference consumer](engine.md#reference-consumer) is the shortest
 installation check. The evidence below covers the isolated Rustolia
 integration. It does not qualify a full generator or any upstream branch.
+
+## Contract 0.2 engine checks
+
+The [0.2 source](https://github.com/RustoliaMC/CrabGen/commit/6ef06cb1c4b2497dff609b6e00a6cb8fd7378382)
+introduces [stricter input validation](integration-contract.md#upgrading-from-01-to-02).
+The Windows x86-64 engine checks at that revision used Rust 1.100.1.
+The engine, provider, reference consumer and test changes were local
+during the first run and committed together at that revision. Neither
+a server nor Rustolia is required for these checks.
+
+| Compiled engine providers | Passed, including doctests |
+| --- | ---: |
+| None | 7 |
+| Java 26.4 | 8 |
+| Java 26.3 | 32 |
+| Both | 34 |
+
+The individual and combined provider runs included the local cache-backed
+tests. All 18 selected provider activation tests passed separately.
+The boundary tests check both corners and admit only sources with
+generatable receivers. The light test rejects 16 and 255, distinguishes
+a missing sample and exercises the valid levels 12 and 15.
+
+A new Cargo workspace outside the CrabGen workspace then compiled and ran
+the unchanged reference source against that **published Git revision**.
+Cargo resolved only `crabgen-engine` directly, using `java-26-3` without
+defaults. Both terrain outputs and the delayed gravel request matched
+the [example transcript](engine.md#reference-consumer). This check
+establishes consumer compatibility independently of host qualification.
 
 ## Revisions under test
 

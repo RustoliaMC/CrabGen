@@ -23,16 +23,17 @@ release, generator or algorithm on a failed invocation.
 ## Installation and binding
 
 Use one direct dependency. Pin a full commit and retain the Cargo lockfile.
-The following earlier 0.1 pin includes the initial operations and the
+The following 0.2 revision includes every operation in this guide and the
 [engine-only reference consumer](engine.md#reference-consumer). The
 [qualification report](contract-validation-26.3.md) distinguishes the
-first integration pin from the subsequent cache and ordering additions.
+first 0.1 pin from the subsequent cache and ordering additions. Read the
+[0.2 migration notes](#upgrading-from-01-to-02) before changing a 0.1 pin.
 Upgrade the dependency, lockfile and consumer together.
 
 ```toml
 [dependencies.crabgen-engine]
 git = "https://github.com/RustoliaMC/CrabGen.git"
-rev = "9c319b1d02d116aed787e9d1947768b86523c454"
+rev = "6ef06cb1c4b2497dff609b6e00a6cb8fd7378382"
 default-features = false
 features = ["java-26-3"]
 ```
