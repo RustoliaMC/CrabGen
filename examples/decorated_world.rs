@@ -76,6 +76,7 @@ fn main() -> Result<()> {
     let args = Args::try_parse()?;
     let (seed, center) = if args.zero { (0, 0) } else { (12_345, 16_384) };
     let trial = Trial {
+        preset: crabgen::profile::Preset::Normal,
         seed,
         structures: args.structures,
         plan: ChunkPlan::square(512, center, center)?,

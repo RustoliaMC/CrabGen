@@ -11,6 +11,7 @@ fn request(root: &Path) -> Request {
             center: [0, 0],
         },
         seed: 0,
+        preset: Preset::Normal,
         structures: true,
         spawn_at_center: false,
         threads: NonZeroUsize::MIN,
@@ -20,6 +21,7 @@ fn request(root: &Path) -> Request {
 fn trial() -> Trial {
     Trial {
         seed: i64::MIN,
+        preset: Preset::Normal,
         structures: true,
         plan: crate::ChunkPlan::square(16, 8, 8).unwrap(),
     }
@@ -170,4 +172,46 @@ fn supporting_record_is_checked_before_publication() {
         files.compare(root.path(), &stop),
         Err(Error::Region(_))
     ));
+}
+
+#[test]
+#[ignore = "requires the local 26.4 cache with reports"]
+fn superflat_save_uses_plains_in_every_outer_noise_palette() {
+    use crabgen_nbt::{Limits, decode};
+    let root = tempfile::tempdir().unwrap();
+    let mut req = request(root.path());
+    req.data = std::env::var_os("CRABGEN_DATA").unwrap().into();
+    req.preset = Preset::Superflat;
+    req.structures = false;
+    let (trial, settings) = req.validate().unwrap();
+    assert_eq!(settings.preset, req.preset);
+    let pack = DataPack::open(&req.data).unwrap();
+    let mut pool = Pool::new(1, 1, 8 << 20).unwrap();
+    let (report, spawn) = trial
+        .with_spawn(
+            &pack,
+            &mut pool,
+            &Cancellation::default(),
+            SpawnSearch::Climate,
+            |_| (),
+        )
+        .unwrap();
+    assert_eq!(spawn.block, [0, -60, 0]);
+    assert_eq!(report.slots, 0);
+    assert!(report.records.iter().all(|r| r.entities.is_none()));
+    let mut outer = 0;
+    for chunk in report.support {
+        let doc = decode(&chunk.terrain, Limits::default()).unwrap();
+        if doc.root["status"].as_str() != Some("minecraft:terrain") {
+            continue;
+        }
+        outer += 1;
+        for section in doc.root["sections"].as_list().unwrap() {
+            let biomes = &section.as_compound().unwrap()["noise_biomes"];
+            let palette = biomes.as_compound().unwrap()["palette"].as_list().unwrap();
+            assert_eq!(palette.len(), 1);
+            assert_eq!(palette[0].as_str(), Some("minecraft:plains"));
+        }
+    }
+    assert_eq!(outer, 36);
 }

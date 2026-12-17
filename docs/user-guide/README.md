@@ -1,7 +1,7 @@
 # Using CrabGen
 
 CrabGen calculates how many Minecraft chunks intersect a square, measures
-terrain generation, creates experimental normal Overworld saves and reads
+terrain generation, creates experimental Overworld saves and reads
 existing ones. Only **Create** writes a world. It requires a new folder.
 
 ## Build and run
@@ -81,7 +81,8 @@ single quotes in PowerShell paths.
    once. This step needs your matching server JAR, Python and Java 25.
 2. Select **Create**. For the first test use **Side (blocks)** `512`,
    **Center X** and **Center Z** `0`, and **Seed** `0`. Leave
-   **Generate structures** on. The **Coverage** card counts full targets.
+   **Overworld preset** on `normal` and **Generate structures** on.
+   For another world, choose `large_biomes`, `amplified` or `superflat`. The **Coverage** card counts full targets.
 3. Under **Parent folder**, select **Browse** and choose an existing
    directory. Set **World and new folder name** to a name that does
    not exist there. Under **26.4 data cache**, select the prepared
@@ -132,7 +133,7 @@ crabgen benchmark 512 0 0 --data=test/runs/data-dev/26.4 --threads 4 --seed 1234
 
 Stop the game or server. In **Inspect**, use **Browse** to choose the
 directory containing `level.dat`, then **Inspect world**. Choose
-**Use settings in Verify** to fill the world path, expected seed and
+**Use settings in Verify** to fill the world path, expected seed, preset and
 structures flag. Set the square and click **Verify chunks**. You can also
 enter the expected settings directly on the **Verify** tab. Both actions
 are read-only. See [inspect and verify](commands.md#inspect-and-verify)
@@ -151,7 +152,7 @@ worlds. The benchmark discards each chunk after calculating its checksum.
 Run `cargo run --locked -- inspect "path/to/world"` to see the saved seed and
 settings. Then use [verify](commands.md#inspect-and-verify) to check a square
 of completed chunks. These commands currently support the vanilla Java 26.4
-normal Overworld only.
+Overworld with the four [stock presets](commands.md#create).
 
 ## Command reference
 

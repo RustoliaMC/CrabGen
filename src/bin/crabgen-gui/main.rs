@@ -283,6 +283,7 @@ fn verify_action(ui: &mut Ui, form: &mut Form, report: &Report) {
         _ => return,
     };
     form.expected_seed = settings.seed.to_string();
+    form.expected_preset = settings.preset;
     form.expected_structures = settings.structures;
     form.mode = Mode::Verify;
     ui.ctx().request_repaint();

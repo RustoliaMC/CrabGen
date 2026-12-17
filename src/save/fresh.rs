@@ -1,4 +1,4 @@
-//! Deterministic metadata for a new Java 26.4 normal world.
+//! Deterministic metadata for a new Java 26.4 world.
 //!
 //! Construct both documents before publishing a save. The server may fall
 //! back to a random seed if it cannot read the generation settings.
@@ -6,7 +6,7 @@
 use super::Metadata;
 use crate::{
     CHUNK_SIDE, ChunkPlan,
-    profile::{JAVA_26_4, Preset, WorldSettings},
+    profile::{JAVA_26_4, WorldSettings},
 };
 use crabgen_nbt::{Compound, Document, Tag, TagType};
 
@@ -19,7 +19,7 @@ const END: &str = "minecraft:the_end";
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
-    /// The metadata schema only covers the normal 26.4 preset.
+    /// The metadata schema only covers Java 26.4.
     #[error("Unsupported fresh world settings: {0}")]
     UnsupportedSettings(WorldSettings),
     /// The display name must contain text and fit a Java NBT string.
@@ -30,7 +30,7 @@ pub enum Error {
     InvalidSpawn([i32; 3]),
 }
 
-/// Build the two gzip-ready documents for a new normal Overworld save.
+/// Build the two gzip-ready documents for a new Overworld save.
 ///
 /// `name` is a display name. `spawn` is a block position in `[x, y, z]`
 /// order. The caller chooses a safe surface and ensures coverage there.
@@ -54,7 +54,7 @@ pub enum Error {
 /// # Ok::<(), fresh::Error>(())
 /// ```
 pub fn metadata(settings: WorldSettings, name: &str, spawn: [i32; 3]) -> Result<Metadata, Error> {
-    if settings.version != JAVA_26_4 || settings.preset != Preset::Normal {
+    if settings.version != JAVA_26_4 {
         return Err(Error::UnsupportedSettings(settings));
     }
     if !valid_name(name) {
@@ -174,11 +174,18 @@ fn multi_noise(preset: &str) -> Tag {
 fn generation(settings: WorldSettings) -> Document {
     // The Nether and End dimension types differ from their noise settings IDs.
     let nether = "minecraft:nether";
+    let overworld = match settings.preset.noise() {
+        Some(noise) => dimension(OVERWORLD, noise.settings(), multi_noise(OVERWORLD)),
+        None => compound([
+            ("type", text(OVERWORLD)),
+            (
+                "generator",
+                Tag::Compound(crabgen_java_26_4::flat::generator()),
+            ),
+        ]),
+    };
     let dimensions = compound([
-        (
-            OVERWORLD,
-            dimension(OVERWORLD, OVERWORLD, multi_noise(OVERWORLD)),
-        ),
+        (OVERWORLD, overworld),
         (NETHER, dimension(NETHER, nether, multi_noise(nether))),
         (
             END,

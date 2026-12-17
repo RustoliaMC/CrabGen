@@ -6,7 +6,7 @@ the Rust CLI and [egui desktop](docs/user-guide/README.md#desktop-app)
 run without starting Minecraft or Java once the cache is ready.
 
 **Early development.** Use [inspect and verify](docs/user-guide/commands.md#inspect-and-verify)
-to check a stopped normal Overworld. The [terrain benchmark](docs/user-guide/commands.md#benchmark)
+to check a stopped Overworld. The [terrain benchmark](docs/user-guide/commands.md#benchmark)
 generates carved terrain in memory using a prepared local cache.
 [Create](docs/user-guide/commands.md#create) is experimental. Some
 placements are missing and generated blocks can differ from vanilla.
@@ -50,6 +50,8 @@ the [command reference](docs/user-guide/commands.md) for limits and examples.
 
 Prepare the [local 26.4 cache with reports](docs/project/version-data.md#prepare-a-cache)
 once with your server JAR, Python and Java 25. Choose a new destination.
+Use `--preset` on `create` and `verify` to select `normal` (default),
+`large_biomes`, `amplified` or `superflat`.
 The example generates a normal Overworld square at the origin and
 verifies the saved records before exposing `level.dat`.
 

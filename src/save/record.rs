@@ -1,4 +1,4 @@
-//! Structural validation for normal 26.4 Overworld records.
+//! Structural validation for 26.4 Overworld records.
 
 use super::Store;
 use crate::{

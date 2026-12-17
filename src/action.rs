@@ -5,7 +5,7 @@
 
 use crate::{
     ChunkPlan, PlanError, benchmark, create,
-    profile::{Dimension, VERSIONS, WorldSettings},
+    profile::{Dimension, Preset, VERSIONS, WorldSettings},
     save,
 };
 use std::{fmt, num::NonZeroUsize, path::PathBuf};
@@ -57,7 +57,7 @@ pub enum Request {
     },
     /// Inspect metadata in a stopped world.
     Inspect(PathBuf),
-    /// Validate selected records against a normal 26.4 Overworld profile.
+    /// Validate selected records against a 26.4 Overworld profile.
     Verify {
         /// Requested block area.
         area: Square,
@@ -65,6 +65,8 @@ pub enum Request {
         world: PathBuf,
         /// Expected signed seed.
         seed: i64,
+        /// Expected Overworld generator.
+        preset: Preset,
         /// Whether the world was created with structures enabled.
         structures: bool,
     },
@@ -193,9 +195,11 @@ impl Request {
                 area,
                 world,
                 seed,
+                preset,
                 structures,
             } => {
                 let settings = WorldSettings {
+                    preset,
                     structures,
                     ..WorldSettings::normal(seed)
                 };
@@ -282,7 +286,7 @@ impl fmt::Display for Report {
                     }
                     write!(
                         f,
-                        "Java {version} (DataVersion {})    plan all dimensions, create experimental normal Overworld squares, benchmark normal Overworld terrain, inspect and verify normal Overworld saves",
+                        "Java {version} (DataVersion {})    plan all dimensions, create experimental Overworld squares, benchmark normal Overworld terrain, inspect and verify Overworld saves",
                         version.data_version()
                     )?;
                 }

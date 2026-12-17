@@ -22,8 +22,8 @@ fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
     }
     if let Request::Create(job) = &request {
         eprintln!(
-            "Experimental Java 26.4 normal Overworld. Partial vanilla parity. Seed {}",
-            job.seed
+            "Experimental Java 26.4 {} Overworld. Partial vanilla parity. Seed {}",
+            job.preset, job.seed
         );
     }
     let mut next = Duration::from_secs(1);

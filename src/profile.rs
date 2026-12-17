@@ -1,6 +1,7 @@
 //! Version and world settings shared by planners and save readers.
 
 use crate::{ChunkPlan, PlanError};
+use crabgen_java_26_4::density::NoisePreset;
 use std::{fmt, ops::Range, str::FromStr};
 
 /// A compiled game profile describing version-specific save conventions.
@@ -131,6 +132,27 @@ pub enum Preset {
     Amplified,
     /// Default flat layers.
     Superflat,
+}
+
+impl Preset {
+    pub(crate) const fn noise(self) -> Option<NoisePreset> {
+        match self {
+            Self::Normal => Some(NoisePreset::Normal),
+            Self::LargeBiomes => Some(NoisePreset::LargeBiomes),
+            Self::Amplified => Some(NoisePreset::Amplified),
+            Self::Superflat => None,
+        }
+    }
+}
+
+impl From<NoisePreset> for Preset {
+    fn from(preset: NoisePreset) -> Self {
+        match preset {
+            NoisePreset::Normal => Self::Normal,
+            NoisePreset::LargeBiomes => Self::LargeBiomes,
+            NoisePreset::Amplified => Self::Amplified,
+        }
+    }
 }
 
 impl FromStr for Preset {

@@ -27,7 +27,7 @@ def profile(world):
     settings = generation["data"]
     seed = int(settings["seed"])
     require(generation["DataVersion"] == 5136, "Wrong trial profile")
-    return seed, bool(settings["generate_structures"])
+    return seed, bool(settings["generate_structures"]), compare.overworld_preset(settings)
 
 
 def audit(world):
@@ -38,7 +38,8 @@ def audit(world):
     level = nbtlib.load(world / "level.dat")["Data"]
     require(level["LevelName"] == "CrabGen decoration probe" and level["DataVersion"] == 5136,
             "Wrong level metadata")
-    seed, structures = profile(world)
+    seed, structures, preset = profile(world)
+    require(preset == "normal", "Expected default trial generator")
     require(seed in (0, 12345), "Wrong trial seed")
     first = -16 if seed == 0 else 1008
     audit_support(world, first)
@@ -94,7 +95,8 @@ def compare_entities(totals, a, b):
             totals["unequal"] += 1
 
 
-def planned_area(plan, seed):
+def planned_area(plan, seed, preset="normal"):
+    require(plan.get("preset", "normal") == preset, "Wrong vanilla preset")
     require(plan["version"] == "26.4" and plan["sha256"] == SHA256
             and plan["data_version"] == 5136 and plan["seed"] == seed, "Wrong vanilla plan")
     x, z = plan["center"]
@@ -145,12 +147,14 @@ def difference(world, reference, first, report, area=None):
     return result
 
 
-def counter(x, z, first):
-    return 987654321 + (x - first) + (z - first) * 32
+def counter(x, z, area):
+    (west, east), (north, _) = area
+    return 987654321 + (x - west) + (z - north) * (east - west + 1)
 
 
-def witness(world, file, first):
+def witness(world, file, area):
     """Tag each terrain record in the copy to detect silent regeneration."""
+    (west, east), (north, south) = area
     rx, rz = map(int, file.stem.split(".")[1:])
     raw = bytearray(8192)
     for z in range(rz * 32, (rz+1) * 32):
@@ -158,8 +162,8 @@ def witness(world, file, first):
             chunk = compare.read(world / DIM / "region", x, z)
             if chunk is None:
                 continue
-            if first <= x < first+32 and first <= z < first+32:
-                chunk["InhabitedTime"] = nbtlib.Long(counter(x, z, first))
+            if west <= x <= east and north <= z <= south:
+                chunk["InhabitedTime"] = nbtlib.Long(counter(x, z, area))
             buf = io.BytesIO()
             chunk.write(buf)
             body = b"\x02" + zlib.compress(buf.getvalue())
@@ -172,7 +176,20 @@ def witness(world, file, first):
     return raw
 
 
-def launch(folder, command, seed, first, iteration):
+def check_log(log):
+    for line in log.read_text(encoding="utf8").splitlines():
+        # OSHI occasionally logs this Windows performance-counter failure
+        # before any save is opened. Keep it visible in the trial transcript.
+        if re.fullmatch(r"\[\d\d:\d\d:\d\d\] \[ServerMain/ERROR\]: "
+                        r"Failed to enumerate Processes\. Error code: 0", line):
+            print("Host diagnostics:", line, flush=True)
+            continue
+        require(not re.search(r"/ERROR|/FATAL|recovering|corrupt|failed to (?:read|load|save)|upgrading",
+                              line, re.I), f"Inspect stock log {log}: {line}")
+
+
+def launch(folder, command, seed, area, iteration):
+    (_, east), (north, _) = area
     server = Console(folder, command)
     try:
         server.wait(r"Done \(", 180)
@@ -181,11 +198,11 @@ def launch(folder, command, seed, first, iteration):
         server.send("seed")
         require(int(server.wait(r"Seed: \[?(-?\d+)", 20)[1]) == seed, "Seed fallback")
         before = server.clock()
-        for i, batch in enumerate(batches([(first, first+31)] * 2)):
+        for i, batch in enumerate(batches(area)):
             server.load(i, *batch)
         # Explicitly request a neighbor as well. The first load can already
         # have generated it while satisfying the border dependencies.
-        server.load(4, first+32, first, first+32, first)
+        server.load(4, east + 1, north, east + 1, north)
         server.send("save-all flush")
         server.wait("Saved the game", 120)
         require(before == server.clock(), "Unexpected gameplay ticks")
@@ -193,11 +210,12 @@ def launch(folder, command, seed, first, iteration):
         server.close()
     log = folder / f"start-{iteration}.log"
     server.path.rename(log)
-    require(not re.search(r"/ERROR|/FATAL|recovering|corrupt|failed to (?:read|load|save)|upgrading",
-                          log.read_text(encoding="utf8"), re.I), f"Inspect stock log {log}")
+    check_log(log)
 
 
-def trial(source, folder, first, args):
+def trial(source, folder, area, args):
+    (west, east), (north, south) = area
+    spawn = compare.canonical(nbtlib.load(source / "level.dat")["Data"]["spawn"])
     require(hashlib.sha256(args.jar.read_bytes()).hexdigest() == SHA256, "Wrong 26.4 JAR")
     world = folder / "world"
     command = [args.java, "-XX:ActiveProcessorCount=3", "-Xmx3G", "-jar", args.jar.resolve(), "nogui"]
@@ -208,7 +226,7 @@ def trial(source, folder, first, args):
         require(file.resolve() == file and file.is_file(), f"Expected ordinary file {file}")
         target = world / file.relative_to(source)
         target.parent.mkdir(parents=True, exist_ok=True)
-        body = (witness(source, file, first) if args.witness and file.parent.name == "region"
+        body = (witness(source, file, area) if args.witness and file.parent.name == "region"
                 else file.read_bytes())
         with target.open("xb") as out:
             out.write(body)
@@ -218,26 +236,31 @@ def trial(source, folder, first, args):
         "level-type=minecraft:normal\nlevel-seed=-9999\n")
     for iteration in (1, 2):
         print("Stock trial", folder, iteration, flush=True)
-        launch(folder, command, profile(source)[0], first, iteration)
+        launch(folder, command, profile(source)[0], area, iteration)
         compare.region.cache_clear()
         require(compare.canonical(nbtlib.load(world / GENERATION)) ==
                 compare.canonical(nbtlib.load(source / GENERATION)), "Generation settings changed")
-        compare.chunk(world, (first+32, first), 5136, {})
-        for z in range(first, first+32):
-            for x in range(first, first+32):
+        require(compare.canonical(nbtlib.load(world / "level.dat")["Data"]["spawn"]) == spawn,
+                "Global spawn changed")
+        compare.chunk(world, (east + 1, north), 5136, {})
+        for z in range(north, south + 1):
+            for x in range(west, east + 1):
                 terrain = compare.read(world / DIM / "region", x, z)
                 require(terrain.get("isLightOn") == 1, f"Unlit {x},{z}")
                 if args.witness:
-                    require(terrain["InhabitedTime"] == counter(x, z, first), f"Discarded {x},{z}")
-        difference(source, world, first, folder / f"after-{iteration}.json")
+                    require(terrain["InhabitedTime"] == counter(x, z, area), f"Discarded {x},{z}")
+        difference(source, world, None, folder / f"after-{iteration}.json", area)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("world", type=Path)
     parser.add_argument("reference", type=Path, help="Stopped trial of the same profile")
-    parser.add_argument("--offline-plan", type=Path,
-                        help="Use a vanilla plan.json for an offline comparison without launching Java")
+    plans = parser.add_mutually_exclusive_group()
+    plans.add_argument("--offline-plan", type=Path,
+                       help="Use a vanilla plan.json for an offline comparison without launching Java")
+    plans.add_argument("--reload-plan", type=Path,
+                       help="Compare and reload an isolated copy of a CLI trial using plan.json")
     parser.add_argument("--exact", action="store_true", help="Fail if any compared fields differ")
     parser.add_argument("--jar", type=Path, default=ROOT / "vanilla26.4server.jar")
     parser.add_argument("--java", default=str(Path(os.environ["JAVA_HOME"]) / "bin/java")
@@ -250,11 +273,22 @@ def main():
     if args.witness and not args.accept_eula:
         parser.error("--witness requires --accept-eula")
     world = args.world.absolute()
-    if args.offline_plan:
-        if args.accept_eula or args.witness:
+    if args.offline_plan or args.reload_plan:
+        if args.offline_plan and (args.accept_eula or args.witness):
             parser.error("--offline-plan cannot run stock or change a witness copy")
-        plan = json.loads(args.offline_plan.read_text(encoding="utf8"))
-        area = planned_area(plan, profile(world)[0])
+        if args.reload_plan:
+            if not args.accept_eula:
+                parser.error("--reload-plan requires --accept-eula")
+            require(BASE.resolve() == BASE and world == world.resolve() and world.parent == BASE
+                    and re.fullmatch(r"cli-[a-zA-Z0-9_-]+", world.name),
+                    "Expected test/runs/decorated-dev/cli-<name>")
+            level = nbtlib.load(world / "level.dat")["Data"]
+            require(level["DataVersion"] == 5136 and level["Time"] == 0
+                    and level["LastPlayed"] == 0 and level["initialized"] == 1,
+                    "Expected a fresh unplayed 26.4 trial")
+        plan = json.loads((args.offline_plan or args.reload_plan).read_text(encoding="utf8"))
+        seed, _, preset = profile(world)
+        area = planned_area(plan, seed, preset)
         first = None
         BASE.mkdir(parents=True, exist_ok=True)
     else:
@@ -264,7 +298,7 @@ def main():
     if args.exact:
         require(not result["different_chunks"], "Unexpected repeatability differences")
     if args.accept_eula:
-        trial(world, folder, first, args)
+        trial(world, folder, area or [[first, first + 31]] * 2, args)
 
 
 if __name__ == "__main__":

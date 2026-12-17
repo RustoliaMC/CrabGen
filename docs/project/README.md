@@ -53,8 +53,8 @@ offline on **Windows and Linux x86-64**. Server-specific exports are
 |---|---|
 | [Rust library](../../src/lib.rs) | Validate square bounds, convert blocks to inclusive chunk ranges and count intersecting chunks. |
 | [Game profiles](../../src/profile.rs) | Bind coverage to a dimension, version and resolved vanilla seed and settings. |
-| [CLI](../user-guide/commands.md) and [egui](../../src/bin/crabgen-gui/main.rs) | Plan squares, list game versions, benchmark terrain, inspect metadata and verify records. |
-| [Save reader](../../src/save.rs) | Read normal Overworld metadata, check sections and [decode palettes](../../src/palette.rs). |
+| [CLI](../user-guide/commands.md) and [egui](../../src/bin/crabgen-gui/main.rs) | Plan squares, create experimental saves, list game versions, benchmark terrain, inspect metadata and verify records. |
+| [Save reader](../../src/save.rs) | Read stock Overworld metadata, check sections and [decode palettes](../../src/palette.rs). |
 | [NBT](../../crates/crabgen-nbt/README.md) | Read and write bounded binary data and compressed world metadata. |
 | [Anvil](../../crates/crabgen-anvil/README.md) | Validate region files, read chunk payloads and create fresh regions. |
 | [World generation primitives](../../crates/crabgen-worldgen/README.md) | Reproduce Java random streams, positional seed derivation and [noise samplers](../../crates/crabgen-worldgen/NOISE.md) with numeric reference tests. |

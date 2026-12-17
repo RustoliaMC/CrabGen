@@ -1,4 +1,4 @@
-//! Inspection and metadata for stopped, normal Overworld saves from Java 26.4.
+//! Inspection and metadata for stopped Overworld saves from Java 26.4.
 
 pub mod complete;
 pub mod creatures;

@@ -116,7 +116,7 @@ def trial(folder, config, frozen):
     (folder / 'eula.txt').write_text('eula=true\n')
     (folder / 'server.properties').write_text(
         'server-ip=127.0.0.1\nserver-port=0\nwhite-list=true\n'
-        'pause-when-empty-seconds=-1\nlevel-type=minecraft:normal\n'
+        f'pause-when-empty-seconds=-1\nlevel-type=minecraft:{config["preset"]}\n'
         f'generate-structures=true\nlevel-seed={config["seed"]}\n')
     start = time.monotonic()
     print('Launching', folder.name, flush=True)
@@ -164,6 +164,8 @@ def main():
                    if 'JAVA_HOME' in os.environ else 'java')
     p.add_argument('--seed', type=signed_seed, default=12345)
     p.add_argument('--side', type=int, default=512)
+    p.add_argument('--preset', choices=['normal', 'large_biomes', 'amplified', 'flat'], default='normal',
+                   help='Vanilla level-type preset. flat selects the default Superflat profile.')
     p.add_argument('--processors', type=int, help='Override the JVM active processor count')
     p.add_argument('--center', nargs=2, type=int, default=[16384, 16384])
     p.add_argument('--out', type=Path, required=True)
@@ -182,7 +184,7 @@ def main():
         if a.processors < 1:
             p.error('Use a positive processor count')
         flags.append(f'-XX:ActiveProcessorCount={a.processors}')
-    config = dict(version='26.4', data_version=5136, sha256=SHA256, seed=a.seed,
+    config = dict(version='26.4', data_version=5136, sha256=SHA256, seed=a.seed, preset=a.preset,
                   center=a.center, side=a.side, area=[bounds(i, a.side) for i in a.center],
                   java=subprocess.check_output([a.java,'-version'], stderr=subprocess.STDOUT,
                                                text=True).strip(),

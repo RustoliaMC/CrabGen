@@ -7,7 +7,7 @@ import unittest
 from nbtlib import Long
 
 import compare
-from check_decorated import DIM, compare_entities, counter, planned_area, witness
+from check_decorated import DIM, check_log, compare_entities, counter, planned_area, witness
 from vanilla import SHA256
 from test_roundtrip import terrain, write_slot
 
@@ -23,7 +23,7 @@ class DecoratedTests(unittest.TestCase):
             # 32-chunk square starts at -1 and extends through 30.
             target = base / "copy" / path.name
             target.parent.mkdir()
-            target.write_bytes(witness(base, path, -1))
+            target.write_bytes(witness(base, path, [[-1, 30]] * 2))
             before = compare.read(base / DIM / "region", -1, -1)
             after = compare.read(target.parent, -1, -1)
             self.assertEqual(before.pop("InhabitedTime"), 0)
@@ -38,7 +38,7 @@ class DecoratedTests(unittest.TestCase):
             path = write_slot(base, "region", raw)
             target = base / "copy" / path.name
             target.parent.mkdir()
-            target.write_bytes(witness(base, path, 0))
+            target.write_bytes(witness(base, path, [[0, 31]] * 2))
             actual = compare.read(target.parent, -1, -1)
             self.assertEqual(compare.canonical(actual), compare.canonical(raw))
 
@@ -56,11 +56,45 @@ class DecoratedTests(unittest.TestCase):
         plan = dict(version="26.4", sha256=SHA256, seed=-7, data_version=5136,
                     side=32, center=[-1, 16], area=[[-2, 0], [0, 1]])
         self.assertEqual(planned_area(plan, -7), [[-2, 0], [0, 1]])
-        for change in [dict(seed=0), dict(area=[[0, 1], [-2, 0]]), dict(sha256="bad"),
+        amplified = plan | dict(preset="amplified")
+        self.assertEqual(planned_area(amplified, -7, "amplified"), plan["area"])
+        for change in [dict(preset="amplified"), dict(seed=0), dict(area=[[0, 1], [-2, 0]]), dict(sha256="bad"),
                        dict(side=512, area=[[-17, 15], [-15, 16]])]:
             with self.assertRaises(ValueError):
                 planned_area(plan | change, -7)
 
+    def test_presets_need_the_overworld_biome_source(self):
+        source = dict(type="minecraft:multi_noise", preset="minecraft:overworld")
+        generator = dict(type="minecraft:noise", biome_source=source)
+        dimension = dict(type="minecraft:overworld", generator=generator)
+        settings = dict(dimensions={"minecraft:overworld": dimension})
+        for key in ("overworld", "large_biomes", "amplified"):
+            generator["settings"] = "minecraft:" + key
+            self.assertEqual(compare.overworld_preset(settings),
+                             "normal" if key == "overworld" else key)
+        source["preset"] = "minecraft:amplified"
+        with self.assertRaises(ValueError):
+            compare.overworld_preset(settings)
+        generator.update(type="minecraft:flat", settings={"layers": []})
+        with self.assertRaises(ValueError):
+            compare.overworld_preset(settings)
+
+    def test_host_diagnostic_does_not_hide_save_errors(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "log"
+            host = "[02:42:53] [ServerMain/ERROR]: Failed to enumerate Processes. Error code: 0"
+            log.write_text(host)
+            check_log(log)
+            for error in ("[Server thread/ERROR]: bad chunk", "failed to read world", "corrupt data"):
+                log.write_text(host + "\n" + error)
+                with self.assertRaises(ValueError):
+                    check_log(log)
+
+    def test_counters_use_actual_width_and_origin(self):
+        area = [[5, 6], [-194, -192]]
+        self.assertEqual([counter(x, z, area) for z in range(-194, -191) for x in (5, 6)],
+                         list(range(987654321, 987654327)))
+
     def test_distinct_counters_across_four_regions(self):
-        self.assertEqual({counter(x, z, -16) for z in range(-16, 16) for x in range(-16, 16)},
+        self.assertEqual({counter(x, z, [[-16, 15]] * 2) for z in range(-16, 16) for x in range(-16, 16)},
                          set(range(987654321, 987654321 + 1024)))

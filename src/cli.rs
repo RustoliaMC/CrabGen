@@ -26,7 +26,7 @@ enum Command {
     /// Count chunks intersecting a square. No files are written.
     #[command(after_help = "Example: crabgen plan 512 16384 16384 --seed 12345")]
     Plan(PlanArgs),
-    /// Create an experimental normal 26.4 Overworld. New directory only.
+    /// Create an experimental 26.4 Overworld. New directory only.
     #[command(
         after_help = "Partial vanilla parity. Maximum 32 chunks per axis including intersecting edges.\nThe parent must exist on a local filesystem with hard links. Unsupported placements abort.\nExample: crabgen create my-world 512 --data test/runs/data-dev/26.4 --seed 0 --threads 4"
     )]
@@ -36,12 +36,12 @@ enum Command {
         after_help = "Excludes structures, decoration, lighting, entities and saving.\nExample: crabgen benchmark 512 16384 16384 --seed 12345 --data test/runs/data-dev/26.4 --threads 4"
     )]
     Benchmark(BenchmarkArgs),
-    /// Read the metadata of a stopped vanilla 26.4 normal Overworld.
+    /// Read the metadata of a stopped vanilla 26.4 Overworld.
     Inspect {
         /// Directory containing level.dat.
         world: PathBuf,
     },
-    /// Check a square of saved normal Overworld records without writing.
+    /// Check a square of saved Overworld records without writing.
     Verify {
         /// Stopped vanilla 26.4 world directory.
         world: PathBuf,
@@ -50,6 +50,9 @@ enum Command {
         /// Expected signed 64-bit seed.
         #[arg(long, allow_negative_numbers = true)]
         seed: i64,
+        /// Expected preset (`normal`, `large_biomes`, `amplified` or `superflat`).
+        #[arg(long, default_value_t = Preset::default())]
+        preset: Preset,
         /// Expect structures to be disabled (enabled by default).
         #[arg(long)]
         no_structures: bool,
@@ -103,6 +106,9 @@ struct CreateArgs {
     /// Choose one random seed and print its value.
     #[arg(long)]
     random_seed: bool,
+    /// Stock Overworld preset (`normal`, `large_biomes`, `amplified` or `superflat`).
+    #[arg(long, default_value_t = Preset::default())]
+    preset: Preset,
     /// Disable structure generation.
     #[arg(long)]
     no_structures: bool,
@@ -210,6 +216,7 @@ impl Cli {
                     .as_deref()
                     .map_or(SeedInput::Random, SeedInput::parse)
                     .resolve()?,
+                preset: args.preset,
                 spawn_at_center: args.spawn_at_center,
                 structures: !args.no_structures,
                 data: args.data,
@@ -236,11 +243,13 @@ impl Cli {
                 world,
                 square,
                 seed,
+                preset,
                 no_structures,
             } => Request::Verify {
                 world,
                 area: square.into(),
                 seed,
+                preset,
                 structures: !no_structures,
             },
             Command::Versions => Request::Versions,

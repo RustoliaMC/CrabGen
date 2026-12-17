@@ -1,6 +1,6 @@
 //! Convert one final neighborhood into independently decodable records.
 
-use super::{DecorationChunk, Error, Terrain, complete, light, poi};
+use super::{DecorationChunk, Error, Terrain, complete, flat, light, poi};
 use crate::save::{creatures, proto};
 use crate::{palette::State, save::terrain};
 use crabgen_java_26_4::{decoration::HeightSource, deposits::Fluid};
@@ -106,7 +106,7 @@ fn inhabitants(
 pub(super) enum Stage<'a> {
     Full(&'a [light::Section; light::SECTIONS], &'a [Resident]),
     InitializeLight,
-    Terrain,
+    Terrain(Option<flat::Flat>),
 }
 
 fn partial(
@@ -114,7 +114,7 @@ fn partial(
     source: &Terrain,
     chunk: &DecorationChunk,
     entities: Option<Document>,
-    terrain: bool,
+    stage: Stage<'_>,
 ) -> Result<(), Error> {
     use crabgen_nbt::TagType;
     let root = &mut doc.root;
@@ -149,7 +149,7 @@ fn partial(
             Tag::LongArray(chunk.heightmap(kind).packed().to_vec()),
         );
     }
-    let status = if terrain {
+    let status = if let Stage::Terrain(flat) = stage {
         let Some(Tag::List(_, sections)) = root.get_mut("sections") else {
             return Err(Error::Incomplete("sections"));
         };
@@ -162,7 +162,11 @@ fn partial(
             let Some(&Tag::Byte(y)) = fields.get("Y") else {
                 return Err(Error::Incomplete("section Y"));
             };
-            let quarts = biomes.noise_section([x, i32::from(y), z])?;
+            let quarts = if let Some(flat) = flat {
+                [flat.biome(); 64]
+            } else {
+                biomes.noise_section([x, i32::from(y), z])?
+            };
             let palette = proto::noise_palette(y, &quarts, &mut |id| source.biomes().name(id))?;
             fields.insert("noise_biomes".into(), palette);
         }
@@ -199,14 +203,8 @@ pub(super) fn encode(
             complete::finish(&mut doc, light)?;
             residents.as_ref().map(bytes).transpose()?
         }
-        Stage::InitializeLight | Stage::Terrain => {
-            partial(
-                &mut doc,
-                source,
-                chunk,
-                residents,
-                matches!(stage, Stage::Terrain),
-            )?;
+        Stage::InitializeLight | Stage::Terrain(_) => {
+            partial(&mut doc, source, chunk, residents, stage)?;
             None
         }
     };

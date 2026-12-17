@@ -11,8 +11,8 @@ fn halos_cross_the_origin_without_adding_targets() {
     assert_eq!(plan.chunk_count(), 1024);
     let mut counts = [0; 3];
     for at in grid.positions() {
-        let slot = match grid.stage(at) {
-            Some(record::Stage::Terrain) => 0,
+        let slot = match grid.stage(at, None) {
+            Some(record::Stage::Terrain(_)) => 0,
             Some(record::Stage::InitializeLight) => 1,
             Some(record::Stage::Full(..)) => panic!("lighting is unavailable on partial records"),
             None => 2,
@@ -57,6 +57,7 @@ fn camp_dispatch_saves_both_cushions() {
     let result = Trial {
         plan: ChunkPlan::square(16, 184, -184).unwrap(),
         seed: 0,
+        preset: Preset::Normal,
         structures: true,
     }
     .run(&pack, &mut pool, &Cancellation::default())
@@ -104,6 +105,7 @@ fn climate_search_uses_live_negative_chunk_across_worker_counts() {
     let stop = Cancellation::default();
     let trial = Trial {
         seed: 0,
+        preset: Preset::Normal,
         structures: true,
         plan: ChunkPlan::square(64, 0, 0).unwrap(),
     };
@@ -140,6 +142,7 @@ fn snowy_village_includes_all_template_residents() {
     let trial = Trial {
         seed: 12_345,
         plan: ChunkPlan::square(224, 16_112, 16_720).unwrap(),
+        preset: Preset::Normal,
         structures: true,
     };
     let (report, spawn) = trial
