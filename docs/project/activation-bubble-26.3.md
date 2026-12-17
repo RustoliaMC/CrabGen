@@ -270,3 +270,44 @@ second chunk kept its water tick at (16434, −25, 16371) with delay 0.
 The Rust transition reproduced the read and write traces and both
 outcomes. These two supports now qualify as solid in the verified rules.
 An unknown support can still defer the entire chunk.
+
+## Falling blocks and caps
+
+The [shape probe](../../test/vanilla/LiveBubbleShapes.java) calls the
+stock bubble and neighbor methods on seven synthetic columns. The
+[controller](../../test/vanilla/live263_bubble_shapes.py) can also
+replay two natural columns and require agreement with all four
+[frozen squares](square-26.3.md). The new frozen control is two chunks
+from each natural sample. Use an empty output path and record only an
+accepted EULA.
+
+```powershell
+.\.venv\Scripts\python.exe test/vanilla/vanilla.py --version 26.3 --no-structures --difficulty easy --seed 12345 --side 16 --center 16472 16232 --processors 1 --modes frozen --out test/runs/live263/bubble-shapes-study/before --accept-eula
+.\.venv\Scripts\python.exe test/vanilla/live263_bubble_shapes.py --before test/runs/live263/bubble-shapes-study/before/01-frozen
+$env:CRABGEN_DATA_263 = (Resolve-Path test/runs/data-dev/26.3).Path
+$env:CRABGEN_BUBBLE_SHAPES_263 = (Resolve-Path test/runs/live263/bubble-shapes).Path
+cargo test --locked -p crabgen-java-26-3 --lib activation::tests::shapes:: -- --include-ignored
+```
+
+For a server-free run omit the first command and the `--before` option.
+Run just `activation::tests::shapes::stock_caps` with `--ignored`.
+Use `--out` for a new replay directory and update the fixture variable.
+
+A gravel or sand neighbor requests one block tick with delay 2 at normal
+priority, including the cap above the last change. Another request for
+an existing key leaves its original delay intact. The synthetic pending
+gravel cap kept delay 11. Ice, air and ordinary solid caps stop the
+column without a tick. An unsupported snow cap would destroy a block.
+The probe rejects the attempt and the planner defers the whole transition.
+
+| Chunk | Changes | Callbacks | Attempts | Final block / fluid ticks |
+| --- | ---: | ---: | ---: | ---: |
+| 1028, 1016 | 16 | 96 | 116 | 3 / 78 |
+| 1031, 1015 | 10 | 60 | 83 | 3 / 53 |
+
+In the first case gravel request 26 duplicated request 12. In the
+second, requests 53, 55 and 58 were accepted at the west face, north
+face and cap. The [Rust checks](../../versions/java-26-3/src/activation/tests/shapes.rs)
+matched all nine traces, including repeated visits to upper segments.
+The host must accept unmarked falling ticks only for verified neighbors
+of a changed position.

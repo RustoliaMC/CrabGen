@@ -84,5 +84,5 @@ An edge change requires each face neighbor's column to be included.
 A missing destination, stale snapshot or unsupported callback requires
 retaining all original marks and queues. Commit the entire group together
 after revalidating every dependency. The single-column API still rejects
-edge mutations. The [host](rustolia-26.3.md) needs its own publication
+bubble changes at the edge. The [host](rustolia-26.3.md) needs its own publication
 and restart tests.

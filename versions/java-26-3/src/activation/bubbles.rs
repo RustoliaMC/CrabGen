@@ -87,7 +87,7 @@ where
             pos = add(pos, UP);
             match self.neighbor(pos)? {
                 Cell::Source => {}
-                Cell::Solid | Cell::Air => return Ok(()),
+                Cell::Solid | Cell::Air | Cell::Gravel | Cell::Sand | Cell::Ice => return Ok(()),
                 _ => return Err(Error::Deferred(pos)),
             }
         }
@@ -109,7 +109,9 @@ where
                     self.schedule(Kind::Water, at);
                 }
                 Cell::Magma if face == DOWN => {}
-                Cell::Air | Cell::Solid => {}
+                Cell::Gravel => self.schedule(Kind::Gravel, at),
+                Cell::Sand => self.schedule(Kind::Sand, at),
+                Cell::Air | Cell::Solid | Cell::Ice => {}
                 _ => return Err(Error::Deferred(at)),
             }
         }

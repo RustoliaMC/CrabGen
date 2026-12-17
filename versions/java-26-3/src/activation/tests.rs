@@ -1,4 +1,5 @@
 mod edge;
+mod shapes;
 mod window;
 
 use super::*;
@@ -497,7 +498,7 @@ fn bubble_refuses_an_edge_and_discards_partial_writes() {
         rules.transition(chunk, &input(&[0x220]), edge, no_ticks),
         Err(Error::Deferred([-16, -62, -14]))
     );
-    for state in [None, Some(StateId::new(2))] {
+    for state in [None, Some(StateId::new(11))] {
         let read = |pos| {
             if pos == [-13, -61, -14] {
                 state

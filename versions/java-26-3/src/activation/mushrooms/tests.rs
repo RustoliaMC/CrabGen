@@ -1,6 +1,6 @@
 //! Opt-in replay of the stock Java 26.3 mushroom reference.
 
-use crate::activation::{Change, Error, Pos, Rules, Transition};
+use crate::activation::{Change, Pos, Rules, Transition};
 use crabgen_data::{
     DataPack,
     blocks::{BlockRegistry, StateId},
@@ -55,8 +55,6 @@ fn check_case(rules: &Rules, air: StateId, site: &Value, case: &Value) {
     );
     let expected = if survives {
         Ok(Transition::default())
-    } else if matches!(lx, 0 | 15) || matches!(lz, 0 | 15) {
-        Err(Error::Deferred(pos))
     } else {
         Ok(Transition {
             changes: vec![Change {
@@ -123,4 +121,37 @@ fn stock_mushrooms() {
         check_case(&rules, air, &sites[index], case);
     }
     check_attempts(&rules, &sites[0], fixture["attempts"].as_array().unwrap());
+}
+
+#[test]
+#[ignore = "requires CRABGEN_DATA_263 and CRABGEN_MUSHROOM_EDGE_263"]
+fn stock_mushroom_edge() {
+    let pack = DataPack::open_for(env::var_os("CRABGEN_DATA_263").unwrap(), "26.3").unwrap();
+    let blocks = BlockRegistry::load(&pack).unwrap();
+    let rules = Rules::load(&blocks).unwrap();
+    let air = blocks.default_state("minecraft:air").unwrap();
+    let folder = PathBuf::from(env::var_os("CRABGEN_MUSHROOM_EDGE_263").unwrap());
+    let fixture: Value =
+        serde_json::from_slice(&fs::read(folder.join("edge.json")).unwrap()).unwrap();
+    assert_eq!(fixture["version"], 1);
+    assert_eq!(fixture["data_version"], 5023);
+    assert_eq!(fixture["seed"], 12345);
+    assert_eq!(fixture["update_flags"], 276);
+    let site = &fixture["input"];
+    assert_eq!(position(site), [16159, 69, 16537]);
+    assert_eq!(state(&site["recorded"]), air);
+    assert_eq!(
+        state(&site["mushroom"]),
+        blocks.default_state("minecraft:brown_mushroom").unwrap()
+    );
+    for (label, raw, survives) in [("forced", 13, false), ("dimmed", 12, true)] {
+        let case = &fixture[label];
+        assert_eq!(case["brightness"], raw);
+        assert_eq!(case["placed"], survives);
+        assert_eq!(case["support"], site["neighbors"][4]);
+        for i in [0, 1, 2, 3, 5] {
+            assert_eq!(state(&site["neighbors"][i]), air);
+        }
+        check_case(&rules, air, site, case);
+    }
 }

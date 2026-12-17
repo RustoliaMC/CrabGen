@@ -96,3 +96,35 @@ fn reject_invalid_windows_and_discard_a_successful_prefix() {
         Err(Error::Missing([0, -61, 2]))
     );
 }
+
+#[test]
+fn edge_mushroom_needs_the_read_border_but_adds_no_neighbor_work() {
+    let pos = [-1, -62, 2];
+    let neighbor = [0, -62, 2];
+    let run = |missing| {
+        rules().transition_with_light(
+            [-1, 0],
+            &input(&[0x22f]),
+            |at| {
+                if at == neighbor && missing {
+                    None
+                } else {
+                    Some(StateId::new(if at == pos { 8 } else { 1 }))
+                }
+            },
+            |_, _| unreachable!(),
+            |_| Some(13),
+        )
+    };
+    assert_eq!(run(true), Err(Error::Missing(neighbor)));
+    let output = run(false).unwrap();
+    assert_eq!(
+        output.changes,
+        [Change {
+            position: pos,
+            before: StateId::new(8),
+            after: StateId::new(0),
+        }]
+    );
+    assert_eq!(output.queues, Plan::default());
+}

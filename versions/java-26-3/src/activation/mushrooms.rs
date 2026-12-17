@@ -55,7 +55,7 @@ impl Rules {
     ///
     /// # Errors
     /// Returns the input errors of [`Self::transition`]. Defers unknown
-    /// support, unavailable light, and removals on a horizontal chunk edge.
+    /// support, unavailable light and missing neighbor states across edges.
     pub fn transition_with_light(
         &self,
         chunk: [i32; 2],
@@ -125,13 +125,7 @@ where
         if survives {
             return Ok(());
         }
-        if [pos[0], pos[2]]
-            .into_iter()
-            .any(|v| matches!(v & 15, 0 | 15))
-        {
-            return Err(Error::Deferred(pos));
-        }
-        // Java's shape replacement uses flags 276 (known shape, no drops).
+        // Java uses flags 276, including the known-shape flag (16).
         // There is no recursive shape callback or scheduled tick.
         let change = Change {
             position: pos,

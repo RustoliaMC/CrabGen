@@ -355,7 +355,15 @@ where
                     self.schedule(Kind::Water, pos);
                     if !matches!(self.neighbor(add(pos, DOWN))?, Cell::Magma | Cell::Dragging)
                         || (face == UP
-                            && !matches!(neighbor, Cell::Dragging | Cell::Solid | Cell::Air))
+                            && !matches!(
+                                neighbor,
+                                Cell::Dragging
+                                    | Cell::Solid
+                                    | Cell::Air
+                                    | Cell::Gravel
+                                    | Cell::Sand
+                                    | Cell::Ice
+                            ))
                     {
                         return Err(Error::Deferred(pos));
                     }

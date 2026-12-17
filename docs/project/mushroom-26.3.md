@@ -133,12 +133,45 @@ Only marked mushrooms receive this check. A failed check replaces the
 mushroom with air. Later visits see air, including a second visit to the
 same position. The plan contains no drops, notifications or tick requests
 from this replacement. Unknown support, missing light, invalid brightness
-and removals at horizontal chunk edges defer the entire plan. The older
+or incomplete neighbor states defer the entire plan. The older
 interfaces without lighting still reject marked mushrooms.
 
 The [Rust replay](../../versions/java-26-3/src/activation/mushrooms/tests.rs)
 matched all 190 survival results and all three seeded decisions at the
 target. With the recorded support and otherwise inert neighbors, 111
-mushrooms survived, 74 interior removals produced air and five removals at
-edges deferred. These are forced shape tests. They do not reproduce the
+mushrooms survived, 74 interior and five edge removals produced air. These are forced shape tests. They do not reproduce the
 scheduling of initial light publication.
+
+## Edge control
+
+The [edge probe](../../test/vanilla/live263_mushroom_edge.py) inserts a
+brown mushroom at (16159, 69, 16537), on the east edge of (1009, 1033).
+It uses the saved light and grass from the structure-free seed 12345
+[square](square-26.3.md), where that position holds air. It reuses the
+stock shape methods, checks the Java update flags and compares brightness
+13 and 12. These are forced inputs.
+
+```powershell
+.\.venv\Scripts\python.exe test/vanilla/live263_mushroom_edge.py --out test/runs/live263/mushroom-edge/replay
+$env:CRABGEN_DATA_263 = (Resolve-Path test/runs/data-dev/26.3).Path
+$env:CRABGEN_MUSHROOM_EDGE_263 = (Resolve-Path test/runs/live263/mushroom-edge/replay).Path
+cargo test --locked -p crabgen-java-26-3 --lib stock_mushroom_edge -- --ignored
+```
+
+The mushroom became air at brightness 13 and survived at 12. Both
+cases read the eastern neighbor across the border. The replacement
+flags are 276, including the known-shape bit. No recursive shape or
+direct neighbor update runs. The [Rust plan](../../versions/java-26-3/src/activation/mushrooms.rs)
+can therefore remove a marked edge mushroom within the original owner.
+The host still needs valid light and height data and must recheck the
+full read set before publication.
+
+Use `--owner` with the [earlier owner capture](square-26.3.md) for an
+optional input check. It had one mark in section 4 at offset 2399.
+Its mushroom, six neighbors and both queues matched the forced input,
+including 257 block ticks and no fluid ticks. In a separate frozen
+16-block trial centered at (16184, 16536), seed 12345, one processor,
+easy, structures off, the distance-two chunk held snow and snowy grass,
+raw brightness 15 and no marks. Pass that stopped trial as `--pending`
+to record the different placement history. It cannot establish that
+vanilla removed a naturally occurring mushroom at this coordinate.
