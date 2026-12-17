@@ -80,6 +80,11 @@ impl Features<'_> {
             _ if pass >= Pass::Ocean && self.icebergs.supports(id) => Handler::Ice,
             _ if pass >= Pass::Ocean && self.columns.supports(id) => Handler::Column,
             _ if pass >= Pass::Vegetation && self.multiface.supports(id) => Handler::Multiface,
+            "minecraft:bamboo_no_podzol" | "minecraft:bamboo_some_podzol"
+                if pass >= Pass::Vegetation =>
+            {
+                Handler::Tree
+            }
             _ if pass >= Pass::Vegetation && SELECTORS.contains(&id) => Handler::Branch,
             _ if pass >= Pass::Caves && self.caves.supports(id) => Handler::Caves,
             "minecraft:vines" if pass >= Pass::Caves => Handler::Vine,

@@ -66,6 +66,15 @@ weights, probabilities and nested modifier shapes. A callback or traversal
 error propagates immediately. Discard any pending mutations from an
 aborted generation attempt before retrying.
 
+## Ancient city placement
+
+Call `branches.with_ancient_city(&data, &blocks)` to include the city's
+named sculk placement. It shares the [patch algorithm](multiface.md#sculk-patches)
+with deep dark biome decoration and has an additional catalyst and shrieker
+overlay. Pass the structure's current stream through the placement and
+back to the next piece. The world generator chains both pool extensions.
+The inventories below describe the settlement extension alone.
+
 ## Settlement placements
 
 Call `branches.with_settlement_placements(&data, &blocks)` before building

@@ -76,6 +76,9 @@ pub enum Error {
     /// A field was missing or outside the supported 26.4 profile.
     #[error("invalid simple block field {0}")]
     Field(&'static str),
+    /// A block lacks the placement or survival rules required by the catalog.
+    #[error("unsupported simple block kind {0}")]
+    Kind(String),
     /// The configured ID is absent from this catalog.
     #[error("unknown simple block {0}")]
     Unknown(String),

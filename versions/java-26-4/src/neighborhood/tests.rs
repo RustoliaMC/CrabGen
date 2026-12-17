@@ -559,8 +559,6 @@ fn overworld_dispatch_inventory() {
     assert_eq!(
         missing,
         std::collections::BTreeSet::from([
-            "minecraft:bamboo_no_podzol",
-            "minecraft:bamboo_some_podzol",
             "minecraft:desert_well",
             "minecraft:forest_rock",
             "minecraft:fossil_coal",

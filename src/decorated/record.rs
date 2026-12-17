@@ -85,6 +85,9 @@ fn inhabitants(
             TemplateMob::Cushion { anchor, nbt } => {
                 Entity::cushion(nbt.clone(), uuid(*anchor, entities::CUSHION)?)?
             }
+            TemplateMob::Hut { at, profile } => {
+                Entity::hut(*at, uuid(*at, profile.id())?, *profile)?
+            }
             TemplateMob::Drowned { at, profile } => {
                 Entity::drowned(*at, uuid(*at, entities::DROWNED)?, *profile)?
             }

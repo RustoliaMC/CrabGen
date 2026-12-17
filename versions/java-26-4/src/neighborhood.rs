@@ -218,6 +218,7 @@ pub struct Features<'a> {
     columns: Columns,
     icebergs: Icebergs,
     rooms: Rooms,
+    scattered: crate::scattered_blocks::ScatteredBlocks,
     springs: springs::Springs,
     caves: IceCaves,
     lush: Lush,
@@ -271,8 +272,9 @@ impl<'a> Features<'a> {
     pub fn new(data: &DataPack, source: &'a Terrain) -> Result<Self, Error> {
         let blocks = source.blocks();
         let modifiers = Modifiers::with_blocks(data, blocks)?;
-        let branches =
-            Branches::load(data, blocks, &modifiers)?.with_settlement_placements(data, blocks)?;
+        let branches = Branches::load(data, blocks, &modifiers)?
+            .with_settlement_placements(data, blocks)?
+            .with_ancient_city(data, blocks)?;
         let ores = Ores::load(data, blocks)?.with_branches(blocks, &branches)?;
         Ok(Self {
             source,
@@ -280,6 +282,11 @@ impl<'a> Features<'a> {
             modifiers,
             icebergs: Icebergs::load(data, blocks)?,
             rooms: Rooms::load(data, blocks)?,
+            scattered: crate::scattered_blocks::ScatteredBlocks::overworld(
+                data,
+                blocks,
+                source.seed(),
+            )?,
             springs: springs::Springs::load(data, blocks, &branches)?,
             caves: IceCaves::load(data, blocks)?,
             lush: Lush::load(data, blocks, &branches)?,
