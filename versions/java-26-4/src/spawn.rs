@@ -21,6 +21,9 @@ pub(crate) use support::full_top;
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
+    /// The requested origin leaves no room for the candidate spiral.
+    #[error("spawn search origin {0:?} is too close to the world limit")]
+    Bounds([i32; 2]),
     /// Required noise settings were unavailable.
     #[error(transparent)]
     Data(#[from] crabgen_data::Error),
@@ -47,6 +50,22 @@ pub struct Origin {
 }
 
 impl Origin {
+    /// Start the usual spiral in the chunk containing a requested block.
+    /// The stock default instead uses [`Self::find`] to choose the origin.
+    ///
+    /// # Errors
+    ///
+    /// Rejects coordinates whose 11×11 candidate grid crosses the world limit.
+    pub fn near(block: [i32; 2]) -> Result<Self, Error> {
+        if block
+            .into_iter()
+            .any(|v| !(-29_999_904..29_999_904).contains(&v))
+        {
+            return Err(Error::Bounds(block));
+        }
+        Ok(Self { block })
+    }
+
     /// Winning block X and Z, before converting to chunk coordinates.
     #[must_use]
     pub const fn block(self) -> [i32; 2] {
