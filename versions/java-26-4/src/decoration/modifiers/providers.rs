@@ -293,6 +293,7 @@ impl Height {
 #[derive(Debug)]
 pub(super) enum Offset {
     Constant(i32),
+    Uniform(i32, i32),
     Trapezoid(i32),
     Normal {
         mean: f32,
@@ -312,6 +313,10 @@ impl Offset {
             return Ok(Self::Constant(small(value)?));
         }
         match value["type"].as_str() {
+            Some("minecraft:uniform") => {
+                let (low, high) = bounds(value)?;
+                Ok(Self::Uniform(low, high))
+            }
             Some("minecraft:trapezoid") => {
                 let extent = small(&value["max"])?;
                 if extent < 0 || small(&value["min"])? != -extent || small(&value["plateau"])? != 0
@@ -347,6 +352,7 @@ impl Offset {
     pub(super) fn sample(&self, random: &mut Random) -> Result<i32, Error> {
         match *self {
             Self::Constant(n) => Ok(n),
+            Self::Uniform(low, high) => draw(random, low, high),
             Self::Trapezoid(n) => Ok(draw(random, 0, n)? - draw(random, 0, n)?),
             Self::Normal {
                 mean,

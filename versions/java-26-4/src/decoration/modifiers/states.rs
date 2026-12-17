@@ -16,7 +16,7 @@ pub(crate) const SOLID: u32 = 1;
 pub(super) const REPLACEABLE: u32 = 1 << 1;
 pub(super) const UP: u32 = 1 << 2;
 pub(super) const DOWN: u32 = 1 << 3;
-pub(super) const LIQUID: u32 = 1 << 4;
+pub(crate) const LIQUID: u32 = 1 << 4;
 pub(super) const EMPTY: u32 = 1 << 5;
 pub(super) const WATER: u32 = 1 << 6;
 pub(crate) const WATER_SOURCE: u32 = 1 << 7;
@@ -29,8 +29,12 @@ pub(super) const CACTUS: u32 = 1 << 13;
 pub(super) const VEGETATION: u32 = 1 << 14;
 pub(super) const CANE: u32 = 1 << 15;
 pub(super) const ADJACENT_CANE: u32 = 1 << 16;
+pub(super) const MANGROVE: u32 = 1 << 17;
+const CORALS: u32 = 1 << 18;
 
-const TAGS: [(&str, u32); 9] = [
+const TAGS: [(&str, u32); 11] = [
+    ("supports_mangrove_propagule", MANGROVE),
+    ("corals", CORALS),
     ("replaceable", REPLACEABLE),
     ("air", AIR),
     ("overrides_mushroom_light_requirement", MUSHROOM),

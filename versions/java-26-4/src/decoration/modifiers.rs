@@ -1,5 +1,6 @@
 //! Interpret the pinned Overworld's supported top-level placement chains.
 
+mod nested;
 mod predicates;
 mod providers;
 pub(crate) mod states;
@@ -14,6 +15,8 @@ use crabgen_data::{
     blocks::{BlockRegistry, StateId},
 };
 use crabgen_worldgen::random::{RandomSource, WorldgenRandom, Xoroshiro};
+pub(crate) use nested::Nested;
+use nested::{Cuboid, Pattern};
 use predicates::{Predicate, Scan};
 use providers::{Count, Height, NoiseCount, Offset, integer};
 use serde_json::Value;
@@ -77,6 +80,9 @@ enum Modifier {
     HeightRange(Height),
     Heightmap(HeightSource),
     InSquare,
+    Chance(f32),
+    Cuboid(Cuboid),
+    Choose(Vec<[Offset; 3]>),
     Offset([Offset; 3]),
     Rarity(u16),
     Relative(HeightSource, i32, i32),
@@ -84,6 +90,17 @@ enum Modifier {
 }
 
 impl Modifier {
+    fn axes(value: &Value) -> Result<[Offset; 3], Error> {
+        if value["type"] != "minecraft:offset" {
+            return Err(Error::Field("nested offset"));
+        }
+        Ok([
+            Offset::parse(&value["x"])?,
+            Offset::parse(&value["y"])?,
+            Offset::parse(&value["z"])?,
+        ])
+    }
+
     fn parse(value: &Value, blocks: Option<&BlockRegistry>) -> Result<Self, Error> {
         let registry = || blocks.ok_or(Error::Field("placement block registry"));
         let field = |name: &str, default| value.get(name).map_or(Ok(default), integer);
@@ -106,11 +123,18 @@ impl Modifier {
                 HeightSource::parse(&value["heightmap"]).map(Self::Heightmap)
             }
             Some("minecraft:in_square") => Ok(Self::InSquare),
-            Some("minecraft:offset") => Ok(Self::Offset([
-                Offset::parse(&value["x"])?,
-                Offset::parse(&value["y"])?,
-                Offset::parse(&value["z"])?,
-            ])),
+            Some("minecraft:offset") => Self::axes(value).map(Self::Offset),
+            Some("minecraft:cuboid") => Cuboid::parse(value).map(Self::Cuboid),
+            Some("minecraft:random_chance") => nested::chance(&value["chance"]).map(Self::Chance),
+            Some("minecraft:randomly_selected") => {
+                let choices = value["placements"]
+                    .as_array()
+                    .filter(|v| (1..=16).contains(&v.len()))
+                    .ok_or(Error::Field("placement choices"))?;
+                Ok(Self::Choose(
+                    choices.iter().map(Self::axes).collect::<Result<_, _>>()?,
+                ))
+            }
             Some("minecraft:rarity_filter") => u16::try_from(integer(&value["chance"])?)
                 .ok()
                 .filter(|chance| *chance != 0)
@@ -128,14 +152,13 @@ impl Modifier {
         }
     }
 
-    /// Each supported modifier produces zero, one or repeated identical
-    /// positions. A repeat itself consumes no additional random draws.
+    /// Resolve all draws for this stage before visiting child positions.
     fn apply(
         &self,
         state: &Traversal<'_, impl PlacementContext>,
         at: &mut [i32; 3],
         random: &mut Random,
-    ) -> Result<i32, Error> {
+    ) -> Result<Pattern, Error> {
         let [x, y, z] = *at;
         let height = |source| state.height(source, [x, z]);
         let keep = match self {
@@ -149,8 +172,23 @@ impl Modifier {
                     .ok_or_else(|| Error::Biome(name.to_owned()))?;
                 mask & state.chain.biomes != 0
             }
-            Self::Count(source) => return source.sample(random),
-            Self::Noise(source) => return source.sample(&state.full()?.noise, x, z),
+            Self::Count(source) => return source.sample(random).map(Pattern::Repeat),
+            Self::Noise(source) => {
+                return source
+                    .sample(&state.full()?.noise, x, z)
+                    .map(Pattern::Repeat);
+            }
+            Self::Chance(probability) => random.next_float() < *probability,
+            Self::Cuboid(shape) => return shape.sample(random),
+            Self::Choose(choices) => {
+                let len =
+                    i32::try_from(choices.len()).map_err(|_| Error::Field("placement choices"))?;
+                let index = random.next_int_bound(len)?.cast_unsigned() as usize;
+                for (coordinate, axis) in at.iter_mut().zip(&choices[index]) {
+                    *coordinate += axis.sample(random)?;
+                }
+                true
+            }
             Self::Filter(predicate) => predicate.test(state, *at)?,
             Self::Scan(scan) => scan.apply(state, at)?,
             Self::HeightRange(source) => {
@@ -183,7 +221,7 @@ impl Modifier {
                 surface - floor <= *limit
             }
         };
-        Ok(i32::from(keep))
+        Ok(Pattern::Repeat(i32::from(keep)))
     }
 }
 
@@ -200,6 +238,15 @@ impl Chain {
             .as_str()
             .ok_or(Error::Field("feature"))?
             .to_owned();
+        Self::compile(value, feature, biomes, blocks)
+    }
+
+    fn compile(
+        value: &Value,
+        feature: String,
+        biomes: u64,
+        blocks: Option<&BlockRegistry>,
+    ) -> Result<Self, Error> {
         let list = value["placement"]
             .as_array()
             .filter(|list| list.len() <= 8)
@@ -226,6 +273,7 @@ impl Chain {
             let attempts = chain.iter().try_fold(1_i32, |limit, m| match m {
                 Modifier::Count(source) => limit.checked_mul(source.max()),
                 Modifier::Noise(source) => limit.checked_mul(source.limit()),
+                Modifier::Cuboid(_) => limit.checked_mul(216),
                 _ => Some(limit),
             });
             if !matches!(attempts, Some(0..=4096)) {
@@ -274,10 +322,19 @@ impl<C: PlacementContext> Traversal<'_, C> {
         let Some((first, rest)) = modifiers.split_first() else {
             return place(self.context, &self.chain.feature, at, random);
         };
-        let count = first.apply(self, &mut at, random)?;
+        let pattern = first.apply(self, &mut at, random)?;
         let mut success = false;
-        for _ in 0..count {
-            success |= self.visit(rest, at, random, place)?;
+        match pattern {
+            Pattern::Repeat(count) => {
+                for _ in 0..count {
+                    success |= self.visit(rest, at, random, place)?;
+                }
+            }
+            Pattern::Faces(size) => {
+                for pos in nested::faces(at, size) {
+                    success |= self.visit(rest, pos, random, place)?;
+                }
+            }
         }
         Ok(success)
     }

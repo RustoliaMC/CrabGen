@@ -75,6 +75,12 @@ fn example(placement: &Value) -> Modifiers {
     }
 }
 
+impl Modifiers {
+    pub(crate) fn empty_for_test() -> Self {
+        example(&json!([]))
+    }
+}
+
 fn entry() -> Entry<'static> {
     Entry {
         kind: Kind::Feature,
