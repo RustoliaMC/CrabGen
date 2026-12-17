@@ -101,3 +101,23 @@ computed southern column produced an incomplete tree. A shared 5 × 6
 history produced all five logs and the northern leaf on both runs.
 Unlike the separate oak control, the birch discrepancy affects both
 heights. No stock source order is inferred from these saved positions.
+
+## Ordered tree tick evidence
+
+The same verification command also emits `tick_runs`. Compare the first
+request for each block ID and absolute position with the unfiltered
+saved queue of the receiving chunk. The report retains the request delay
+and saved delay and priority separately. Its ranges are zero-based and
+exclude the upper endpoint. The longest contiguous run can come from a
+single source. A separate measurement requires the run to cross from one
+source to the next.
+
+Both frozen seed-zero squares preserved a run of 188 keys in chunk
+(3, −14) for the north-first experiment. The first 18 came from the
+northern source and the following 170 from the southern source. The
+requested delay was 1 and the saves held delay 0 at normal priority.
+The northern owner (3, −15) had a two-source run of 82 keys. Neither
+the reverse order nor the single-source control produced such a run.
+The [previous host square](square-26.3.md#linked-activation-across-fresh-owners)
+also lacked a matching two-source run. This evidence distinguishes
+the two histories locally. Other sources can interleave their writes.

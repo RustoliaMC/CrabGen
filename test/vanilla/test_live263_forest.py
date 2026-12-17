@@ -61,6 +61,44 @@ class ForestTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Out of bounds"):
             self.replay(rows)
 
+    def test_routes_first_request_by_id_and_position_across_sources(self):
+        trace = {
+            -15: ["7 tick 49 81 -222 minecraft:oak_leaves 1", "8 tick 49 81 -225 minecraft:oak_leaves 1"],
+            -14: ["3 biome 57 78 -223 minecraft:forest", "4 tick 49 81 -222 minecraft:oak_leaves 1",
+                  "5 tick 49 81 -222 minecraft:birch_leaves 1", "6 tick 64 82 -217 minecraft:oak_leaves 1"],
+        }
+        requests = forest.tick_requests(trace)
+        self.assertEqual([len(requests[c]) for c in forest.TICK_OWNERS], [1, 2, 1])
+        south = requests[(3, -14)]
+        self.assertEqual([(r.source_z, r.draw) for r in south], [(-15, 7), (-14, 5)])
+        self.assertEqual([r.key[0] for r in south], ["minecraft:oak_leaves", "minecraft:birch_leaves"])
+        packed = [("minecraft:sand", 60, 71, -219, 2, 0), (*south[0].key, 0, 0), (*south[1].key, 3, -1)]
+        report = forest.tick_runs(south, packed)
+        self.assertEqual(report["longest_across_sources"], 2)
+        run = report["witness"]
+        self.assertEqual(run["requests"], [0, 2])
+        self.assertEqual(run["saved"], [1, 3])
+        self.assertEqual([s["chunk"] for s in run["sources"]], [[3, -15], [3, -14]])
+        self.assertEqual(run["requested_delay_counts"], [(1, 2)])
+        self.assertEqual(run["saved_delay_priority_counts"], [[0, 0, 1], [3, -1, 1]])
+
+    def test_cross_source_witness_uses_contiguous_keys_only(self):
+        requests = [forest.TickRequest(("minecraft:oak_leaves", 48 + i, 81, -222),
+                                      -15 if i < 4 else -14, i + 1, 1) for i in range(5)]
+        saved = [(*r.key, 0, 0) for r in requests]
+        gap = ("minecraft:sand", 55, 75, -222, 1, 0)
+        result = forest.tick_runs(requests, saved[:3] + [gap] + saved[3:])
+        self.assertEqual(result["longest"], 3)
+        self.assertEqual(result["longest_across_sources"], 2)
+        self.assertEqual(result["witness"]["requests"], [3, 5])
+        self.assertEqual(result["witness"]["saved"], [4, 6])
+        for altered in [saved[:4] + [gap] + saved[4:], saved[:3] + saved[4:], saved[::-1]]:
+            with self.subTest(altered=altered):
+                self.assertEqual(forest.tick_runs(requests, altered)["longest_across_sources"], 0)
+        self.assertIsNone(forest.tick_runs(requests, [])["witness"])
+        with self.assertRaisesRegex(ValueError, "Duplicate packed"):
+            forest.tick_runs(requests, saved + [(*requests[0].key, 5, 1)])
+
     def test_reject_reuse_escape_and_wrong_bundle_before_subprocess(self):
         output = self.base / "forest"
         output.mkdir()

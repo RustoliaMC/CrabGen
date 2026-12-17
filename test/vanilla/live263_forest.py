@@ -6,11 +6,13 @@ chunks outside this experiment can affect the final save.
 
 import argparse
 from collections import Counter
+from itertools import groupby
 import json
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from typing import NamedTuple
 import zipfile
 
 import numpy as np
@@ -33,6 +35,8 @@ NORTH_FIRST = {"first": [33703, 0], "second": [140, 6], "north": [140, 5]}
 SLOT = "minecraft:trees_birch_and_oak_leaf_litter"
 COLUMNS = {"first": (57, 78, -223), "second": (62, 79, -215), "north": (55, 78, -225)}
 ORIGINS = [(0, x, z) for z in range(-16, -12) for x in range(2, 5)]
+# Both source columns and the eastern receiver of the second southern crown.
+TICK_OWNERS = ((3, -15), (3, -14), (4, -14))
 
 
 def chunk(pos):
@@ -174,6 +178,7 @@ def saves(owner, trials, data, controls):
     require(len({p.resolve() for p in trials}) == len(trials), "Duplicate stock save")
     tables = registry(data)
     results = {}
+    queues = {}
     for label, directory in [("owner", owner), *[(f"stock_{i+1}", p) for i, p in enumerate(trials)]]:
         if directory is None:
             continue
@@ -181,6 +186,7 @@ def saves(owner, trials, data, controls):
             source = square(directory, (3, -14))
             require(source.seed == 0, "Expected a frozen seed zero save")
         current = {}
+        queues[label] = {}
         for c, fields in controls.items():
             if label == "owner":
                 root = owner_file(directory, c)
@@ -189,8 +195,82 @@ def saves(owner, trials, data, controls):
             capture = decode(root, c, tables)
             require(np.array_equal(capture["biomes"], fields[1]), f"Different quarts at {c}")
             current[c] = capture["blocks"]
+            if c in TICK_OWNERS:
+                queues[label][c] = capture["block_ticks"]
         results[label] = current
-    return results, tables[2]
+    return results, queues, tables[2]
+
+
+class TickRequest(NamedTuple):
+    key: tuple[str, int, int, int]
+    source_z: int
+    draw: int
+    delay: int
+
+
+def tick_requests(trace):
+    """Route validated requests by destination, keeping the first for each block ID and position."""
+    seen = set()
+    requests = {c: [] for c in TICK_OWNERS}
+    for source_z, rows in trace.items():
+        for row in rows:
+            fields = row.split()
+            if fields[1] != "tick":
+                continue
+            pos = tuple(map(int, fields[2:5]))
+            dest = chunk(pos)
+            key = (fields[5], *pos)
+            if dest in requests and key not in seen:
+                seen.add(key)
+                requests[dest].append(TickRequest(key, source_z, int(fields[0]), int(fields[6])))
+    return requests
+
+
+def describe_run(requests, packed, span):
+    """Report half-open indices and timing on each side of a key match separately."""
+    length, request_start, saved_start = span
+    part = requests[request_start:request_start + length]
+    saved = packed[saved_start:saved_start + length]
+    sources = []
+    for z, group in groupby(part, key=lambda req: req.source_z):
+        rows = list(group)
+        sources.append({"chunk": [3, z], "first_draw": rows[0].draw, "last_draw": rows[-1].draw,
+                        "keys": len(rows)})
+    delays = Counter(req.delay for req in part)
+    timings = Counter(row[4:] for row in saved)
+    return {"requests": [request_start, request_start + length], "saved": [saved_start, saved_start + length],
+            "sources": sources, "requested_delay_counts": sorted(delays.items()),
+            "saved_delay_priority_counts": [[t, p, count] for (t, p), count in sorted(timings.items())]}
+
+
+def tick_runs(requests, packed):
+    """Find consecutive keys in the complete saved queue, including a run joining both sources.
+
+    Keep unrelated saved events as gaps. Shared keys cannot attribute an event
+    to a particular source outside these isolated histories.
+    """
+    positions = {event[:4]: i for i, event in enumerate(packed)}
+    require(len(positions) == len(packed), "Duplicate packed block tick key")
+    best = joined = (0, 0, 0)
+    previous = None
+    for i, req in enumerate(requests):
+        at = positions.get(req.key)
+        if at is None:
+            previous = None
+            continue
+        if previous is None or at != previous + 1:
+            start = i
+        previous = at
+        length = i + 1 - start
+        if length > best[0]:
+            best = (length, start, at + 1 - length)
+        # Each source occurs exactly once in the verified transcript.
+        if requests[start].source_z != req.source_z and length > joined[0]:
+            joined = (length, start, at + 1 - length)
+    witness = joined if joined[0] else best
+    return {"distinct_requests": len(requests), "saved_count": len(packed),
+            "longest": best[0], "longest_across_sources": joined[0],
+            "witness": describe_run(requests, packed, witness) if witness[0] else None}
 
 
 def measure(rows, begin, end, views, names):
@@ -230,7 +310,13 @@ def inspect(folder, terrain, data, owner=None, trials=()):
         expected = NORTH_FIRST if name == "together" else SOUTH_FIRST
         require(summary[name]["columns"] == expected, f"Unexpected final result for {name}")
     check_paths(traces)
-    views, names = saves(owner, trials, data, controls)
+    views, queues, names = saves(owner, trials, data, controls)
+    requests = {scene: tick_requests(trace) for scene, trace in traces.items()}
+    summary["tick_runs"] = {
+        label: {scene: {str(c): tick_runs(rows[c], view[c]) for c in TICK_OWNERS}
+                for scene, rows in requests.items()}
+        for label, view in queues.items()
+    }
     summary["saved_columns"] = {label: columns(lambda p: int(view[chunk(p)][index(p)]))
                                 for label, view in views.items()}
     summary["attempts"] = {
