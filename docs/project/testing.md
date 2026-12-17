@@ -294,6 +294,8 @@ player restart](bubble-edge-26.3.md#player-delivery-and-restart).
 Compare [nine owner snapshots](window-26.3.md)
 and [a frozen square](square-26.3.md) separately. Track exact matches to
 a single trial for each chunk alongside any observed per-cell variation.
+Repeat [the forest slot](forest-26.3.md) in both orders and in isolation.
+Preserve the earlier source's writes when invoking the second source.
 First run the [independent engine checks](engine.md#verification) and compare
 [stock terrain](terrain-26.3.md). For structures enabled, start with
 [the affected trial chamber controls](structures-26.3.md) and compare

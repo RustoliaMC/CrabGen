@@ -343,6 +343,5 @@ Relative to the first trial at seed 12345 the host lacked 6,797 block
 ticks and 3,564 fluid ticks and added 6,188 and four. At seed zero it
 lacked 91,537 block ticks and 2,127 fluid ticks and added 92,849 and 15.
 Both seed-zero controls retained 16 marks missing from the host.
-The [tree investigation](https://github.com/RustoliaMC/CrabGen/issues/208)
-checks placement history separately. These counts include all generation
+The [forest control](forest-26.3.md) checks placement history separately. These counts include all generation
 stages before simulation and cannot attribute a difference to one stage.

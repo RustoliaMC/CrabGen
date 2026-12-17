@@ -67,6 +67,7 @@ remain deferred.
 | [Rustolia terrain adapter](rustolia-26.3.md) | Trace a baseline player request, compare the isolated 26.3 inputs and preserve duplicate postprocessing events. |
 | [26.3 stopped save comparison](live-save-26.3.md) | Use the stock server to inspect full chunks after loading, freezing and saving. |
 | [26.3 terrain comparison](terrain-26.3.md) | Compare two 512-block squares and their [ordered updates](terrain-updates.md). |
+| [26.3 forest placement](forest-26.3.md) | Compare opposite source orders on the same carved neighborhood and track the first changed tree candidate. |
 | [26.3 structure controls](structures-26.3.md) | Compare [trial chambers](trial-26.3.md), [mineshafts and ocean ruins](selected-structures-26.3.md) with stock owner tags, references and carved terrain. |
 | [26.3 postprocessing and activation](activation-26.3.md) | Trace a full chunk across promotion and compare ordered neighbor reads, writes and tick queues. |
 | [Stock 26.3 terrain](reference-26.3.md) | Reproduce carved Overworld chunks, ordered updates and both status graphs. |
