@@ -8,6 +8,8 @@ use crate::{
 };
 
 use crabgen_data::blocks::StateId;
+use crabgen_nbt::Compound;
+use std::collections::BTreeMap;
 
 /// One block update for a future normal-priority tick.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,6 +35,7 @@ pub struct FluidTick {
 
 #[derive(Debug, Default)]
 pub(super) struct Pending {
+    pub(super) entities: BTreeMap<[i32; 3], Compound>,
     pub(super) marks: Vec<[i32; 3]>,
     fluids: Vec<FluidTick>,
     blocks: Vec<BlockTick>,
@@ -78,6 +81,13 @@ impl Pending {
 }
 
 impl DecorationChunk {
+    /// Current unpacked protochunk block entities by absolute X, Y, Z.
+    /// The game adds the full-chunk packing flag on promotion.
+    #[must_use]
+    pub fn block_entities(&self) -> &BTreeMap<[i32; 3], Compound> {
+        &self.pending.entities
+    }
+
     /// Unique pending block updates in submission order.
     #[must_use]
     pub fn block_ticks(&self) -> &[BlockTick] {
@@ -107,6 +117,20 @@ impl Window<'_> {
             .pending
             .schedule_block(BlockTick { at, block, delay });
         Some(())
+    }
+}
+
+impl crate::rooms::RoomWorld for Window<'_> {
+    fn set_room_entity(
+        &mut self,
+        at: [i32; 3],
+        entity: Compound,
+    ) -> Result<(), crate::rooms::Error> {
+        let index = self
+            .index(at[0], at[2])
+            .ok_or(crate::rooms::Error::Entity(at))?;
+        self.chunks[index].pending.entities.insert(at, entity);
+        Ok(())
     }
 }
 
