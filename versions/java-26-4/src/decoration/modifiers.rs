@@ -1,0 +1,341 @@
+//! Interpret the pinned Overworld's supported top-level placement chains.
+
+mod providers;
+#[cfg(test)]
+mod tests;
+
+use super::{Decoration, Entry, Error, Kind};
+use crate::heightmaps::Kind as HeightKind;
+use crabgen_data::DataPack;
+use crabgen_worldgen::random::{RandomSource, WorldgenRandom, Xoroshiro};
+use providers::{Count, Height, Offset, integer};
+use serde_json::Value;
+use std::collections::BTreeMap;
+
+type Random = WorldgenRandom<Xoroshiro>;
+
+/// A column height requested by a placement modifier.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HeightSource {
+    /// World generation surface, `WORLD_SURFACE_WG`.
+    WorldSurfaceWg,
+    /// World generation floor, `OCEAN_FLOOR_WG`.
+    OceanFloorWg,
+    /// A live map used for the full chunk.
+    Live(HeightKind),
+}
+
+impl HeightSource {
+    fn parse(value: &Value) -> Result<Self, Error> {
+        match value.as_str() {
+            Some("WORLD_SURFACE_WG") => Ok(Self::WorldSurfaceWg),
+            Some("OCEAN_FLOOR_WG") => Ok(Self::OceanFloorWg),
+            Some(name) => HeightKind::ALL
+                .into_iter()
+                .find(|kind| kind.key() == name)
+                .map(Self::Live)
+                .ok_or(Error::Field("heightmap")),
+            None => Err(Error::Field("heightmap")),
+        }
+    }
+}
+
+/// Reads required by the supported modifiers. The callback in
+/// [`Modifiers::visit`] can update this same context between candidates.
+pub trait PlacementContext {
+    /// Namespaced block biome at an absolute X, Y, Z, including positions
+    /// outside the build height. Return `None` if unavailable.
+    fn biome(&self, at: [i32; 3]) -> Option<&str>;
+
+    /// First free absolute Y for the X, Z column, in `-64..=320`.
+    /// Return `None` if the map or column is unavailable.
+    fn height(&self, source: HeightSource, column: [i32; 2]) -> Option<i32>;
+}
+
+#[derive(Debug)]
+enum Modifier {
+    Biome,
+    Count(Count),
+    HeightRange(Height),
+    Heightmap(HeightSource),
+    InSquare,
+    Offset([Offset; 3]),
+    Rarity(u16),
+    Relative(HeightSource, i32, i32),
+    Water(i32),
+}
+
+impl Modifier {
+    fn parse(value: &Value) -> Result<Self, Error> {
+        let field = |name: &str, default| value.get(name).map_or(Ok(default), integer);
+        match value["type"].as_str() {
+            Some("minecraft:biome") => Ok(Self::Biome),
+            Some("minecraft:count") => Count::parse(&value["count"]).map(Self::Count),
+            Some("minecraft:height_range") => {
+                Height::parse(&value["height"]).map(Self::HeightRange)
+            }
+            Some("minecraft:heightmap") => {
+                HeightSource::parse(&value["heightmap"]).map(Self::Heightmap)
+            }
+            Some("minecraft:in_square") => Ok(Self::InSquare),
+            Some("minecraft:offset") => Ok(Self::Offset([
+                Offset::parse(&value["x"])?,
+                Offset::parse(&value["y"])?,
+                Offset::parse(&value["z"])?,
+            ])),
+            Some("minecraft:rarity_filter") => u16::try_from(integer(&value["chance"])?)
+                .ok()
+                .filter(|chance| *chance != 0)
+                .map(Self::Rarity)
+                .ok_or(Error::Field("rarity_filter.chance")),
+            Some("minecraft:surface_relative_threshold_filter") => Ok(Self::Relative(
+                HeightSource::parse(&value["heightmap"])?,
+                field("min_inclusive", i32::MIN)?,
+                field("max_inclusive", i32::MAX)?,
+            )),
+            Some("minecraft:surface_water_depth_filter") => {
+                Ok(Self::Water(integer(&value["max_water_depth"])?))
+            }
+            _ => Err(Error::Field("placement modifier")),
+        }
+    }
+
+    /// Each supported modifier produces zero, one or repeated identical
+    /// positions. A repeat itself consumes no additional random draws.
+    fn apply(
+        &self,
+        state: &Traversal<'_, impl PlacementContext>,
+        at: &mut [i32; 3],
+        random: &mut Random,
+    ) -> Result<i32, Error> {
+        let [x, y, z] = *at;
+        let height = |source| {
+            state
+                .context
+                .height(source, [x, z])
+                .filter(|y| (-64..=320).contains(y))
+                .ok_or(Error::MissingHeight(source, [x, z]))
+        };
+        let keep = match self {
+            Self::Biome => {
+                let name = state.context.biome(*at).ok_or(Error::MissingBiome(*at))?;
+                let mask = state
+                    .masks
+                    .get(name)
+                    .ok_or_else(|| Error::Biome(name.to_owned()))?;
+                mask & state.chain.biomes != 0
+            }
+            Self::Count(source) => return source.sample(random),
+            Self::HeightRange(source) => {
+                at[1] = source.sample(random)?;
+                true
+            }
+            Self::Heightmap(source) => {
+                at[1] = height(*source)?;
+                at[1] > -64
+            }
+            Self::InSquare => {
+                at[0] += random.next_int_bound(16)?;
+                at[2] += random.next_int_bound(16)?;
+                true
+            }
+            Self::Offset(axes) => {
+                for (coordinate, axis) in at.iter_mut().zip(axes) {
+                    *coordinate += axis.sample(random)?;
+                }
+                true
+            }
+            Self::Rarity(chance) => random.next_float() < 1.0 / f32::from(*chance),
+            Self::Relative(source, lower, upper) => {
+                let delta = i64::from(y) - i64::from(height(*source)?);
+                (i64::from(*lower)..=i64::from(*upper)).contains(&delta)
+            }
+            Self::Water(limit) => {
+                let floor = height(HeightSource::Live(HeightKind::OceanFloor))?;
+                let surface = height(HeightSource::Live(HeightKind::WorldSurface))?;
+                surface - floor <= *limit
+            }
+        };
+        Ok(i32::from(keep))
+    }
+}
+
+#[derive(Debug)]
+struct Chain {
+    feature: String,
+    biomes: u64,
+    modifiers: Result<Vec<Modifier>, String>,
+}
+
+impl Chain {
+    fn parse(value: &Value, biomes: u64) -> Result<Self, Error> {
+        let feature = value["feature"]
+            .as_str()
+            .ok_or(Error::Field("feature"))?
+            .to_owned();
+        let list = value["placement"]
+            .as_array()
+            .filter(|list| list.len() <= 8)
+            .ok_or(Error::Field("placement"))?;
+        let unsupported = list
+            .iter()
+            .filter_map(|item| item["type"].as_str())
+            .find(|name| {
+                matches!(
+                    *name,
+                    "minecraft:noise_based_count"
+                        | "minecraft:noise_threshold_count"
+                        | "minecraft:block_predicate_filter"
+                        | "minecraft:environment_scan"
+                )
+            });
+        let modifiers = if let Some(name) = unsupported {
+            Err(name.to_owned())
+        } else {
+            let chain = list
+                .iter()
+                .map(Modifier::parse)
+                .collect::<Result<Vec<_>, _>>()?;
+            let attempts = chain.iter().try_fold(1_i32, |limit, m| match m {
+                Modifier::Count(source) => limit.checked_mul(source.max()),
+                _ => Some(limit),
+            });
+            if !matches!(attempts, Some(0..=4096)) {
+                return Err(Error::Field("placement count product"));
+            }
+            Ok(chain)
+        };
+        Ok(Self {
+            feature,
+            biomes,
+            modifiers,
+        })
+    }
+}
+
+struct Traversal<'a, C> {
+    chain: &'a Chain,
+    masks: &'a BTreeMap<String, u64>,
+    context: &'a mut C,
+}
+
+impl<C: PlacementContext> Traversal<'_, C> {
+    // The stock placer uses a stack. These chains have at most eight stages,
+    // so recurse over the slice without allocating a queue of positions.
+    fn visit<E: From<Error>>(
+        &mut self,
+        modifiers: &[Modifier],
+        mut at: [i32; 3],
+        random: &mut Random,
+        place: &mut impl FnMut(&mut C, &str, [i32; 3], &mut Random) -> Result<bool, E>,
+    ) -> Result<bool, E> {
+        let Some((first, rest)) = modifiers.split_first() else {
+            return place(self.context, &self.chain.feature, at, random);
+        };
+        let count = first.apply(self, &mut at, random)?;
+        let mut success = false;
+        for _ in 0..count {
+            success |= self.visit(rest, at, random, place)?;
+        }
+        Ok(success)
+    }
+}
+
+/// Compiled placement chains and the matching Overworld schedule.
+#[derive(Debug)]
+pub struct Modifiers {
+    schedule: Decoration,
+    chains: BTreeMap<String, Chain>,
+}
+
+impl Modifiers {
+    /// Compile the pinned Overworld schedule and classify all its chains.
+    ///
+    /// # Errors
+    ///
+    /// Rejects malformed schedules, resources or supported provider values.
+    pub fn overworld(data: &DataPack) -> Result<Self, Error> {
+        let schedule = Decoration::overworld(data)?;
+        let mut chains = BTreeMap::new();
+        for slot in schedule.slots.iter().filter(|s| s.kind == Kind::Feature) {
+            let value = data.worldgen("placed_feature", &slot.id)?;
+            chains.insert(slot.id.clone(), Chain::parse(&value, slot.biomes)?);
+        }
+        Ok(Self { schedule, chains })
+    }
+
+    /// The schedule from which to select entries.
+    #[must_use]
+    pub fn schedule(&self) -> &Decoration {
+        &self.schedule
+    }
+
+    /// Does this top-level placed feature have a complete modifier chain?
+    /// This does not imply the underlying configured feature is implemented.
+    #[must_use]
+    pub fn supports(&self, id: &str) -> bool {
+        self.chains.get(id).is_some_and(|c| c.modifiers.is_ok())
+    }
+
+    /// Reseed the shared chunk stream for this feature slot and visit its
+    /// candidate positions depth first. The callback receives the configured
+    /// feature ID and absolute block X, Y, Z. It can consume additional draws
+    /// and change the world before the next candidate. Success is the OR of
+    /// all callback results, without short-circuiting.
+    ///
+    /// Pass the chunk X, Z of the slot's original plan. Use the same random
+    /// wrapper across all slots of a chunk to preserve the Gaussian cache.
+    ///
+    /// ```no_run
+    /// use crabgen_java_26_4::decoration::{Entry, Error, Modifiers, PlacementContext};
+    /// use crabgen_worldgen::random::{WorldgenRandom, Xoroshiro};
+    ///
+    /// fn positions(
+    ///     catalog: &Modifiers, entry: Entry<'_>, chunk: [i32; 2],
+    ///     random: &mut WorldgenRandom<Xoroshiro>, world: &mut impl PlacementContext,
+    /// ) -> Result<Vec<[i32; 3]>, Error> {
+    ///     let mut points = Vec::new();
+    ///     // An observational callback. A real feature may consume more draws.
+    ///     catalog.visit(entry, chunk, random, world, |_, _, at, _| {
+    ///         points.push(at);
+    ///         Ok::<_, Error>(false)
+    ///     })?;
+    ///     Ok(points)
+    /// }
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// Rejects unsupported or unknown features, structure entries and invalid
+    /// chunks before reseeding. Missing reads and callback errors stop the
+    /// traversal immediately. Earlier callback effects remain visible.
+    pub fn visit<C: PlacementContext, E: From<Error>>(
+        &self,
+        entry: Entry<'_>,
+        chunk: [i32; 2],
+        random: &mut Random,
+        context: &mut C,
+        mut place: impl FnMut(&mut C, &str, [i32; 3], &mut Random) -> Result<bool, E>,
+    ) -> Result<bool, E> {
+        if chunk.iter().any(|c| !(-1_875_000..1_875_000).contains(c)) {
+            return Err(Error::Chunk(chunk).into());
+        }
+        let chain = self
+            .chains
+            .get(entry.id)
+            .filter(|_| entry.kind == Kind::Feature)
+            .ok_or_else(|| Error::Feature(entry.id.to_owned()))?;
+        let modifiers = chain
+            .modifiers
+            .as_ref()
+            .map_err(|name| Error::Unsupported(name.clone(), entry.id.to_owned()))?;
+        let [x, z] = chunk.map(|c| 16 * c);
+        random.set_seed(entry.seed);
+        Traversal {
+            chain,
+            masks: &self.schedule.masks,
+            context,
+        }
+        .visit(modifiers, [x, -64, z], random, &mut place)
+    }
+}
