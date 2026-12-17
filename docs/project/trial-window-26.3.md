@@ -225,3 +225,54 @@ predictions disagree with the saves. `--require-known` also rejects
 unclassified state and queue combinations. Keep new observations for
 investigation. A pair match does not establish a unique order for
 other visits or validate production decoration.
+
+## Replaying a shared chamber grid
+
+The [Rustolia control](https://github.com/RustoliaMC/Rustolia/commit/c167530fb11585040c4ee65e1111868b9027a25a)
+uses both measured orders with seed 12345. Each run loads 81 structured
+CrabGen terrain columns, applies the 49 Rustolia feature visits once
+each on a shared grid and captures the central 25 previews. The only
+template reference at each source must be the trial chamber at (1022,
+1029). The fixture rejects mineshafts, additional starts and templates
+that would require routing pending spawns. The test uses Rustolia's
+placement code. The engine's experimental `FeaturePlan` requires
+structures disabled.
+
+After [extracting both orders](#reproduce-the-chamber-controls), follow
+[the host test instructions](https://github.com/RustoliaMC/Rustolia/blob/c167530fb11585040c4ee65e1111868b9027a25a/CRABGEN.md#shared-placement-around-one-trial-chamber).
+Keep the path to the fresh capture and return to CrabGen.
+
+```powershell
+& $python -B test/vanilla/live263_order_chamber.py --host $env:CRABGEN_CHAMBER_CAPTURE_263
+```
+
+The [checker](../../test/vanilla/live263_order_chamber.py) verifies
+every source permutation and stock reference, then decodes each preview.
+It matches the NBT against the independently written binary arrays
+and retained block requests before comparing both saves. A malformed
+capture fails. A generation difference is recorded in the report.
+
+| 25-column region | First stock save | Second stock save |
+| --- | ---: | ---: |
+| First order, differing blocks | 17 | 164 |
+| Second order, differing blocks | 164 | 17 |
+
+For each corresponding recording, 2,457,583 of 2,457,600 blocks and
+all 38,400 biome samples matched. The 147 additional differences when
+swapping the orders equal the number of positions where the two saves
+differ. All 34 selected positions across the three pairs matched both
+saves. Both replays retained ten and six postprocessing marks at the
+eight gravel caps and the water above them. The two saves instead held
+five and three gravel requests.
+
+Treat preview and activated data separately. In each matching run 15
+water blocks still needed bubble columns and two pieces of glow lichen
+differed at a chunk edge. The host had 2,240 pending marks, zero block
+requests and three fluid requests. The stopped saves had 1,501 marks,
+18 block requests and 61 fluid requests. The nine columns with different
+marks account for 739 extra host entries. No differing tag values were
+found across the 79 block entities by position, the start or the 25
+references. Fourteen block entity lists and one structure record
+differed in order. Preserve those diagnostics independently of block
+accuracy. The [live test](#chamber-order-controls) still uses host
+request order and has separate discrepancies.
