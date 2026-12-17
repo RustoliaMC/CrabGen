@@ -7,7 +7,7 @@ and their evidence.
 | Location | Contents | In Git |
 |---|---|---|
 | [live263.py](vanilla/live263.py) and [live263_structures.py](vanilla/live263_structures.py) | Java 26.3 [terrain and graph capture](../docs/project/reference-26.3.md), [structure controls](../docs/project/structures-26.3.md) and a [shared Rust reader](vanilla/live263_stock.rs) | Yes |
-| [vanilla/vanilla.py](vanilla/vanilla.py) | Python controller for the stock 26.4 server | Yes |
+| [vanilla/vanilla.py](vanilla/vanilla.py) | Python controller for the stock [26.3](../docs/project/live-save-26.3.md) and 26.4 servers | Yes |
 | [DensityVectors.java](vanilla/DensityVectors.md) and [AquiferVectors.java](vanilla/AquiferVectors.java) | Java reference probes for [density and biome checks](../docs/project/density-26.4.md) | Yes |
 | [VeinVectors.java](vanilla/VeinVectors.java) | Isolated copper and iron [material rule comparisons](../docs/project/veins.md) | Yes |
 | [TerrainVectors.java](vanilla/TerrainVectors.java), [CarverVectors.java](vanilla/CarverVectors.java) | [Pre-decoration block IDs and update flags](../docs/project/terrain-26.4.md), [carving masks](../docs/project/carvers.md) | Yes |
@@ -24,7 +24,7 @@ and their evidence.
 | [vanilla/test_crabgen.py](vanilla/test_crabgen.py) | Selection, state decoding and palette tests | Yes |
 | [vanilla/requirements.txt](vanilla/requirements.txt) | Pinned comparison and test dependencies | Yes |
 | [results/](results/) | Compact summaries for the published pilot | Yes |
-| `vanilla/vanilla26.4server.jar` | User-supplied Minecraft server | No |
+| `vanilla/vanilla26.3server.jar` and `vanilla/vanilla26.4server.jar` | User-supplied Minecraft server | No |
 | `runs/<experiment>/` | Plans, trials, saves, logs and detailed reports | No |
 
 ## Quick checks

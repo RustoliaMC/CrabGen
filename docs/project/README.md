@@ -64,6 +64,7 @@ remain deferred.
 | [Fresh generation record spool](spool.md) | Stage and resume a deterministic record stream and verify the packed stores. |
 | [Bounded fresh generation](streaming.md) | Inspect placement order, working memory and when a chunk is ready to save. |
 | [Rustolia terrain adapter](rustolia-26.3.md) | Trace a baseline player request, compare the isolated 26.3 inputs and preserve duplicate postprocessing events. |
+| [26.3 stopped save comparison](live-save-26.3.md) | Use the stock server to inspect full chunks after loading, freezing and saving. |
 | [26.3 terrain comparison](terrain-26.3.md) | Compare two 512-block squares and their [ordered updates](terrain-updates.md). |
 | [26.3 structure controls](structures-26.3.md) | Compare captured structure inputs and [seeded trial chambers](trial-26.3.md) against stock on two affected chunks and two controls. |
 | [Stock 26.3 terrain](reference-26.3.md) | Reproduce carved Overworld chunks, ordered updates and both status graphs. |

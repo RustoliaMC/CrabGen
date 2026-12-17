@@ -1,4 +1,4 @@
-"""Compare all requested 26.4 chunks after the vanilla processes exit."""
+"""Compare all requested Java 26.3 or 26.4 chunks after the vanilla processes exit."""
 import argparse
 from collections import Counter
 from functools import lru_cache
@@ -6,12 +6,27 @@ import io
 from itertools import combinations
 import json
 from pathlib import Path
+from typing import NamedTuple
 import zlib
 
 import nbtlib
 import numpy as np
 
-from vanilla import DIMENSIONS
+from prepare_data import DATA_VERSION, JAVA_26_3, profile as release_profile
+from vanilla import DIMENSIONS, structures_enabled
+
+
+class ChunkLayout(NamedTuple):
+    status_key: str
+    biomes_per_section: int
+
+
+def layout(data_version):
+    if data_version == JAVA_26_3.data_version:
+        return ChunkLayout("Status", 64)
+    if data_version == DATA_VERSION:
+        return ChunkLayout("status", 4096)
+    raise ValueError(f"Unsupported chunk DataVersion {data_version}")
 
 
 @lru_cache(maxsize=16)
@@ -81,12 +96,14 @@ def state(tag):
     return str(tag['id']) + (f'[{props}]' if props else '')
 
 
-def unpack(container, min_bits, ids):
-    count = 4096  # 26.4 saves both blocks and biomes at block resolution.
+def unpack(container, min_bits, ids, *, count=4096):
+    """Decode one section at the release's stored resolution in Y, Z, X order."""
     palette = []
     for item in container['palette']:
         name = state(item)
         palette.append(ids.setdefault(name, len(ids)))
+    if not palette or len(palette) > count:
+        raise ValueError('Invalid palette size')
     if len(palette) == 1:
         return np.full(count, palette[0], dtype=np.uint32)
     bits = max(min_bits, (len(palette)-1).bit_length())
@@ -96,14 +113,17 @@ def unpack(container, min_bits, ids):
         raise ValueError('Invalid packed palette length')
     shifts = np.arange(per_word, dtype=np.uint64)*bits
     indices = ((words[:, None] >> shifts) & ((1 << bits)-1)).ravel()[:count]
+    if np.any(indices >= len(palette)):
+        raise ValueError('Invalid packed palette index')
     return np.asarray(palette, dtype=np.uint32)[indices]
 
 
 def chunk(world, pos, data_version, ids, dimension='overworld', *, status='minecraft:full'):
     profile = DIMENSIONS[dimension]
+    encoding = layout(data_version)
     root = world / profile.directory
     data = read(root/'region', *pos)
-    if (not data or data.get('status') != status or
+    if (not data or data.get(encoding.status_key) != status or
             (data['xPos'], data['zPos']) != pos or data['DataVersion'] != data_version or
             data.get('yPos') != profile.sections.start):
         raise ValueError(f'Missing, incomplete or incompatible chunk {pos} in {world}')
@@ -117,24 +137,57 @@ def chunk(world, pos, data_version, ids, dimension='overworld', *, status='minec
     real = [s for s in sections if s['Y'] in profile.sections]
     if [s['Y'] for s in real] != list(profile.sections):
         raise ValueError(f'Bad section range at {pos} in {world}')
-    cells = [np.concatenate([unpack(s.pop(key), bits, ids) for s in real])
-             for key, bits in [('block_states', 4), ('biomes', 1)]]
+    cells = [np.concatenate([unpack(s.pop(key), bits, ids, count=count) for s in real])
+             for key, bits, count in [('block_states', 4, 4096),
+                                      ('biomes', 1, encoding.biomes_per_section)]]
     fields = {key: canonical(val) for key, val in data.items()}
     for name in ('SkyLight', 'BlockLight'):
         fields[name] = tuple((int(s['Y']), s.pop(name).tobytes())
                              for s in sections if name in s)
     fields['other_section_data'] = canonical(sections)
-    entities = (read(root/'entities', *pos) or {}).get('Entities', [])
+    entity_data = read(root/'entities', *pos)
+    poi = read(root/'poi', *pos)
+    if entity_data is not None and (entity_data.get('DataVersion') != data_version
+                                    or tuple(entity_data.get('Position', ())) != pos):
+        raise ValueError(f'Incompatible entity chunk {pos} in {world}')
+    if poi is not None and poi.get('DataVersion') != data_version:
+        raise ValueError(f'Incompatible POI chunk {pos} in {world}')
+    entities = (entity_data or {}).get('Entities', [])
     fields['entities_raw'] = canonical(entities)
     fields['entity_types'] = Counter(str(e['id']) for e in entities)
     fields['entities_without_uuid'] = sorted(
         (canonical({k:v for k,v in e.items() if k != 'UUID'}) for e in entities), key=repr)
-    fields['poi'] = canonical(read(root/'poi', *pos))
+    fields['poi'] = canonical(poi)
     return cells, fields
+
+
+def release_for_plan(plan):
+    release = release_profile(plan.get('version'))
+    if plan.get('data_version') != release.data_version or plan.get('sha256') != release.server:
+        raise ValueError(f'Plan does not match the pinned Java {release.version} server')
+    return release
+
+
+def check_settings(world, plan, release):
+    level = nbtlib.load(world/'level.dat')['Data']
+    settings = nbtlib.load(world/'data/minecraft/world_gen_settings.dat')
+    version = level.get('Version', {})
+    if (level.get('DataVersion') != release.data_version
+            or settings.get('DataVersion') != release.data_version
+            or version.get('Id') != release.data_version or version.get('Name') != release.version):
+        raise ValueError(f'Expected Java {release.version} metadata in {world}')
+    if 'difficulty' in plan and level['difficulty_settings']['difficulty'] != plan['difficulty']:
+        raise ValueError(f'Unexpected saved difficulty in {world}')
+    data = settings['data']
+    if data['generate_structures'] != int(structures_enabled(plan)):
+        raise ValueError(f'Unexpected structures setting in {world}')
+    if data['seed'] != plan['seed'] or overworld_preset(data) != plan.get('preset', 'normal'):
+        raise ValueError(f'Unexpected world settings in {world}')
 
 
 def compare(root):
     plan = json.loads((root/'plan.json').read_text())
+    release = release_for_plan(plan)
     dimension = plan.get('dimension', 'overworld')
     profile = DIMENSIONS[dimension]
     trials = plan['trials']
@@ -142,14 +195,7 @@ def compare(root):
     for name in trials:
         folder = root/name
         run = json.loads((folder/'run.json').read_text())
-        if 'difficulty' in plan:
-            level = nbtlib.load(folder/'world/level.dat')['Data']
-            if level['difficulty_settings']['difficulty'] != plan['difficulty']:
-                raise ValueError(f'Unexpected saved difficulty for {name}')
-        settings = nbtlib.load(folder/'world/data/minecraft/world_gen_settings.dat')['data']
-        if (settings['seed'] != plan['seed'] or not settings['generate_structures']
-                or overworld_preset(settings) != plan.get('preset', 'normal')):
-            raise ValueError(f'Unexpected world settings for {name}')
+        check_settings(folder/'world', plan, release)
         runs[name] = {**run, 'full_chunks':0, 'entities':Counter()}
     pairs = {(a,b):dict(blocks=0, biomes=0, different_chunks=Counter(), examples=[],
                         transitions=Counter(), coordinates={}) for a,b in combinations(trials, 2)}
@@ -200,7 +246,8 @@ def compare(root):
                 if diff:
                     out['coordinates'][f'{x},{z}'] = sorted(diff)
         print(f'Checked {(z-z0+1)*(x1-x0+1)}/{n} per save', flush=True)
-    result = dict(plan=plan, runs=runs, blocks_per_save=n*profile.volume, biomes_per_save=n*profile.volume,
+    biome_count = n * len(profile.sections) * layout(release.data_version).biomes_per_section
+    result = dict(plan=plan, runs=runs, blocks_per_save=n*profile.volume, biomes_per_save=biome_count,
                   comparisons={a+' vs '+b:v for (a,b),v in pairs.items()})
     if len(normal) >= 2 and len(frozen) >= 2:
         result['consistent_frozen_to_normal'] = mode_differences

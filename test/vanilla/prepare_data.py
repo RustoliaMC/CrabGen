@@ -16,10 +16,10 @@ import tempfile
 import time
 import zipfile
 
-from vanilla import ROOT, SHA256
-
+ROOT = Path(__file__).resolve().parent
 VERSION = "26.4"
 DATA_VERSION = 5136
+SHA256 = "1b7108022d738aa558ae4834cc361f9fc0082f63b9d4962f21b191866e62465d"
 INNER = "META-INF/versions/26.4/server-26.4.jar"
 INNER_SHA256 = "1f599a361965ad5026d7398d4109713217d0507e1b7b13acb8192a0a860279c7"
 CACHE_ROOT = ROOT.parent / "runs" / "data-dev"

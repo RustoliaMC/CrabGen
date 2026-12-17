@@ -145,8 +145,10 @@ run the trials below.
 
 Use Java 25. Set `JAVA_HOME` to the JDK or pass an absolute executable path
 with `--java`. Place the official dedicated server at
-`test/vanilla/vanilla26.4server.jar` or supply its path with `--jar`.
-The runner verifies SHA-256 before launch.
+`test/vanilla/vanilla26.4server.jar` or `test/vanilla/vanilla26.3server.jar`
+for the selected release, or supply its path with `--jar`. The runner
+verifies the release-specific SHA-256 before launch. See the
+[26.3 frozen save comparison](live-save-26.3.md) for the live pilot.
 
 Use `--accept-eula` only after accepting the [Minecraft EULA](https://www.minecraft.net/eula).
 This records acceptance in each new trial directory. Allow about 1 GB of disk
@@ -165,6 +167,8 @@ serial execution.
 
 | Option | Default or effect |
 |---|---|
+| `--version` | Choose `26.4` (default) or `26.3` for the server, cache pins and save checks. |
+| `--structures` or `--no-structures` | Enable (default) or disable structure generation in each fresh trial. |
 | `--seed 12345` | Signed 64-bit seed including zero |
 | `--center 16384 16384` | X and Z in blocks, away from initial spawn |
 | `--side 512` | Full side length in blocks, matching the [Rust planner](../user-guide/README.md) |
@@ -182,7 +186,7 @@ It verifies changed rule and border documents on each restart.
 
 ## What the experiment measures
 
-1. Start a fresh world with the selected preset, structures enabled and automatic
+1. Start a fresh world with the selected preset and structure setting. Keep automatic
    empty-server pause disabled. For frozen trials, wait for acknowledgement
    of `tick freeze` before requesting chunks.
 2. Record game time. Visit batches up to 16 × 16 chunks in row order. For each
@@ -193,9 +197,10 @@ It verifies changed rule and border documents on each restart.
    in normal trials and remain constant during frozen generation. Inspect
    each trial's `console.log` for startup errors, timeouts or save failures.
 4. Audit the saved seed, preset, structures flag and requested chunks. Each chunk must
-   have the expected coordinates, DataVersion 5136, full status and all 24
-   Overworld sections or 16 Nether or End sections. The comparator decodes 4,096 block states and 4,096
-   biome values per section. Palette order and compound key order are ignored.
+   have the expected coordinates, DataVersion (5023 for 26.3 or 5136 for 26.4),
+   full status and all 24 Overworld sections or 16 Nether or End sections.
+   The comparator decodes 4,096 block states and either 64 (26.3) or 4,096
+   (26.4) biome values per section. Palette order and compound key order are ignored.
    List order is preserved. One entity comparison omits top-level UUIDs only.
 
 ## Interpret the output
