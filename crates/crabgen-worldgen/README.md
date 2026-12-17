@@ -1,9 +1,10 @@
 # CrabGen world generation primitives
 
-This crate implements the seeded random sources used in vanilla Java 26.4.
-The library runs entirely in Rust. The current tests cover random draws,
-forks and seed recipes. Gaussian draws, terrain sampling and full save
-parity remain unverified.
+This crate implements the seeded random sources and [scalar noise](NOISE.md)
+used in vanilla Java 26.4. The library runs entirely in Rust. The current
+tests cover random draws, forks, seed recipes and scalar noise values.
+Gaussian draws, complete terrain sampling and full save parity remain
+unverified.
 
 ## Working with streams
 
