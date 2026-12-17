@@ -167,6 +167,30 @@ with `terrain/probe/dimensions/minecraft`. Limit each comparison to the
 `startTime`. Use `level`, `chunkPosX`, `chunkPosZ` and `status` to group
 them.
 
+### Compare Rust early records
+
+The [early record encoders](../../src/save/proto/early.rs) take a
+dimension, position and prepared `structures` compound. Pass
+`StructurePass::saved_starts` for Overworld start-only dependencies. It
+finds the owner group by binary search and applies the same saved piece
+changes as the complete tag. Pass `StructurePass::saved_tag` for
+noise-biome dependencies so they also receive the surrounding references.
+The Nether and End can supply the corresponding subsets of their prepared
+starts. The noise-biome encoder also takes one array of 64 quart IDs per
+section and a name lookup.
+
+Keep the direct run's `$trial` variable and use the prepared data cache.
+The [comparison](../../src/save/proto/early/tests/stock.rs) independently
+generates the structures and biome cells, reads the stopped game's Anvil
+files and checks each complete decoded NBT document. All 1,512 records
+matched, including starts and ordered references.
+
+```powershell
+$env:CRABGEN_DIRECT_FULL = Join-Path $trial.FullName 'full/probe'
+$env:CRABGEN_DATA = (Resolve-Path test/runs/data-dev/26.4).Path
+cargo test --release --locked -p crabgen --lib -j2 -- save::proto::early:: --include-ignored --test-threads=2
+```
+
 ## Record forced loads
 
 Use the [controller prerequisites](testing.md#run-fresh-trials). Run

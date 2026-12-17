@@ -1,8 +1,12 @@
-//! Isolated Java 26.4 terrain checkpoints for stock compatibility tests.
+//! Fresh 26.4 partial chunk records.
 //!
-//! This encoder covers fresh normal Overworld chunks with structures off.
-//! The chunk has finished carving and material placement. Decorations,
-//! neighbor writes, lighting, spawning and promotion remain vanilla's work.
+//! [`structure_starts`] and [`noise_biomes`] cover early dependencies in all
+//! three dimensions. [`terrain()`] covers an isolated normal Overworld trial
+//! without structures or neighbor writes. No encoder promotes a chunk.
+
+mod early;
+
+pub use early::{noise_biomes, structure_starts};
 
 use super::terrain;
 use crate::{
@@ -26,7 +30,7 @@ pub enum Error {
     #[error(transparent)]
     Terrain(#[from] terrain::Error),
     /// Every section requires a separate 4×4×4 pre-zoom biome palette.
-    #[error("expected 24 noise biome sections, got {0}")]
+    #[error("wrong noise biome section count for dimension: {0}")]
     NoiseSections(usize),
     /// The pre-zoom resolver could not supply a registry name.
     #[error("unknown noise biome in section Y={y} at quart cell {cell}")]
@@ -36,7 +40,7 @@ pub enum Error {
         /// Index in storage order, X fastest.
         cell: usize,
     },
-    /// The shared terrain encoder returned an unexpected shape.
+    /// A required structure, section or height field has the wrong shape.
     #[error("unexpected terrain field {0}")]
     Field(&'static str),
 }
