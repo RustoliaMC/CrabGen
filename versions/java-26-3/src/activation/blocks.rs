@@ -14,13 +14,26 @@ pub(super) enum Cell {
     Source,
     Dragging,
     Mushroom,
+    Grass { snowy: bool },
+    Snow,
+    Ice,
     Lichen { attached: u8, wet: bool },
     Other,
 }
 
 impl Cell {
     pub(super) fn sturdy(self) -> bool {
-        matches!(self, Self::Solid | Self::Gravel | Self::Sand | Self::Magma)
+        matches!(
+            self,
+            Self::Solid | Self::Gravel | Self::Sand | Self::Magma | Self::Ice | Self::Grass { .. }
+        )
+    }
+
+    pub(super) fn contains_source(self) -> bool {
+        matches!(
+            self,
+            Self::Source | Self::Dragging | Self::Lichen { wet: true, .. }
+        )
     }
 
     fn classify(state: BlockState<'_>) -> Self {
@@ -31,10 +44,16 @@ impl Cell {
             "minecraft:magma_block" => Self::Magma,
             "minecraft:water" if state.is_default() => Self::Source,
             "minecraft:glow_lichen" => lichen(state),
+            "minecraft:ice" => Self::Ice,
+            "minecraft:grass_block" => Self::Grass {
+                snowy: state.properties().any(|pair| pair == ("snowy", "true")),
+            },
+            "minecraft:snow" => Self::Snow,
             // Only known full cubes with no relevant neighbor callback.
             "minecraft:stone"
             | "minecraft:deepslate"
             | "minecraft:tuff"
+            | "minecraft:sandstone"
             | "minecraft:deepslate_iron_ore"
             | "minecraft:diorite"
             | "minecraft:granite"

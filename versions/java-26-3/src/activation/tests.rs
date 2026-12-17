@@ -21,6 +21,14 @@ fn rules() -> Rules {
             Cell::Other,
             Cell::Sand,
             Cell::Mushroom,
+            Cell::Grass { snowy: true },
+            Cell::Grass { snowy: false },
+            Cell::Snow,
+            Cell::Ice,
+            Cell::Lichen {
+                attached: 1,
+                wet: false,
+            },
         ],
     }
 }
@@ -341,6 +349,56 @@ fn stock_stone() {
         assert_eq!(case["changes"], json!([]));
         assert_eq!(check_case(&rules, [1027, z], &case), Some(Plan::default()));
     }
+}
+
+#[test]
+#[ignore = "requires stock CRABGEN_DATA_263 and CRABGEN_WET_263 traces"]
+fn stock_wet_and_ground() {
+    let pack = DataPack::open_for(env::var_os("CRABGEN_DATA_263").unwrap(), "26.3").unwrap();
+    let rules = Rules::load(&BlockRegistry::load(&pack).unwrap()).unwrap();
+    let folder = PathBuf::from(env::var_os("CRABGEN_WET_263").unwrap());
+    for (name, reads, attempts, accepted) in [
+        ("wet", 360, 144, 17),
+        ("ground", 111, 18, 3),
+        ("snow", 144, 0, 0),
+    ] {
+        let bytes = fs::read(folder.join(format!("{name}.json"))).unwrap();
+        let case: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(case["version"], 1);
+        assert_eq!(case["synthetic"], true);
+        assert_eq!(case["reads"].as_array().unwrap().len(), reads);
+        let plan = check_case(&rules, [-1, -1], &case).unwrap();
+        assert_eq!((plan.attempts, plan.ticks.len()), (attempts, accepted));
+    }
+}
+
+#[test]
+fn reject_snow_changes_and_unconfined_water() {
+    let rules = rules();
+    let pos = [4, -60, 4];
+    let marks = input(&[0x444]);
+    let plan = |center, side, below, above| {
+        rules.plan(
+            [0, 0],
+            &marks,
+            |at| {
+                Some(StateId::new(match at {
+                    [4, -60, 4] => center,
+                    [4, -61, 4] => below,
+                    [4, -59, 4] => above,
+                    _ => side,
+                }))
+            },
+            |_, _| false,
+        )
+    };
+    for values in [[9, 0, 1, 0], [10, 0, 1, 11], [11, 0, 12, 0], [3, 13, 1, 0]] {
+        let [center, side, below, above] = values;
+        assert_eq!(plan(center, side, below, above), Err(Error::Deferred(pos)));
+    }
+    assert_eq!(plan(9, 0, 1, 11), Ok(Plan::default()));
+    assert_eq!(plan(11, 0, 9, 0), Ok(Plan::default()));
+    assert_eq!(plan(3, 4, 1, 0), Ok(Plan::default()));
 }
 
 fn check_folder(variable: &str, mutable: bool) {

@@ -88,3 +88,22 @@ without its only support both return air. These outcomes require a
 different transition and are excluded from the three successful traces.
 The experiment cannot justify treating arbitrary attachments, supports,
 open water or subsequent scheduled ticks as inert.
+
+## Replay in Rust
+
+After creating the traces, run the same three cases through
+`crabgen_java_26_3::activation::Rules` with the matching block registry.
+
+```powershell
+$env:CRABGEN_DATA_263 = (Resolve-Path test/runs/data-dev/26.3).Path
+$env:CRABGEN_WET_263 = (Resolve-Path test/runs/live263/wet).Path
+cargo test --locked --release -p crabgen-java-26-3 --lib stock_wet_and_ground -- --ignored
+```
+
+The Rust replay matched the reads, unchanged states and tick requests in
+the table. It adds 17 new water ticks for the wet case and three for the
+ground case. The host keeps the existing tick in its original position.
+The planner defers a whole input when a grass property must change, a snow
+layer lacks confirmed snowy grass below, or a fluid could spread. These
+checks exercise individual callbacks. Compare the [frozen owner
+square](square-26.3.md) separately for coverage in generated terrain.
