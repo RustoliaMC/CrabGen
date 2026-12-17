@@ -57,7 +57,19 @@ impl Prepared {
         settings: Settings,
         random: &mut Random,
         processors: &mut [&mut dyn Processor<W>],
+        sink: impl FnMut(&mut W, Effect) -> Result<(), Error>,
+    ) -> Result<bool, Error> {
+        self.place_inner(world, settings, random, processors, sink, false)
+    }
+
+    pub(crate) fn place_inner<W: OreWorld>(
+        &self,
+        world: &mut W,
+        settings: Settings,
+        random: &mut Random,
+        processors: &mut [&mut dyn Processor<W>],
         mut sink: impl FnMut(&mut W, Effect) -> Result<(), Error>,
+        pool: bool,
     ) -> Result<bool, Error> {
         let mut placement = Placement {
             template: self,
@@ -82,7 +94,7 @@ impl Prepared {
         let processed = placement.process(index, processors)?;
         placement.apply(processed)?;
         if !settings.ignore_entities {
-            placement.entities()?;
+            placement.entities(pool)?;
         }
         Ok(true)
     }
@@ -219,7 +231,7 @@ impl<W: OreWorld, F: FnMut(&mut W, Effect) -> Result<(), Error>> Placement<'_, W
         Ok(state == catalog.lava || catalog.states.get(state)?.has(states::WATER_SOURCE))
     }
 
-    fn entities(&mut self) -> Result<(), Error> {
+    fn entities(&mut self, pool: bool) -> Result<(), Error> {
         let transform = self.settings.transform;
         for entity in self.template.template.entities() {
             let anchor = transform.block(entity.block_position)?;
@@ -231,9 +243,22 @@ impl<W: OreWorld, F: FnMut(&mut W, Effect) -> Result<(), Error>> Placement<'_, W
                 .get("id")
                 .and_then(Tag::as_str)
                 .ok_or(Error::Field("entity id"))?;
-            if !matches!(id, "minecraft:villager" | "minecraft:zombie_villager") {
-                return Err(Error::Entity(id.into()));
-            }
+            let finalize = match id {
+                "minecraft:villager" | "minecraft:zombie_villager" => true,
+                "minecraft:cushion" | "minecraft:armor_stand" if pool => false,
+                "minecraft:iron_golem"
+                | "minecraft:cat"
+                | "minecraft:horse"
+                | "minecraft:sheep"
+                | "minecraft:cow"
+                | "minecraft:pig"
+                | "minecraft:camel"
+                    if pool =>
+                {
+                    true
+                }
+                _ => return Err(Error::Entity(id.into())),
+            };
             let position = transform.point(entity.position)?;
             nbt.insert(
                 "Pos".into(),
@@ -243,31 +268,51 @@ impl<W: OreWorld, F: FnMut(&mut W, Effect) -> Result<(), Error>> Placement<'_, W
             if nbt.contains_key("block_pos") {
                 nbt.insert("block_pos".into(), Tag::IntArray(anchor.to_vec()));
             }
-            if let Some(Tag::List(_, values)) = nbt.get_mut("Rotation")
-                && let Some(Tag::Float(yaw)) = values.first_mut()
-            {
-                let angle = *yaw;
-                let mirrored = match transform.mirror {
-                    Mirror::None => angle,
-                    Mirror::FrontBack => -angle,
-                    Mirror::LeftRight => 180.0 - angle,
-                };
-                let rotation = match transform.rotation {
-                    Rotation::None => 0.0,
-                    Rotation::Clockwise90 => 90.0,
-                    Rotation::Clockwise180 => 180.0,
-                    Rotation::Counterclockwise90 => 270.0,
-                };
-                *yaw = (angle + rotation + (mirrored - angle)) % 360.0;
-            }
-            (self.sink)(
-                self.world,
-                Effect::Entity {
+            let rotation = nbt.entry("Rotation".into()).or_insert_with(|| {
+                Tag::List(TagType::Float, vec![Tag::Float(0.0), Tag::Float(0.0)])
+            });
+            let Tag::List(TagType::Float, values) = rotation else {
+                return Err(Error::Field("entity rotation"));
+            };
+            let [Tag::Float(yaw), Tag::Float(_)] = values.as_mut_slice() else {
+                return Err(Error::Field("entity rotation"));
+            };
+            *yaw = entity_yaw(transform, *yaw);
+            let nbt = Box::new(nbt);
+            let effect = if pool {
+                Effect::PoolEntity {
                     anchor,
-                    nbt: Box::new(nbt),
-                },
-            )?;
+                    nbt,
+                    finalize,
+                }
+            } else {
+                Effect::Entity { anchor, nbt }
+            };
+            (self.sink)(self.world, effect)?;
         }
         Ok(())
     }
+}
+
+// Both rotate and mirror wrap the loaded angle independently. A 180°
+// input therefore also contributes a full negative turn in the delta.
+fn entity_yaw(transform: Transform, angle: f32) -> f32 {
+    let mut wrapped = angle % 360.0;
+    if wrapped >= 180.0 {
+        wrapped -= 360.0;
+    } else if wrapped < -180.0 {
+        wrapped += 360.0;
+    }
+    let mirrored = match transform.mirror {
+        Mirror::None => wrapped,
+        Mirror::FrontBack => -wrapped,
+        Mirror::LeftRight => 180.0 - wrapped,
+    };
+    let rotation = match transform.rotation {
+        Rotation::None => 0.0,
+        Rotation::Clockwise90 => 90.0,
+        Rotation::Clockwise180 => 180.0,
+        Rotation::Counterclockwise90 => 270.0,
+    };
+    wrapped + rotation + (mirrored - angle)
 }

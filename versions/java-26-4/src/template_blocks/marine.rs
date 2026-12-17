@@ -33,11 +33,31 @@ pub(super) struct Neighbor {
 
 impl Neighbor {
     fn waterloggable(name: &str) -> bool {
-        name.ends_with("_stairs")
-            || name.ends_with("_fence")
-            || name.ends_with("_slab")
-            || name.ends_with("_trapdoor")
-            || matches!(name, "sulfur_spike" | "chest" | "trapped_chest")
+        matches!(
+            name,
+            "sulfur_spike"
+                | "chest"
+                | "trapped_chest"
+                | "ladder"
+                | "iron_bars"
+                | "sea_pickle"
+                | "campfire"
+                | "lantern"
+        ) || [
+            "_stairs",
+            "_fence",
+            "_slab",
+            "_trapdoor",
+            "_wall",
+            "_pane",
+            "_leaves",
+            "_wall_sign",
+            "_copper_chest",
+            "_copper_lantern",
+            "_copper_golem_statue",
+        ]
+        .iter()
+        .any(|s| name.ends_with(s))
     }
 
     pub(super) fn new(
@@ -52,14 +72,8 @@ impl Neighbor {
                 .properties()
                 .find_map(|(k, v)| (k == key).then_some(v))
         };
-        let with = |key, value| {
-            registry.state_id(
-                name,
-                block
-                    .properties()
-                    .map(|(k, v)| (k, if k == key { value } else { v })),
-            )
-        };
+        let with =
+            |key: &str, value: &str| crate::feature_values::replace(registry, id, key, value);
         let facing = || {
             SIDES
                 .iter()
@@ -70,7 +84,12 @@ impl Neighbor {
             && property("type") != Some("double")
             && Self::waterloggable(name)
         {
-            Some(with("waterlogged", "true")?)
+            let wet = with("waterlogged", "true")?;
+            Some(if name == "campfire" {
+                crate::feature_values::replace(registry, wet, "lit", "false")?
+            } else {
+                wet
+            })
         } else {
             None
         };
