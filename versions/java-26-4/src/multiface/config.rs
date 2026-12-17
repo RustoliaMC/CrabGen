@@ -3,7 +3,7 @@
 
 use super::{
     DOWN, EAST, Error, Kind, LICHEN, Multiface, NORTH, Preset, SOUTH, State, UP, VEIN, WATERLOGGED,
-    WEST, support,
+    WEST, sculk, support,
 };
 use crate::{decoration::states, heightmaps};
 use crabgen_data::{
@@ -123,6 +123,9 @@ impl Multiface {
         let (vein, vein_on) = Preset::load(data, blocks, VEIN)?;
         let lookup = states::States::load(data, blocks)?;
         let fire = heightmaps::tag(data, blocks, "fire")?;
+        let convert = heightmaps::tag(data, blocks, "sculk_replaceable_world_gen")?;
+        let prefer = heightmaps::tag(data, blocks, "sculk_replaceable")?;
+        let inhibit = heightmaps::tag(data, blocks, "sculk_growth_inhibitors")?;
         let mut states = Vec::with_capacity(blocks.state_count());
         for number in (0..=u16::MAX).take(blocks.state_count()) {
             let id = StateId::new(number);
@@ -134,6 +137,7 @@ impl Multiface {
             let kind = match name {
                 LICHEN => Kind::Lichen,
                 VEIN => Kind::Vein,
+                "minecraft:sculk" => Kind::Sculk,
                 "minecraft:water" if state.is_default() => Kind::Source,
                 "minecraft:water" => Kind::Flowing,
                 _ if info.has(states::AIR) => Kind::Air,
@@ -149,7 +153,21 @@ impl Multiface {
                 } else {
                     0
                 },
+                growth: sculk::Growth {
+                    convert: convert.contains(name),
+                    prefer: prefer.contains(name),
+                    inhibit: inhibit.contains(name),
+                },
                 attach,
+                // These shapes provide complete attachment faces but shorter collisions.
+                full_collision: attach == 63
+                    && !matches!(
+                        name,
+                        "minecraft:snow"
+                            | "minecraft:mud"
+                            | "minecraft:honey_block"
+                            | "minecraft:soul_sand"
+                    ),
                 sturdy,
                 primary: [lichen_on.contains(name), vein_on.contains(name)],
                 vein_target: info.has(states::REPLACEABLE)
@@ -164,6 +182,7 @@ impl Multiface {
         Ok(Self {
             states: states.into_boxed_slice(),
             lichen,
+            sculk: sculk::Rules::load(data, blocks)?,
             vein,
             vines: [
                 face("up")?,

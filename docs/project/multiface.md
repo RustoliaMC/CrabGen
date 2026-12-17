@@ -5,8 +5,27 @@ stock configured growth features, `minecraft:glow_lichen` and
 `minecraft:sculk_vein`. Compile once with `Multiface::load(&pack, &blocks)`.
 Call `rules.place(world, id, at, random)` from the
 [placement traversal](decoration.md) on a live
-[DepositWorld](../../versions/java-26-4/src/deposits.rs). Sculk patch
-charge propagation and gameplay ticks are separate systems.
+[DepositWorld](../../versions/java-26-4/src/deposits.rs).
+
+## Sculk patches
+
+Use `rules.patch(world, at, random)` for the generation step common to
+the deep dark and ancient city sequences. The later overlays stay in the
+placement graph. Ten independent cursors share all writes and one random
+stream. Each starts with 32 charge and advances on alternate updates in
+the 64 attempts. Movement prefers a reachable vein with substrate access.
+Only conversion uses the broader world generation replacement tag.
+The growth inhibitor box is 9 × 3 × 9 blocks. No server tick is simulated.
+
+The [controlled probe](../../test/vanilla/SculkVectors.java) checks full
+collision across the block registry. Six attachment faces alone would
+incorrectly include honey, mud, soul sand and eight-layer snow. The probe
+then runs sixteen streams each against a solid volume, empty space, ore,
+stone floor, water, a vertical wall, a starting vein, solid sculk, irregular
+caves and a broken ledge. Compare 160 return values, 86,591 writes,
+34,310 ordered marks, draw counts and the next long for each stream.
+These fixtures isolate one patch from surrounding decoration and do not
+establish saved-world equality.
 
 ## Hanging vines
 
@@ -108,17 +127,21 @@ $ref = (Resolve-Path test/runs/pilot/02-frozen).Path
 $cp = (Get-ChildItem "$ref/versions","$ref/libraries" -Recurse -Filter *.jar).FullName -join [IO.Path]::PathSeparator
 $run = New-Item -ItemType Directory -Path "test/runs/multiface-dev/$(New-Guid)"
 $run.FullName
-$probes = @("test/vanilla/MultifaceVectors.java", "test/vanilla/TerrainVectors.java", "test/vanilla/DecorationVectors.java")
+$probes = @("test/vanilla/MultifaceVectors.java", "test/vanilla/SculkVectors.java", "test/vanilla/TerrainVectors.java", "test/vanilla/DecorationVectors.java")
 & "$env:JAVA_HOME/bin/javac" -J-XX:ActiveProcessorCount=3 -proc:none -encoding UTF-8 -cp $cp -d $run.FullName @probes
 if ($LASTEXITCODE) { throw "Probe compilation failed" }
 Push-Location $run.FullName
 try {
     & "$env:JAVA_HOME/bin/java" -XX:ActiveProcessorCount=3 -Xmx2G -cp ".;$cp" MultifaceVectors multiface.txt
     if ($LASTEXITCODE) { throw "Stock multiface placement failed" }
-    Get-FileHash multiface.txt
+    & "$env:JAVA_HOME/bin/java" -XX:ActiveProcessorCount=3 -Xmx2G -cp ".;$cp" SculkVectors sculk.txt
+    if ($LASTEXITCODE) { throw "Stock sculk placement failed" }
+    Get-FileHash multiface.txt,sculk.txt
 } finally {
     Pop-Location
 }
+$env:CRABGEN_DATA = (Resolve-Path test/runs/data-dev/26.4).Path
+$env:CRABGEN_SCULK_VECTORS = Join-Path $run.FullName sculk.txt
 $env:CRABGEN_MULTIFACE_VECTORS = Join-Path $run.FullName multiface.txt
 cargo test --release --locked -p crabgen-java-26-4 --lib -j 3 --message-format short -- multiface:: --include-ignored --nocapture
 ```

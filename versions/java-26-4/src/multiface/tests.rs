@@ -1,3 +1,4 @@
+mod patches;
 mod replay;
 
 use super::*;
@@ -78,14 +79,17 @@ fn sample() -> Multiface {
         kind: Kind::Air,
         mask: 0,
         attach: 0,
+        full_collision: false,
         sturdy: 0,
         primary: [false; 2],
+        growth: sculk::Growth::default(),
         vein_forbidden: false,
         vein_target: false,
     }];
     states.push(State {
         kind: Kind::Other,
         attach: 63,
+        full_collision: true,
         sturdy: 63,
         primary: [true; 2],
         ..states[0]
@@ -125,6 +129,13 @@ fn sample() -> Multiface {
     Multiface {
         states: states.into_boxed_slice(),
         lichen,
+        sculk: sculk::Rules {
+            dry: AIR,
+            wet: WATER,
+            solid: STONE,
+            sensors: [AIR; 2],
+            shriekers: [AIR; 2],
+        },
         vein,
         vines: [10, 11, 12, 13, 14].map(StateId::new),
         void_air: AIR,
