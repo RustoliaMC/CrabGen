@@ -270,7 +270,9 @@ comparison separate from unit tests that use production Rust code.
 
 See the [baseline and integrated requests](rustolia-26.3.md). Run the
 [packet and owner comparison](rustolia-26.3.md#compare-the-packet-and-owner-with-stock)
-with each recorded stock result.
+with each recorded stock result. For pending work, use the
+[activation controls](activation-26.3.md) to separate full chunk creation
+from promotion to a ticking chunk.
 First run the [independent engine checks](engine.md#verification) and compare
 [stock terrain](terrain-26.3.md). For structures enabled, start with
 [the affected trial chamber controls](structures-26.3.md) and compare

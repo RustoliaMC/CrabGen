@@ -67,6 +67,7 @@ remain deferred.
 | [26.3 stopped save comparison](live-save-26.3.md) | Use the stock server to inspect full chunks after loading, freezing and saving. |
 | [26.3 terrain comparison](terrain-26.3.md) | Compare two 512-block squares and their [ordered updates](terrain-updates.md). |
 | [26.3 structure controls](structures-26.3.md) | Compare [trial chambers](trial-26.3.md), [mineshafts and ocean ruins](selected-structures-26.3.md) with stock owner tags, references and carved terrain. |
+| [26.3 postprocessing and activation](activation-26.3.md) | Trace a full chunk across promotion and compare ordered neighbor reads, writes and tick queues. |
 | [Stock 26.3 terrain](reference-26.3.md) | Reproduce carved Overworld chunks, ordered updates and both status graphs. |
 | [Chunk dependencies](chunk-dependencies.md) | Inspect stages and saved records for a direct full request and a forced ticket. |
 | [Inherited settings](inheritance.md) | Read and fingerprint saved options and the active dimension's clock-adjusted difficulty. |
