@@ -251,6 +251,7 @@ fn real_square() {
     compare_square(
         "CRABGEN_FEATURE_SQUARE",
         Pass::Ocean,
+        12345,
         false,
         (69_463, 26_950, 12_176_652),
     );
@@ -262,6 +263,7 @@ fn real_rooms() {
     compare_square(
         "CRABGEN_ROOM_SQUARE",
         Pass::Rooms,
+        12345,
         false,
         (71_775, 26_969, 12_259_085),
     );
@@ -273,8 +275,33 @@ fn real_mines() {
     compare_square(
         "CRABGEN_MINE_SQUARE",
         Pass::Rooms,
+        12345,
         true,
         (74_087, 27_321, 12_306_283),
+    );
+}
+
+#[test]
+#[ignore = "needs local 26.4 cache and NeighborhoodVectors --vegetation"]
+fn real_vegetation() {
+    compare_square(
+        "CRABGEN_VEGETATION_SQUARE",
+        Pass::Vegetation,
+        12345,
+        true,
+        (76_629, 28_422, 12_845_138),
+    );
+}
+
+#[test]
+#[ignore = "needs local 26.4 cache and NeighborhoodVectors --vegetation-zero"]
+fn real_vegetation_zero() {
+    compare_square(
+        "CRABGEN_VEGETATION_ZERO",
+        Pass::Vegetation,
+        0,
+        true,
+        (60_136, 26_808, 10_532_540),
     );
 }
 
@@ -313,15 +340,16 @@ fn check_square_chunk(
     }
 }
 
-fn compare_square(path: &str, pass: Pass, mines: bool, totals: (i32, u32, i64)) {
+fn compare_square(path: &str, pass: Pass, seed: i64, mines: bool, totals: (i32, u32, i64)) {
     let data = DataPack::open(std::env::var_os("CRABGEN_DATA").unwrap()).unwrap();
-    let terrain = Terrain::overworld(&data, 12345).unwrap();
+    let terrain = Terrain::overworld(&data, seed).unwrap();
+    let first = if seed == 0 { -18 } else { 1006 };
     let features = Features::new(&data, &terrain).unwrap();
     let tile = mines.then(|| {
         let placements = crate::placement::Placements::overworld(&data).unwrap();
         crate::structures::Structures::overworld(&data, &terrain, &placements)
             .unwrap()
-            .tile([1007; 2], [1040; 2])
+            .tile([first + 1; 2], [first + 34; 2])
             .unwrap()
     });
     let mut structures = tile
@@ -336,22 +364,22 @@ fn compare_square(path: &str, pass: Pass, mines: bool, totals: (i32, u32, i64)) 
     let mut input = std::io::BufReader::new(file);
     let mut rows = Vec::with_capacity(36 * 3);
     let (mut slots, mut successes, mut draws) = (0, 0, 0_i64);
-    for z in 1006..=1041 {
-        for x in 1006..=1041 {
+    for z in first..first + 36 {
+        for x in first..first + 36 {
             rows.push(
                 features
                     .prepare(worker.generate_terrain([x, z]).unwrap())
                     .unwrap(),
             );
         }
-        if z < 1008 {
+        if z < first + 2 {
             continue;
         }
         let results = features
             .row_with_structures(&mut rows, pass, structures.as_mut())
             .unwrap();
         assert_eq!(results.len(), 34);
-        for (x, placements) in (1007..).zip(results) {
+        for (x, placements) in (first + 1..).zip(results) {
             for slot in placements {
                 let expected = read_slot(&mut input);
                 assert_eq!(slot, expected, "center ({x},{})", z - 1);

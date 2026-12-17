@@ -144,12 +144,13 @@ impl<W: TreeWorld> Attempt<'_, W> {
         shape.faces(|pos, other| {
             let a = self.read(pos)?;
             let b = self.read(other)?;
-            self.edge(pos, a, b)?;
-            self.edge(other, b, a)
+            let dy = other[1] - pos[1];
+            self.edge(pos, a, b, dy)?;
+            self.edge(other, b, a, -dy)
         })
     }
 
-    fn edge(&mut self, at: Pos, state: Cell, neighbor: Cell) -> Result<(), Error> {
+    fn edge(&mut self, at: Pos, state: Cell, neighbor: Cell, dy: i32) -> Result<(), Error> {
         if state.leaf() {
             if state.source() {
                 self.world.schedule_fluid_tick(at, Fluid::Water, 5)?;
@@ -157,6 +158,17 @@ impl<W: TreeWorld> Attempt<'_, W> {
             if state.distance != neighbor.distance + 1 {
                 self.world.schedule_block_tick(at, state.info.default, 1)?;
             }
+        } else if state.partner_y != 0 && dy == i32::from(state.partner_y) {
+            // A tree can replace just the top of an existing two-block
+            // flower. The exposed half then loses its counterpart.
+            if state.info.default != neighbor.info.default || state.partner_y == neighbor.partner_y
+            {
+                self.world.set_tree_block(at, self.rules.air, 2)?;
+            }
+        } else if state.falling_sediment() {
+            // FallingBlock.updateShape queues a two-tick check even for
+            // supported sand beside a tree. No gravity simulation runs here.
+            self.world.schedule_block_tick(at, state.info.default, 2)?;
         } else if state.info.default == self.rules.water && (state.source() || neighbor.source()) {
             self.world.schedule_fluid_tick(at, Fluid::Water, 5)?;
         }

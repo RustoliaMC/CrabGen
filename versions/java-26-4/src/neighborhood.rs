@@ -14,15 +14,18 @@ use crate::{
     icebergs::{self, Icebergs},
     lake::{self, Lake},
     magma::{self, Magma},
+    multiface::{self, Multiface},
     ores::{self, OreWorld, Ores},
     postprocess,
     rooms::{self, Rooms},
     simple_blocks::{self, SimpleBlocks},
     terrain::{Chunk, Terrain},
+    trees::{self, Trees},
 };
 use crabgen_data::{DataPack, blocks::StateId};
 use crabgen_worldgen::random::{WorldgenRandom, Xoroshiro};
 
+mod dispatch;
 mod pending;
 mod structures;
 use pending::Pending;
@@ -73,6 +76,15 @@ pub enum Error {
     /// Mineshaft placement failed.
     #[error(transparent)]
     Mine(#[from] crate::mineshaft_blocks::Error),
+    /// A tree or fallen tree failed.
+    #[error(transparent)]
+    Tree(#[from] trees::Error),
+    /// Multiface growth failed.
+    #[error(transparent)]
+    Multiface(#[from] multiface::Error),
+    /// A nested placement has an unsupported terminal.
+    #[error("no handler for nested feature {0}")]
+    Leaf(String),
     /// A monster room failed.
     #[error(transparent)]
     Room(#[from] rooms::Error),
@@ -176,6 +188,8 @@ pub struct Features<'a> {
     columns: Columns,
     icebergs: Icebergs,
     rooms: Rooms,
+    trees: Trees,
+    multiface: Multiface,
     ores: Ores,
     deposits: Deposits,
     freeze: Freeze,
@@ -203,20 +217,8 @@ pub enum Pass {
     Ocean,
     /// Add both monster room placements, including loot and spawners.
     Rooms,
-}
-
-enum Handler {
-    Ore,
-    Sequence,
-    Magma,
-    Geode,
-    Simple,
-    Column,
-    Ice,
-    Room,
-    Lake,
-    Deposit,
-    Freeze,
+    /// Add the seven pilot tree placements, flowers, seagrass and multiface growth.
+    Vegetation,
 }
 
 impl<'a> Features<'a> {
@@ -236,6 +238,8 @@ impl<'a> Features<'a> {
             modifiers,
             icebergs: Icebergs::load(data, blocks)?,
             rooms: Rooms::load(data, blocks)?,
+            trees: Trees::load(data, blocks, &branches)?,
+            multiface: Multiface::load(data, blocks)?,
             columns: Columns::load(data, blocks, &branches)?,
             simple: SimpleBlocks::load(data, blocks, &branches)?,
             geode: Geode::load(data, blocks, source.seed())?,
@@ -318,25 +322,6 @@ impl<'a> Features<'a> {
     /// Rejects misordered or mixed-seed inputs and failed placements.
     pub fn with_deposits(&self, chunks: [&mut DecorationChunk; 9]) -> Result<Vec<Slot>, Error> {
         self.diagnostic(chunks, Pass::Deposits)
-    }
-
-    fn handler(&self, id: &str, pass: Pass) -> Option<Handler> {
-        let underground = pass >= Pass::Lakes;
-        let plants = pass >= Pass::Plants;
-        Some(match id {
-            _ if self.ores.supports(id) => Handler::Ore,
-            _ if pass != Pass::Ores && self.deposits.supports(id) => Handler::Deposit,
-            "minecraft:freeze_top_layer" if pass >= Pass::Freeze => Handler::Freeze,
-            "minecraft:lake_lava" if underground => Handler::Lake,
-            _ if underground && id.starts_with("minecraft:ice_cave_ore_") => Handler::Sequence,
-            "minecraft:amethyst_geode" if plants => Handler::Geode,
-            "minecraft:underwater_magma" if plants => Handler::Magma,
-            _ if plants && self.simple.supports(id) => Handler::Simple,
-            "minecraft:monster_room" if pass >= Pass::Rooms => Handler::Room,
-            _ if pass >= Pass::Ocean && self.icebergs.supports(id) => Handler::Ice,
-            _ if pass >= Pass::Ocean && self.columns.supports(id) => Handler::Column,
-            _ => return None,
-        })
     }
 
     /// Decorate the inner centers of three equal, consecutive rows.
@@ -444,30 +429,7 @@ impl<'a> Features<'a> {
                 center,
                 &mut random,
                 &mut window,
-                |world, feature, at, stream| -> Result<bool, Error> {
-                    match handler {
-                        Handler::Sequence => self.branches.visit(
-                            &self.modifiers,
-                            world,
-                            feature,
-                            at,
-                            stream,
-                            |world, leaf, at, stream| {
-                                Ok(self.ores.place(world, leaf.id, at, stream)?)
-                            },
-                        ),
-                        Handler::Geode => Ok(self.geode.place(world, at, stream)?),
-                        Handler::Column => Ok(self.columns.place(world, feature, at, stream)?),
-                        Handler::Room => Ok(self.rooms.place(world, at, stream)?),
-                        Handler::Ice => Ok(self.icebergs.place(world, feature, at, stream)?),
-                        Handler::Magma => Ok(self.magma.place(world, at, stream)?),
-                        Handler::Simple => Ok(self.simple.place(world, feature, at, stream)?),
-                        Handler::Lake => Ok(self.lake.place(world, at, stream)?),
-                        Handler::Ore => Ok(self.ores.place(world, feature, at, stream)?),
-                        Handler::Deposit => Ok(self.deposits.place(world, feature, at, stream)?),
-                        Handler::Freeze => Ok(self.freeze.place(world, at)?),
-                    }
-                },
+                |world, feature, at, stream| self.place(world, handler, feature, at, stream),
             )?;
             slots.push(Slot {
                 kind: entry.kind,
@@ -559,6 +521,12 @@ impl freeze::FreezeWorld for Window<'_> {}
 
 impl OreWorld for Window<'_> {
     fn set_block(&mut self, at: [i32; 3], state: StateId) -> Result<(), ores::Error> {
+        self.write(at, state, 2)
+    }
+}
+
+impl Window<'_> {
+    fn write(&mut self, at: [i32; 3], state: StateId, flags: u8) -> Result<(), ores::Error> {
         let index = self.index(at[0], at[2]).ok_or(ores::Error::Write(at))?;
         let cell = cell(at).ok_or(ores::Error::Write(at))?;
         let chunk = &mut *self.chunks[index];
@@ -579,9 +547,11 @@ impl OreWorld for Window<'_> {
                 chunk.pending.entities.remove(&at);
             }
         }
-        // None of the normal Overworld bulk ore outputs has a region
-        // postprocessing target. Ordinary disk and spring writes use flag 2.
-        if let Some(target) = self.features.postprocess.target(at, state, 2) {
+        if let Some(target) = self
+            .features
+            .postprocess
+            .target(at, state, i32::from(flags))
+        {
             chunk.pending.marks.push(target);
         }
         Ok(())

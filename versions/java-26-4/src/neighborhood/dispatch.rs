@@ -1,0 +1,115 @@
+//! Bind selected diagnostic slots to their configured algorithms.
+
+use super::{Error, Features, Pass, Window};
+use crabgen_worldgen::random::{WorldgenRandom, Xoroshiro};
+
+type Pos = [i32; 3];
+type Random = WorldgenRandom<Xoroshiro>;
+
+const PILOT_SELECTORS: [&str; 10] = [
+    "minecraft:trees_snowy",
+    "minecraft:trees_taiga",
+    "minecraft:trees_water",
+    "minecraft:trees_birch",
+    "minecraft:trees_birch_and_oak_leaf_litter",
+    "minecraft:trees_plains",
+    "minecraft:trees_savanna",
+    "minecraft:forest_flowers",
+    "minecraft:seagrass_short",
+    "minecraft:seagrass_slightly_less_short",
+];
+
+#[derive(Clone, Copy)]
+pub(super) enum Handler {
+    Ore,
+    Branch,
+    Tree,
+    Multiface,
+    Magma,
+    Geode,
+    Simple,
+    Column,
+    Ice,
+    Room,
+    Lake,
+    Deposit,
+    Freeze,
+}
+
+impl Features<'_> {
+    pub(super) fn handler(&self, id: &str, pass: Pass) -> Option<Handler> {
+        let underground = pass >= Pass::Lakes;
+        let plants = pass >= Pass::Plants;
+        Some(match id {
+            _ if self.ores.supports(id) => Handler::Ore,
+            _ if pass != Pass::Ores && self.deposits.supports(id) => Handler::Deposit,
+            "minecraft:freeze_top_layer" if pass >= Pass::Freeze => Handler::Freeze,
+            "minecraft:lake_lava" if underground => Handler::Lake,
+            _ if underground && id.starts_with("minecraft:ice_cave_ore_") => Handler::Branch,
+            "minecraft:amethyst_geode" if plants => Handler::Geode,
+            "minecraft:underwater_magma" if plants => Handler::Magma,
+            _ if plants && self.simple.supports(id) => Handler::Simple,
+            "minecraft:monster_room" if pass >= Pass::Rooms => Handler::Room,
+            _ if pass >= Pass::Ocean && self.icebergs.supports(id) => Handler::Ice,
+            _ if pass >= Pass::Ocean && self.columns.supports(id) => Handler::Column,
+            _ if pass >= Pass::Vegetation && self.multiface.supports(id) => Handler::Multiface,
+            _ if pass >= Pass::Vegetation && PILOT_SELECTORS.contains(&id) => Handler::Branch,
+            _ => return None,
+        })
+    }
+
+    pub(super) fn place(
+        &self,
+        world: &mut Window<'_>,
+        handler: Handler,
+        id: &str,
+        at: Pos,
+        stream: &mut Random,
+    ) -> Result<bool, Error> {
+        Ok(match handler {
+            Handler::Branch => {
+                return self.branches.visit(
+                    &self.modifiers,
+                    world,
+                    id,
+                    at,
+                    stream,
+                    |world, leaf, at, random| self.terminal(world, leaf.id, at, random),
+                );
+            }
+            Handler::Tree => self.trees.place(world, id, at, stream)?,
+            Handler::Multiface => self.multiface.place(world, id, at, stream)?,
+            Handler::Geode => self.geode.place(world, at, stream)?,
+            Handler::Column => self.columns.place(world, id, at, stream)?,
+            Handler::Room => self.rooms.place(world, at, stream)?,
+            Handler::Ice => self.icebergs.place(world, id, at, stream)?,
+            Handler::Magma => self.magma.place(world, at, stream)?,
+            Handler::Simple => self.simple.place(world, id, at, stream)?,
+            Handler::Lake => self.lake.place(world, at, stream)?,
+            Handler::Ore => self.ores.place(world, id, at, stream)?,
+            Handler::Deposit => self.deposits.place(world, id, at, stream)?,
+            Handler::Freeze => self.freeze.place(world, at)?,
+        })
+    }
+
+    fn terminal(
+        &self,
+        world: &mut Window<'_>,
+        id: &str,
+        at: Pos,
+        stream: &mut Random,
+    ) -> Result<bool, Error> {
+        let handler = if self.trees.supports(id) {
+            Handler::Tree
+        } else if self.ores.supports(id) {
+            Handler::Ore
+        } else if self.simple.supports(id) {
+            Handler::Simple
+        } else if self.columns.supports(id) {
+            Handler::Column
+        } else {
+            return Err(Error::Leaf(id.to_owned()));
+        };
+        self.place(world, handler, id, at, stream)
+    }
+}

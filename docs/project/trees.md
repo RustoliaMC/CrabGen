@@ -23,7 +23,11 @@ and bee nest occupants. The neighborhood must expose current blocks
 and the live motion-blocking height without leaves across chunk
 boundaries. Preserve the order of writes, postprocessing marks, bee
 occupants and scheduled block and fluid ticks. Tick requests include
-duplicates. The pending tick lists handle deduplication later.
+duplicates. The pending tick lists handle deduplication later. Stock
+protochunks store newly requested ticks with zero delay, independently of
+the requested trigger time. [Both pilot squares](neighborhood.md#vegetation-in-both-squares)
+cover the composed trees, including support changes to sand and gravel,
+removal of a broken two-block flower or fern, and bee nest payloads.
 
 1. Draw height and canopy dimensions before checking clearance.
    Sample the orientation and place logs and foliage in attachment

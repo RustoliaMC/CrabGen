@@ -43,7 +43,7 @@ final class NeighborhoodStructures {
     private final NoiseBasedChunkGenerator generator;
     private final java.lang.reflect.Method writable;
 
-    static void run(Path output) {
+    static void run(Path output, NeighborhoodVectors.Pass pass, boolean zero) {
         try {
             var storage = LevelStorageSource.createDefault(
                     Files.createTempDirectory(Path.of("."), "structure-replay-"));
@@ -53,7 +53,7 @@ final class NeighborhoodStructures {
                 var init = GameTestServer.class.getDeclaredMethod("initServer");
                 init.setAccessible(true);
                 init.invoke(server);
-                NeighborhoodVectors.square(output, server);
+                NeighborhoodVectors.square(output, server, pass, zero);
             }
         } catch (Exception | AssertionError error) {
             error.printStackTrace();

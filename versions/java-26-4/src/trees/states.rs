@@ -10,6 +10,7 @@ const LEAF: u8 = 8;
 const SOLID: u8 = 16;
 const PERSISTENT: u8 = 32;
 const VINE: u8 = 64;
+const FALLING_SEDIMENT: u8 = 128;
 const TAGS: [(&str, u8); 5] = [
     ("air", VALID),
     ("replaceable_by_trees", VALID),
@@ -23,6 +24,8 @@ pub(super) struct Cell {
     pub(super) info: states::Info,
     flags: u8,
     pub(super) distance: u8,
+    // Nonzero only on two-block flowers and ferns, pointing at the other half.
+    pub(super) partner_y: i8,
     pub(super) variants: [StateId; 6],
 }
 
@@ -51,6 +54,9 @@ impl Cell {
     pub(super) fn leaf(self) -> bool {
         self.flags & LEAF != 0
     }
+    pub(super) fn falling_sediment(self) -> bool {
+        self.flags & FALLING_SEDIMENT != 0
+    }
     pub(super) fn source(self) -> bool {
         self.info.has(states::WATER_SOURCE)
     }
@@ -59,6 +65,7 @@ impl Cell {
 #[derive(Debug)]
 pub(super) struct Rules {
     pub(super) dirt: StateId,
+    pub(super) air: StateId,
     pub(super) water: StateId,
     pub(super) vine: StateId,
     cells: Box<[Cell]>,
@@ -76,6 +83,12 @@ impl Rules {
             let id = StateId::new(n);
             let state = blocks.state(id).ok_or(Error::Field("state"))?;
             let mut flags = 0;
+            if matches!(
+                state.name(),
+                "minecraft:gravel" | "minecraft:sand" | "minecraft:red_sand"
+            ) {
+                flags |= FALLING_SEDIMENT;
+            }
             if state.name() == "minecraft:vine" {
                 flags |= VINE;
             }
@@ -107,7 +120,25 @@ impl Rules {
             } else {
                 7
             };
+            let partner_y = if matches!(
+                state.name(),
+                "minecraft:tall_grass"
+                    | "minecraft:large_fern"
+                    | "minecraft:lilac"
+                    | "minecraft:peony"
+                    | "minecraft:sunflower"
+                    | "minecraft:rose_bush"
+            ) {
+                if state.properties().any(|p| p == ("half", "lower")) {
+                    1
+                } else {
+                    -1
+                }
+            } else {
+                0
+            };
             cells.push(Cell {
+                partner_y,
                 info,
                 flags,
                 distance,
@@ -115,6 +146,7 @@ impl Rules {
             });
         }
         Ok(Self {
+            air: blocks.default_state("air").ok_or(Error::Field("air"))?,
             dirt: blocks.default_state("dirt").ok_or(Error::Field("dirt"))?,
             water: blocks.default_state("water").ok_or(Error::Field("water"))?,
             vine: blocks.default_state("vine").ok_or(Error::Field("vine"))?,

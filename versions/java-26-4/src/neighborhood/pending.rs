@@ -18,7 +18,7 @@ pub struct BlockTick {
     pub at: [i32; 3],
     /// Default state identifying the scheduled block type.
     pub block: StateId,
-    /// Delay in ticks from game time zero.
+    /// Stored protochunk delay. Newly scheduled entries always use zero.
     pub delay: u32,
 }
 
@@ -29,7 +29,7 @@ pub struct FluidTick {
     pub at: [i32; 3],
     /// Source fluid to update.
     pub fluid: Fluid,
-    /// Delay in ticks from game time zero.
+    /// Stored protochunk delay. Newly scheduled entries always use zero.
     pub delay: u32,
 }
 
@@ -65,7 +65,9 @@ impl Pending {
             .iter()
             .any(|t| t.at == tick.at && t.block == tick.block)
         {
-            self.blocks.push(tick);
+            // ProtoChunkTicks.schedule creates a new SavedTick with delay 0,
+            // independent of the feature's original trigger time.
+            self.blocks.push(BlockTick { delay: 0, ..tick });
         }
     }
 
@@ -76,7 +78,7 @@ impl Pending {
             .iter()
             .any(|t| t.fluid == tick.fluid && t.at == tick.at)
         {
-            self.fluids.push(tick);
+            self.fluids.push(FluidTick { delay: 0, ..tick });
         }
     }
 }
@@ -151,6 +153,40 @@ impl crate::simple_blocks::SimpleWorld for Window<'_> {
     }
 }
 
+impl crate::trees::TreeWorld for Window<'_> {
+    fn set_tree_block(
+        &mut self,
+        at: [i32; 3],
+        state: StateId,
+        flags: u8,
+    ) -> Result<(), crate::trees::Error> {
+        self.write(at, state, flags)?;
+        Ok(())
+    }
+
+    fn bee_nest(&mut self, at: [i32; 3], ticks_in_hive: &[u16]) -> Result<(), crate::trees::Error> {
+        use crabgen_nbt::{Tag, TagType};
+        let index = self
+            .index(at[0], at[2])
+            .ok_or(crate::trees::Error::BeeNest(at))?;
+        let mut nest = crate::rooms::block_entity(at, "minecraft:beehive");
+        let bees = ticks_in_hive
+            .iter()
+            .map(|&ticks| {
+                let data = Compound::from([("id".into(), Tag::String("minecraft:bee".into()))]);
+                Tag::Compound(Compound::from([
+                    ("entity_data".into(), Tag::Compound(data)),
+                    ("ticks_in_hive".into(), Tag::Int(i32::from(ticks))),
+                    ("min_ticks_in_hive".into(), Tag::Int(600)),
+                ]))
+            })
+            .collect();
+        nest.insert("bees".into(), Tag::List(TagType::Compound, bees));
+        self.chunks[index].pending.entities.insert(at, nest);
+        Ok(())
+    }
+}
+
 impl lake::LakeWorld for Window<'_> {
     fn schedule_block_tick(
         &mut self,
@@ -219,11 +255,17 @@ mod tests {
         pending.schedule_block(first);
         pending.schedule_block(second);
         pending.schedule_block(BlockTick { delay: 0, ..first });
-        assert_eq!(pending.blocks, [first, second]);
+        assert_eq!(
+            pending.blocks,
+            [
+                BlockTick { delay: 0, ..first },
+                BlockTick { delay: 0, ..second }
+            ]
+        );
     }
 
     #[test]
-    fn tick_deduplication_preserves_order_and_first_delay() {
+    fn tick_deduplication_preserves_order_and_zeroes_delay() {
         let mut pending = Pending::default();
         let first = FluidTick {
             at: [-1, 0, -1],
@@ -237,6 +279,12 @@ mod tests {
         pending.schedule(first);
         pending.schedule(second);
         pending.schedule(FluidTick { delay: 0, ..first });
-        assert_eq!(pending.fluids, [first, second]);
+        assert_eq!(
+            pending.fluids,
+            [
+                FluidTick { delay: 0, ..first },
+                FluidTick { delay: 0, ..second }
+            ]
+        );
     }
 }
