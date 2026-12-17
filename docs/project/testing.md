@@ -13,7 +13,8 @@ For structure diagnostics, compare [random spread placement](placement.md),
 [stronghold positions](rings.md) and [density adjustments](beardifier.md)
 separately. For the in-memory encoder, compare [terrain record fields](terrain-records.md)
 and ordered postprocessing lists. A candidate position does not guarantee a
-structure will start there.
+structure will start there. Check [weighted retries and generation points](starts.md)
+against stock structure decisions over both pilot squares and their neighbors.
 Check the [saved structure input replay](structure-inputs.md) for the
 frozen pilot neighbors. [Decoration scheduling](decoration.md) verifies
 the ordered seeds separately from block changes.

@@ -47,7 +47,7 @@ Rust-generated worlds or measured end-to-end generation rates yet.
 |---|---|---|
 | Reusable storage | Independent [Anvil consumer](anvil-library.md), codec fixtures, integrity and recovery tests, packaging and license review | P02–P03 |
 | Version extensibility | Another test provider registers without editing common generation loops, interfaces or storage | P01, P04 |
-| Generation accuracy | [Density and saved biome values](density-26.4.md), [terrain with carving](terrain-26.4.md) and [heightmaps](heightmaps.md) checked in the normal Overworld. Still require structures, decoration and full save comparisons across profiles. | P08–P11, P13 |
+| Generation accuracy | [Density and saved biome values](density-26.4.md), [terrain with carving](terrain-26.4.md), [heightmaps](heightmaps.md) and [start eligibility for seven sets](starts.md) checked in the normal Overworld. Still require remaining starts, pieces, decoration and full save comparisons across profiles. | P08–P11, P13 |
 | Determinism | Identical decoded results across worker counts, job mix, resume, tiles, build profiles and supported operating systems for fixed inputs | P07–P13 |
 | Packaging | Headless and desktop artifacts tested on Windows and Linux x86-64 without server processes or development runtimes | P12–P13 |
 | Performance | Reproducible [workload reports](performance.md), memory and disk behavior, fairness and measured scaling | P13 |

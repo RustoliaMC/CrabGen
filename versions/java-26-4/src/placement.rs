@@ -6,6 +6,7 @@
 //! random spread grid.
 
 mod load;
+pub(crate) use load::biomes;
 mod rings;
 
 #[cfg(test)]

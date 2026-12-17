@@ -87,7 +87,7 @@ fn applicable(data: &DataPack, set: &Value, possible: &BTreeSet<String>) -> Resu
     Ok(false)
 }
 
-fn biomes(data: &DataPack, root: &str) -> Result<BTreeSet<String>, Error> {
+pub(crate) fn biomes(data: &DataPack, root: &str) -> Result<BTreeSet<String>, Error> {
     let mut pending = vec![root.to_owned()];
     let mut seen = BTreeSet::new();
     let mut names = BTreeSet::new();
