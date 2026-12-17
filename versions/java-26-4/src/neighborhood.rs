@@ -1,16 +1,22 @@
-//! Mutable decoration inputs and a diagnostic ore pass over carved terrain.
+//! Mutable decoration inputs and diagnostic placement passes over carved terrain.
 //!
 //! Adjacent centers share actual chunk buffers. Serialize overlapping passes
 //! and wait for all writes before encoding or lighting a target.
 
 use crate::{
     decoration::{self, HeightSource, Modifiers, PlacementContext},
+    deposits::{self, Deposits},
     heightmaps::{self, Heightmap, Heightmaps, Kind, Rules, VOLUME},
     ores::{self, OreWorld, Ores},
+    postprocess,
     terrain::{Chunk, Terrain},
 };
 use crabgen_data::{DataPack, blocks::StateId};
 use crabgen_worldgen::random::{WorldgenRandom, Xoroshiro};
+
+mod pending;
+pub use pending::FluidTick;
+use pending::Pending;
 
 #[cfg(test)]
 mod tests;
@@ -42,12 +48,19 @@ pub enum Error {
     /// A configured ore failed.
     #[error(transparent)]
     Ore(#[from] ores::Error),
+    /// A spring or disk failed.
+    #[error(transparent)]
+    Deposit(#[from] deposits::Error),
+    /// Required postprocessing states are missing.
+    #[error(transparent)]
+    Block(#[from] crabgen_data::blocks::Error),
 }
 
 /// A mutable terrain chunk between carving and completion of nearby decorations.
 #[derive(Debug)]
 pub struct DecorationChunk {
     terrain: Chunk,
+    pending: Pending,
     live: Heightmaps,
     surface: Heightmap,
     floor: Heightmap,
@@ -99,7 +112,15 @@ pub struct Features<'a> {
     heights: Rules,
     modifiers: Modifiers,
     ores: Ores,
+    deposits: Deposits,
+    postprocess: postprocess::Rules,
     void: StateId,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Pass {
+    Ores,
+    Deposits,
 }
 
 impl<'a> Features<'a> {
@@ -115,6 +136,8 @@ impl<'a> Features<'a> {
             heights: Rules::load(data, blocks)?,
             modifiers: Modifiers::with_blocks(data, blocks)?,
             ores: Ores::load(data, blocks)?,
+            deposits: Deposits::load(data, blocks)?,
+            postprocess: postprocess::Rules::load(blocks)?,
             void: blocks
                 .default_state("void_air")
                 .ok_or(Error::Registry("void_air"))?,
@@ -159,6 +182,7 @@ impl<'a> Features<'a> {
             surface: live.get(Kind::WorldSurface).clone(),
             floor: live.get(Kind::OceanFloor).clone(),
             live,
+            pending: Pending::terrain(&terrain),
             terrain,
             names,
             seed: self.source.seed(),
@@ -174,6 +198,21 @@ impl<'a> Features<'a> {
     /// Rejects misordered or mixed-seed inputs and failed placements. On
     /// failure discard the affected working set. Writes are not rolled back.
     pub fn ores_only(&self, chunks: [&mut DecorationChunk; 9]) -> Result<Vec<Slot>, Error> {
+        self.run(chunks, Pass::Ores)
+    }
+
+    /// Place ores, springs and disks together in schedule order. Use fresh
+    /// chunks instead of first running [`Self::ores_only`]. The neighborhood
+    /// layout and discard-on-failure policy are the same for both passes.
+    ///
+    /// # Errors
+    ///
+    /// Rejects misordered or mixed-seed inputs and failed placements.
+    pub fn with_deposits(&self, chunks: [&mut DecorationChunk; 9]) -> Result<Vec<Slot>, Error> {
+        self.run(chunks, Pass::Deposits)
+    }
+
+    fn run(&self, chunks: [&mut DecorationChunk; 9], pass: Pass) -> Result<Vec<Slot>, Error> {
         let mut window = Window::new(self, chunks)?;
         let center = window.center();
         let names = window
@@ -191,7 +230,8 @@ impl<'a> Features<'a> {
                 .modifiers
                 .configured_id(entry.id)
                 .ok_or(Error::Registry("placed feature"))?;
-            if !self.ores.supports(id) {
+            let ore = self.ores.supports(id);
+            if !ore && (pass == Pass::Ores || !self.deposits.supports(id)) {
                 continue;
             }
             let before = random.count();
@@ -200,7 +240,13 @@ impl<'a> Features<'a> {
                 center,
                 &mut random,
                 &mut window,
-                |world, feature, at, stream| self.ores.place(world, feature, at, stream),
+                |world, feature, at, stream| -> Result<bool, Error> {
+                    if ore {
+                        Ok(self.ores.place(world, feature, at, stream)?)
+                    } else {
+                        Ok(self.deposits.place(world, feature, at, stream)?)
+                    }
+                },
             )?;
             slots.push(Slot {
                 step: entry.step,
@@ -290,6 +336,11 @@ impl OreWorld for Window<'_> {
             .heights
             .replace(&mut chunk.live, &mut chunk.terrain.blocks, cell, state)
             .ok_or(ores::Error::Write(at))?;
+        // None of the normal Overworld bulk ore outputs has a region
+        // postprocessing target. Ordinary disk and spring writes use flag 2.
+        if let Some(target) = self.features.postprocess.target(at, state, 2) {
+            chunk.pending.marks.push(target);
+        }
         Ok(())
     }
 }

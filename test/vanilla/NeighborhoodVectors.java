@@ -1,5 +1,5 @@
 // Java 26.4 integration probe. See docs/project/neighborhood.md.
-// Generate overlapping ore slots in carved terrain with structures off.
+// Generate overlapping ore, disk and spring slots in carved terrain with structures off.
 import java.io.BufferedOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
@@ -38,6 +38,11 @@ import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.WorldgenRandom;
 import net.minecraft.world.level.levelgen.XoroshiroRandomSource;
 import net.minecraft.world.level.levelgen.densityfunction.DensityVolume;
+import net.minecraft.world.level.levelgen.feature.DiskFeature;
+import net.minecraft.world.level.levelgen.feature.SpringFeature;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.ticks.ScheduledTick;
 import net.minecraft.world.level.levelgen.feature.OreFeature;
 import net.minecraft.world.level.levelgen.feature.ScatteredOreFeature;
 import net.minecraft.world.level.levelgen.placement.FeaturePlacer;
@@ -47,9 +52,12 @@ class NeighborhoodVectors {
     private final NoiseBasedChunkGenerator generator;
     private final long seed;
     private final WorldGenLevel level;
+    private final boolean deposits;
+    private long order;
 
-    NeighborhoodVectors(RegistryAccess.Frozen registry, long seed, int cx, int cz) throws Exception {
+    NeighborhoodVectors(RegistryAccess.Frozen registry, long seed, int cx, int cz, boolean deposits) throws Exception {
         this.seed = seed;
+        this.deposits = deposits;
         var preset = registry.lookupOrThrow(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST)
                 .getOrThrow(MultiNoiseBiomeSourceParameterLists.OVERWORLD);
         var profile = registry.lookupOrThrow(Registries.NOISE_SETTINGS).getOrThrow(NoiseGeneratorSettings.OVERWORLD);
@@ -77,7 +85,8 @@ class NeighborhoodVectors {
                     case "getMinY" -> -64;
                     case "getHeight" -> args == null ? 384 : getHeight((Heightmap.Types)args[0],
                             (int)args[1], (int)args[2]);
-                    case "getChunk" -> chunk((int)args[0], (int)args[1]);
+                    case "getChunk" -> args[0] instanceof BlockPos pos ? at(pos) : chunk((int)args[0], (int)args[1]);
+                    case "getFluidState" -> at((BlockPos)args[0]).getFluidState((BlockPos)args[0]);
                     case "getBlockState" -> at((BlockPos)args[0]).getBlockState((BlockPos)args[0]);
                     case "getBiome" -> {
                         var pos = (BlockPos)args[0];
@@ -86,8 +95,20 @@ class NeighborhoodVectors {
                     case "ensureCanWrite" -> true;
                     case "setBlock" -> {
                         var pos = (BlockPos)args[0];
-                        at(pos).setBlockState(pos, (BlockState)args[1], (int)args[2]);
+                        var block = (BlockState)args[1];
+                        int flags = (int)args[2];
+                        at(pos).setBlockState(pos, block, flags);
+                        if ((flags & 16) == 0) {
+                            var mark = block.getPostProcessPos((WorldGenLevel)proxy, pos);
+                            if (mark != null) at(mark).markPosForPostProcessing(mark);
+                        }
                         yield true;
+                    }
+                    case "scheduleTick" -> {
+                        var pos = (BlockPos)args[0];
+                        at(pos).getFluidTicks().schedule(new ScheduledTick<>((Fluid)args[1],
+                                pos.immutable(), (int)args[2], order++));
+                        yield null;
                     }
                     default -> InvocationHandler.invokeDefault(proxy, method, args);
                 });
@@ -123,7 +144,9 @@ class NeighborhoodVectors {
             var group = table.get(step);
             for (var slot : group.features()) {
                 var feature = slot.feature().value();
-                if (!(feature instanceof OreFeature || feature instanceof ScatteredOreFeature)) continue;
+                boolean ore = feature instanceof OreFeature || feature instanceof ScatteredOreFeature;
+                boolean extra = feature instanceof DiskFeature || feature instanceof SpringFeature;
+                if (!ore && !(deposits && extra)) continue;
                 if (biomes.stream().noneMatch(b -> b.value().getGenerationSettings().hasFeature(slot))) continue;
                 int index = group.indexMapping().applyAsInt(slot);
                 random.setFeatureSeed(decoration, index, step);
@@ -158,12 +181,33 @@ class NeighborhoodVectors {
                         for (int dx = 0; dx < 16; ++dx) out.writeShort(chunk.getHeight(kind, dx, dz) + 1);
                     }
                 }
+                if (deposits) dumpPending(out, chunk);
             }
         }
     }
 
+    private static void dumpPending(DataOutputStream out, ProtoChunk chunk) throws IOException {
+        for (var section : chunk.getPostProcessing()) {
+            out.writeInt(section == null ? 0 : section.size());
+            if (section != null) for (short mark : section) out.writeShort(mark);
+        }
+        var ticks = chunk.getTicksForSerialization(0L);
+        if (!ticks.blocks().isEmpty()) throw new AssertionError("Unexpected block tick");
+        out.writeInt(ticks.fluids().size());
+        for (var tick : ticks.fluids()) {
+            if (tick.type() != Fluids.WATER && tick.type() != Fluids.LAVA) throw new AssertionError(tick);
+            out.writeBoolean(tick.type() == Fluids.LAVA);
+            out.writeInt(tick.pos().getX());
+            out.writeInt(tick.pos().getY());
+            out.writeInt(tick.pos().getZ());
+            out.writeInt(tick.delay());
+            out.writeInt(tick.priority().getValue());
+        }
+    }
+
     public static void main(String[] args) throws Exception {
-        if (args.length != 1) throw new IllegalArgumentException("Expected new file");
+        boolean deposits = args.length == 2 && "--deposits".equals(args[1]);
+        if (!deposits && args.length != 1) throw new IllegalArgumentException("Expected new file [--deposits]");
         SharedConstants.tryDetectVersion();
         if (!"26.4".equals(SharedConstants.getCurrentVersion().id())) throw new AssertionError("Wrong version");
         Bootstrap.bootStrap();
@@ -177,7 +221,7 @@ class NeighborhoodVectors {
                 out.writeLong(point[0]);
                 out.writeInt(cx);
                 out.writeInt(cz);
-                var region = new NeighborhoodVectors(registry, point[0], cx, cz);
+                var region = new NeighborhoodVectors(registry, point[0], cx, cz, deposits);
                 for (int z = cz; z <= cz + 1; ++z) {
                     for (int x = cx; x <= cx + 1; ++x) region.decorate(out, x, z);
                 }

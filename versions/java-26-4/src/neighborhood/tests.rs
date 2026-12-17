@@ -51,9 +51,47 @@ fn check_chunk(chunk: &DecorationChunk, input: &mut Cursor<Vec<u8>>, rules: &Rul
 #[test]
 #[ignore = "needs local 26.4 cache and NeighborhoodVectors output"]
 fn real_ore_neighborhoods() {
+    compare("CRABGEN_NEIGHBORHOODS", Pass::Ores);
+}
+
+#[test]
+#[ignore = "needs local 26.4 cache and NeighborhoodVectors --deposits"]
+fn real_deposit_neighborhoods() {
+    compare("CRABGEN_DEPOSIT_NEIGHBORHOODS", Pass::Deposits);
+}
+
+fn check_pending(chunk: &DecorationChunk, input: &mut Cursor<Vec<u8>>) {
+    let pos = chunk.terrain().position;
+    for section in -4..20 {
+        let count = u32::from_be_bytes(take(input));
+        let expected: Vec<_> = (0..count)
+            .map(|_| i32::from(u16::from_be_bytes(take(input))))
+            .collect();
+        let marks: Vec<_> = chunk
+            .postprocessing()
+            .iter()
+            .filter(|[_, y, _]| *y >> 4 == section)
+            .map(|[x, y, z]| (x & 15) | ((y & 15) << 4) | ((z & 15) << 8))
+            .collect();
+        assert_eq!(marks, expected, "{pos:?}, section {section}");
+    }
+    let count = u32::from_be_bytes(take(input));
+    assert_eq!(chunk.fluid_ticks().len(), usize::try_from(count).unwrap());
+    for tick in chunk.fluid_ticks() {
+        let lava = take::<1>(input)[0] != 0;
+        let at = std::array::from_fn(|_| i32::from_be_bytes(take(input)));
+        let delay = u32::from_be_bytes(take(input));
+        let priority = i32::from_be_bytes(take(input));
+        assert_eq!(priority, 0);
+        assert_eq!(tick.fluid == deposits::Fluid::Lava, lava);
+        assert_eq!(tick.at, at);
+        assert_eq!(tick.delay, delay);
+    }
+}
+
+fn compare(path: &str, pass: Pass) {
     let pack = DataPack::open(std::env::var_os("CRABGEN_DATA").unwrap()).unwrap();
-    let mut input =
-        Cursor::new(std::fs::read(std::env::var_os("CRABGEN_NEIGHBORHOODS").unwrap()).unwrap());
+    let mut input = Cursor::new(std::fs::read(std::env::var_os(path).unwrap()).unwrap());
     let mut slots = 0;
     let mut successes = 0;
     for point in [
@@ -88,7 +126,11 @@ fn real_ore_neighborhoods() {
         ));
         for offset in [0, 1, 4, 5] {
             let chunks = area.get_disjoint_mut(indices.map(|i| i + offset)).unwrap();
-            for slot in rules.ores_only(chunks).unwrap() {
+            let placed = match pass {
+                Pass::Ores => rules.ores_only(chunks),
+                Pass::Deposits => rules.with_deposits(chunks),
+            };
+            for slot in placed.unwrap() {
                 let expected = Slot {
                     step: take::<1>(&mut input)[0],
                     index: u16::from_be_bytes(take(&mut input)),
@@ -103,6 +145,9 @@ fn real_ore_neighborhoods() {
         }
         for chunk in &area {
             check_chunk(chunk, &mut input, &rules.heights);
+            if pass != Pass::Ores {
+                check_pending(chunk, &mut input);
+            }
         }
     }
     assert_eq!(
