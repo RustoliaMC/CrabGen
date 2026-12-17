@@ -6,6 +6,7 @@
 //! decoration and incomplete population parity still require comparison.
 
 mod footprint;
+pub mod stream;
 use footprint::{Dependency, Footprint};
 mod record;
 mod secondary;
@@ -25,7 +26,7 @@ use crabgen_java_26_4::{
     terrain::{self, Terrain},
 };
 use crabgen_scheduler::{Cancellation, Job, Outcome, Pool};
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, sync::Arc};
 
 /// Prepare the three inner rings through unzoomed biomes. Structure planning
 /// extends eight chunks beyond this working grid.
@@ -114,6 +115,11 @@ pub enum Error {
     /// Input too large or too close to the edge for all dependencies.
     #[error("trial needs at most 32 chunks per axis and room for all dependencies")]
     Bounds,
+    /// A streamed dimension needs space for its full support area.
+    #[error(
+        "streaming needs at most 128 chunks per axis and room for eleven support chunks per edge"
+    )]
+    StreamBounds,
     /// End generation failed.
     #[error(transparent)]
     End(#[from] crabgen_java_26_4::end::Error),
@@ -198,8 +204,10 @@ pub(crate) enum Compute<'a> {
     Shared(&'a crabgen_scheduler::team::Lane<'a>),
 }
 
+#[derive(Clone)]
 struct Grid {
-    footprint: Footprint,
+    footprint: Arc<Footprint>,
+    columns: bool,
     targets: ChunkPlan,
     first: [i32; 2],
     last: [i32; 2],
@@ -209,10 +217,14 @@ struct Grid {
 
 impl Grid {
     fn new(plan: &ChunkPlan) -> Result<Self, Error> {
+        Self::bounded(plan, LIMIT)
+    }
+
+    fn bounded(plan: &ChunkPlan, limit: i32) -> Result<Self, Error> {
         let first = [*plan.x().start() - HALO, *plan.z().start() - HALO];
         let last = [*plan.x().end() + HALO, *plan.z().end() + HALO];
         let side = |a: i32, b: i32| {
-            if a < -1_875_000 + 8 || b >= 1_875_000 - 8 || b - a >= LIMIT + 2 * HALO {
+            if a < -1_875_000 + 8 || b >= 1_875_000 - 8 || b - a >= limit + 2 * HALO {
                 return Err(Error::Bounds);
             }
             usize::try_from(b - a + 1).map_err(|_| Error::Bounds)
@@ -225,7 +237,8 @@ impl Grid {
             width,
             depth,
             targets: plan.clone(),
-            footprint: Footprint::new(plan)?,
+            footprint: Arc::new(Footprint::new(plan)?),
+            columns: false,
         })
     }
 
@@ -359,6 +372,12 @@ impl Grid {
         }
         let x = usize::try_from(x).map_err(|_| Error::Bounds)?;
         let z = usize::try_from(z).map_err(|_| Error::Bounds)?;
+        if self.columns {
+            let offset = (x - 1) * self.depth + z - 1;
+            return Ok(std::array::from_fn(|i| {
+                offset + (i % 3) * self.depth + i / 3
+            }));
+        }
         let offset = x - 1 + (z - 1) * self.width;
         Ok(std::array::from_fn(|i| offset + i % 3 + i / 3 * self.width))
     }
