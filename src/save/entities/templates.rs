@@ -1,6 +1,7 @@
 //! Entity conversion after a template or ocean ruin marker has placed its mobs.
 
 use super::{Compound, Entity, Error, Mob, Tag, TagType};
+use crabgen_java_26_4::spawn_traits::Difficulty;
 use crabgen_java_26_4::template_entities::{Drowned, Weapon};
 use crabgen_worldgen::random::{LegacyRandom, RandomSource};
 use sha2::{Digest, Sha256};
@@ -16,6 +17,8 @@ pub struct DrownedAttributes {
     pub reinforcements: f64,
     /// Additive knockback resistance modifier.
     pub knockback: f64,
+    /// Optional additive reinforcement and multiplied-total health bonuses.
+    pub leader: Option<[f64; 2]>,
 }
 
 impl DrownedAttributes {
@@ -23,22 +26,30 @@ impl DrownedAttributes {
     /// `Zombie.handleAttributes` for a new normal world.
     #[must_use]
     pub fn draw(source: &mut impl RandomSource) -> Self {
+        Self::draw_at(source, Difficulty::default())
+    }
+
+    /// Draw private bonuses for a zombie on a fresh first day.
+    #[must_use]
+    pub fn draw_at(source: &mut impl RandomSource, difficulty: Difficulty) -> Self {
         let reinforcements = source.next_double() * f64::from(0.1_f32);
         let knockback = source.next_double() * f64::from(0.05_f32);
-        // Both chances are zero at the initial difficulty. Java still draws.
+        // The first-day multiplier is too low for the extra follow-range bonus.
         source.next_double();
-        source.next_float();
+        let leader = (source.next_float() < difficulty.multiplier() * 0.05).then(|| {
+            [
+                source.next_double() * 0.25 + 0.5,
+                source.next_double() * 3.0 + 1.0,
+            ]
+        });
         Self {
             reinforcements,
             knockback,
+            leader,
         }
     }
 
-    fn stable(uuid: [i32; 4]) -> Self {
-        Self::stable_for(b"CrabGen/drowned/v1\0", uuid)
-    }
-
-    pub(super) fn stable_for(namespace: &[u8], uuid: [i32; 4]) -> Self {
+    pub(super) fn stable_for(namespace: &[u8], uuid: [i32; 4], difficulty: Difficulty) -> Self {
         let mut hash = Sha256::new();
         hash.update(namespace);
         for word in uuid {
@@ -46,7 +57,7 @@ impl DrownedAttributes {
         }
         let bytes: [u8; 32] = hash.finalize().into();
         let seed = i64::from_be_bytes(bytes.as_chunks::<8>().0[0]);
-        Self::draw(&mut LegacyRandom::new(seed))
+        Self::draw_at(&mut LegacyRandom::new(seed), difficulty)
     }
 }
 
@@ -137,12 +148,16 @@ impl Entity<'static> {
 
     /// Build a persistent ocean ruin drowned after its first load. Use
     /// UUID-derived private bonuses so fresh results are reproducible.
+    /// For a jockey, the supplied UUID belongs to the passenger and the
+    /// returned root is its chicken or zombie nautilus.
     ///
     /// # Errors
     ///
     /// Rejects nonfinite spawn traits.
     pub fn drowned(at: [i32; 3], uuid: [i32; 4], profile: Drowned) -> Result<Self, Error> {
-        Self::drowned_with(at, uuid, profile, DrownedAttributes::stable(uuid))
+        let private =
+            DrownedAttributes::stable_for(b"CrabGen/drowned/v1\0", uuid, profile.zombie.difficulty);
+        Self::drowned_with(at, uuid, profile, private)
     }
 
     /// As [`Self::drowned`] with explicit entity-private bonuses.
@@ -162,45 +177,66 @@ impl Entity<'static> {
             follow_range: 35.0,
             traits: profile.traits,
             persistent: true,
-            can_pick_up_loot: false,
+            can_pick_up_loot: profile.zombie.can_pick_up_loot,
         }
         .fields()?;
-        let Some(Tag::List(_, attributes)) = fields.get_mut("attributes") else {
-            return Err(Error::Mob("attributes"));
-        };
-        zombie_attributes(attributes, private)?;
         fields.extend([
             ("IsBaby".into(), Tag::Byte(i8::from(profile.baby))),
-            ("CanBreakDoors".into(), Tag::Byte(0)),
+            (
+                "CanBreakDoors".into(),
+                Tag::Byte(i8::from(profile.zombie.can_break_doors)),
+            ),
             ("FreezingTime".into(), Tag::Int(-1)),
             ("FrostbiteConversionTime".into(), Tag::Int(-1)),
         ]);
-        let mut equipment = Compound::new();
-        if let Some(weapon) = profile.weapon {
-            let item = match weapon {
-                Weapon::FishingRod => "minecraft:fishing_rod",
-                Weapon::Trident => "minecraft:trident",
-            };
-            equipment.insert("mainhand".into(), stack(item));
+        let mount = profile.zombie.mount;
+        if matches!(
+            mount,
+            Some(crabgen_java_26_4::template_entities::Mount::Chicken { .. })
+        ) {
+            super::riders::chicken_snapshot(&mut fields)?;
+        } else {
+            zombie_attributes(&mut fields, private)?;
+            drowned_equipment(&mut fields, profile)?;
         }
-        if profile.shell {
-            equipment.insert("offhand".into(), stack("minecraft:nautilus_shell"));
-            fields.insert(
-                "drop_chances".into(),
-                Tag::Compound(Compound::from([("offhand".into(), Tag::Float(2.0))])),
-            );
-        }
-        if !equipment.is_empty() {
-            fields.insert("equipment".into(), Tag::Compound(equipment));
-        }
-        Ok(Self {
-            id: DROWNED,
-            uuid,
-            position: [x + 0.5, y, z + 0.5],
-            rotation: [0.0; 2],
-            fields,
-        })
+        super::riders::finish(
+            Self {
+                id: DROWNED,
+                uuid,
+                position: [x + 0.5, y, z + 0.5],
+                rotation: [0.0; 2],
+                fields,
+            },
+            mount,
+        )
     }
+}
+
+fn drowned_equipment(fields: &mut Compound, profile: Drowned) -> Result<(), Error> {
+    let mut equipment = Compound::new();
+    if let Some(weapon) = profile.weapon {
+        let item = match weapon {
+            Weapon::FishingRod => "minecraft:fishing_rod",
+            Weapon::Trident => "minecraft:trident",
+        };
+        equipment.insert("mainhand".into(), stack(item));
+    }
+    profile
+        .zombie
+        .enchantments
+        .apply(&mut equipment)
+        .ok_or(Error::Template("drowned equipment"))?;
+    if profile.shell {
+        equipment.insert("offhand".into(), stack("minecraft:nautilus_shell"));
+        fields.insert(
+            "drop_chances".into(),
+            Tag::Compound(Compound::from([("offhand".into(), Tag::Float(2.0))])),
+        );
+    }
+    if !equipment.is_empty() {
+        fields.insert("equipment".into(), Tag::Compound(equipment));
+    }
+    Ok(())
 }
 
 pub(super) fn stack(id: &str) -> Tag {
@@ -211,9 +247,12 @@ pub(super) fn stack(id: &str) -> Tag {
 }
 
 pub(super) fn zombie_attributes(
-    entries: &mut Vec<Tag>,
+    fields: &mut Compound,
     private: DrownedAttributes,
 ) -> Result<(), Error> {
+    let Some(Tag::List(_, entries)) = fields.get_mut("attributes") else {
+        return Err(Error::Mob("attributes"));
+    };
     if !(0.0..f64::from(0.1_f32)).contains(&private.reinforcements)
         || !(0.0..f64::from(0.05_f32)).contains(&private.knockback)
     {
@@ -238,19 +277,48 @@ pub(super) fn zombie_attributes(
         "modifiers".into(),
         Tag::List(TagType::Compound, vec![modifier]),
     );
-    entries.insert(
-        0,
-        Tag::Compound(base(
-            "minecraft:spawn_reinforcements",
-            private.reinforcements,
-        )),
-    );
+    let mut rate = base("minecraft:spawn_reinforcements", private.reinforcements);
+    if let Some([reinforce, health]) = private.leader {
+        if !(0.5..0.75).contains(&reinforce) || !(1.0..4.0).contains(&health) {
+            return Err(Error::Mob("leader bonus"));
+        }
+        let modifiers = |value, operation: &str| {
+            Tag::List(
+                TagType::Compound,
+                vec![Tag::Compound(Compound::from([
+                    (
+                        "id".into(),
+                        Tag::String("minecraft:leader_zombie_bonus".into()),
+                    ),
+                    ("amount".into(), Tag::Double(value)),
+                    ("operation".into(), Tag::String(operation.into())),
+                ]))],
+            )
+        };
+        rate.insert("modifiers".into(), modifiers(reinforce, "add_value"));
+        let mut maximum = base("minecraft:max_health", 20.);
+        maximum.insert(
+            "modifiers".into(),
+            modifiers(health, "add_multiplied_total"),
+        );
+        entries.push(Tag::Compound(maximum));
+    }
+    entries.insert(0, Tag::Compound(rate));
     entries.push(Tag::Compound(knockback));
     // Loading a saved zombie touches the speed attribute even for adults.
     entries.push(Tag::Compound(base(
         "minecraft:movement_speed",
         f64::from(0.23_f32),
     )));
+    if let Some([_, health]) = private.leader {
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "Java stores the final health as a float"
+        )]
+        let value = (20.0 * (1. + health)) as f32;
+        fields.insert("Health".into(), Tag::Float(value));
+        fields.insert("CanBreakDoors".into(), Tag::Byte(1));
+    }
     Ok(())
 }
 

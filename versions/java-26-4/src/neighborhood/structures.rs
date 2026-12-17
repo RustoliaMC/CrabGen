@@ -6,6 +6,7 @@ use crate::{
     mineshaft_blocks::{self, Effect, MineshaftBlocks, Progress},
     monument_blocks::{self, MonumentBlocks},
     rooms,
+    spawn_traits::Difficulty,
     stronghold_blocks::{self, StrongholdBlocks},
     structures::Tile,
     terrain::Terrain,
@@ -60,6 +61,7 @@ pub struct StructurePass<'a> {
     stronghold_progress: stronghold_blocks::Progress,
     progress: Progress,
     templates: Option<Templates>,
+    difficulty: Difficulty,
     missing: BTreeSet<String>,
 }
 
@@ -84,6 +86,7 @@ impl<'a> StructurePass<'a> {
             stronghold_progress: stronghold_blocks::Progress::default(),
             progress: Progress::default(),
             templates: None,
+            difficulty: Difficulty::default(),
             missing: BTreeSet::new(),
         })
     }
@@ -136,8 +139,21 @@ impl<'a> StructurePass<'a> {
                 tile: self.tile.seed(),
             });
         }
-        self.templates = Some(Templates::new(data, terrain)?);
+        let mut templates = Templates::new(data, terrain)?;
+        templates.set_difficulty(self.difficulty);
+        self.templates = Some(templates);
         Ok(self)
+    }
+
+    /// Configure initial resident creation and equipment before traversing the tile.
+    /// The default is normal. This setting also applies to subsequently loaded templates.
+    #[must_use]
+    pub fn with_difficulty(mut self, difficulty: Difficulty) -> Self {
+        self.difficulty = difficulty;
+        if let Some(templates) = &mut self.templates {
+            templates.set_difficulty(difficulty);
+        }
+        self
     }
 
     /// Structure families with linked starts that did not receive a placement.
@@ -237,7 +253,9 @@ impl<'a> StructurePass<'a> {
                     .monuments
                     .as_ref()
                     .ok_or(Error::Registry("monument"))?
-                    .place_with(world, chunk, start, random, monument_effect)?,
+                    .place_with(world, chunk, start, random, |world, event| {
+                        monument_effect(world, event, self.difficulty)
+                    })?,
                 _ => self
                     .templates
                     .as_mut()
@@ -291,6 +309,7 @@ fn stronghold_effect(
 fn monument_effect(
     world: &mut Window<'_>,
     effect: monument_blocks::Effect,
+    difficulty: Difficulty,
 ) -> Result<(), monument_blocks::Error> {
     use crate::deposits::{DepositWorld, Fluid};
     use monument_blocks::{Effect, Error};
@@ -298,6 +317,7 @@ fn monument_effect(
         Effect::WaterTick(at) => world
             .schedule_fluid_tick(at, Fluid::Water, 0)
             .map_err(|_| Error::Effect(at)),
+        Effect::ElderGuardian(_) if !difficulty.allows("minecraft:elder_guardian") => Ok(()),
         Effect::ElderGuardian(at) => {
             let index = world.index(at[0], at[2]).ok_or(Error::Effect(at))?;
             let traits = crate::spawn_traits::SpawnTraits::draw(&mut world.region);

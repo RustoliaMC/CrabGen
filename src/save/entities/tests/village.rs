@@ -2,7 +2,7 @@ use super::*;
 use crate::save::entities::village::village;
 use crabgen_data::{DataPack, blocks::BlockRegistry};
 use crabgen_java_26_4::{
-    template_entities::{self, VillageRules},
+    template_entities::VillageRules,
     templates::{Template, Transform},
 };
 use crabgen_worldgen::random::{RandomSource, Xoroshiro};
@@ -34,6 +34,7 @@ fn private(saved: &Compound) -> DrownedAttributes {
     DrownedAttributes {
         reinforcements,
         knockback,
+        leader: None,
     }
 }
 
@@ -56,7 +57,6 @@ fn reload_village_pool_entities_with_live_region_draws() {
             let template = Template::load(&data, &blocks, name).unwrap();
             assert_eq!(template.entities().len(), mobs.len());
             let mut region = Xoroshiro::new(row["seed"].as_long().unwrap());
-            let mut mounted = false;
             for (raw, mob) in template.entities().iter().zip(mobs) {
                 let transform = Transform {
                     origin: [-24, 36, 67],
@@ -76,15 +76,13 @@ fn reload_village_pool_entities_with_live_region_draws() {
                 let result =
                     rules.resident(source, finalize, "minecraft:snowy_plains", &mut region);
                 let record = mob.as_compound().unwrap();
+                let resident = result.unwrap();
                 if let Some(vehicle) = record.get("vehicle") {
-                    assert!(
-                        matches!(result,Err(template_entities::Error::Vehicle(id)) if Some(id)==vehicle.as_str())
-                    );
+                    let entity = Entity::village(&resident, [0; 4]).unwrap();
+                    assert_eq!(Some(entity.id), vehicle.as_str());
                     totals[2] += 1;
-                    mounted = true;
                     continue;
                 }
-                let resident = result.unwrap();
                 let saved = record["saved"].as_compound().unwrap();
                 let Tag::IntArray(words) = &saved["UUID"] else {
                     panic!("uuid")
@@ -101,9 +99,7 @@ fn reload_village_pool_entities_with_live_region_draws() {
                 super::placed::compare([x >> 4, z >> 4], entity, saved);
                 totals[index] += 1;
             }
-            if !mounted {
-                assert_eq!(region.next_long(), row["next"].as_long().unwrap(), "{name}");
-            }
+            assert_eq!(region.next_long(), row["next"].as_long().unwrap(), "{name}");
         }
     }
     assert_eq!(totals, [54, 70, 1]);

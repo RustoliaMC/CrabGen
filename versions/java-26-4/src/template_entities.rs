@@ -1,6 +1,8 @@
 //! Stock 26.4 template entity payloads at placement time.
 
 mod mansion;
+mod riders;
+pub use riders::{Mount, RiderRules};
 mod settlement;
 #[cfg(test)]
 mod tests;
@@ -9,7 +11,7 @@ mod village;
 pub(crate) use village::position as placement_position;
 pub use village::{Resident, VillageProfile, VillageRules};
 
-use crate::spawn_traits::SpawnTraits;
+use crate::spawn_traits::{Armor, Difficulty, Enchantments, SpawnTraits};
 use crabgen_data::blocks::{BlockRegistry, StateId};
 use crabgen_nbt::{Compound, Tag, TagType};
 use crabgen_worldgen::random::{InvalidBound, RandomSource};
@@ -36,9 +38,6 @@ pub enum Error {
     /// Unsupported village pool species.
     #[error("unsupported village resident {0}")]
     Species(String),
-    /// A vehicle and passenger record are required.
-    #[error("unsupported zombie vehicle {0}")]
-    Vehicle(&'static str),
     /// The random source did not accept the equipment bound.
     #[error(transparent)]
     Random(#[from] InvalidBound),
@@ -241,7 +240,24 @@ pub enum Weapon {
     Trident,
 }
 
-/// Region-dependent part of a drowned spawn in a new normal world.
+/// Region-derived zombie attributes and equipment for newly placed residents.
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
+pub struct ZombieTraits {
+    /// Vehicle if the rider must be saved as a passenger.
+    pub mount: Option<Mount>,
+    /// The private entity stream can roll a leader bonus on hard difficulty.
+    pub difficulty: Difficulty,
+    /// May pick up equipment and items.
+    pub can_pick_up_loot: bool,
+    /// Can break doors before accounting for private leader bonuses.
+    pub can_break_doors: bool,
+    /// Zombie villagers can spawn in armor.
+    pub armor: Option<Armor>,
+    /// Upgrades for any equipped items.
+    pub enchantments: Enchantments,
+}
+
+/// Region-dependent part of a drowned spawn in a fresh world.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Drowned {
     /// Common mob follow-range bonus and hand preference.
@@ -252,6 +268,8 @@ pub struct Drowned {
     pub weapon: Option<Weapon>,
     /// Whether the off hand holds a guaranteed-drop nautilus shell.
     pub shell: bool,
+    /// Difficulty-dependent spawn settings.
+    pub zombie: ZombieTraits,
 }
 
 impl Drowned {
@@ -262,41 +280,86 @@ impl Drowned {
     ///
     /// # Errors
     ///
-    /// Stop the placement on a rejected draw or an unsupported jockey.
+    /// Stop the placement on a rejected draw.
     /// After a failure the stream must not be reused.
     pub fn draw(region: &mut impl RandomSource) -> Result<Self, Error> {
+        Self::draw_at(region, Difficulty::default())
+    }
+
+    /// Finalize a drowned in a temperate ocean. To use the actual marker
+    /// biome and river exclusions, call [`RiderRules::drowned`].
+    ///
+    /// # Errors
+    /// Rejects a disallowed difficulty or failed draws.
+    pub fn draw_at(region: &mut impl RandomSource, difficulty: Difficulty) -> Result<Self, Error> {
+        Self::draw_in(region, difficulty, riders::Habitat::OCEAN)
+    }
+
+    fn draw_in(
+        region: &mut impl RandomSource,
+        difficulty: Difficulty,
+        habitat: riders::Habitat,
+    ) -> Result<Self, Error> {
+        if !difficulty.allows("minecraft:drowned") {
+            return Err(Error::Field("peaceful drowned"));
+        }
         let traits = SpawnTraits::draw(region);
-        let baby = zombie_baby(region)?;
+        let (baby, mut zombie) = zombie_rolls(region, difficulty, habitat.farm)?;
         let weapon = if f64::from(region.next_float()) > 0.9 {
             let item = if region.next_int_bound(16)? < 10 {
                 Weapon::Trident
             } else {
                 Weapon::FishingRod
             };
-            region.next_float(); // Enchantment chance is zero, but only drawn with an item.
             Some(item)
         } else {
             None
         };
+        let hand = weapon.map(|item| match item {
+            Weapon::Trident => "minecraft:trident",
+            Weapon::FishingRod => "minecraft:fishing_rod",
+        });
+        zombie.enchantments = Enchantments::draw(difficulty, hand, None, region)?;
         let shell = region.next_float() < 0.03;
-        if weapon == Some(Weapon::Trident) && region.next_float() < 0.5 && !baby {
-            return Err(Error::Vehicle("minecraft:zombie_nautilus"));
+        if weapon == Some(Weapon::Trident) && region.next_float() < 0.5 && !baby && !habitat.river {
+            zombie.mount = Some(Mount::nautilus(habitat.coral, region)?);
         }
         Ok(Self {
             traits,
             baby,
             weapon,
             shell,
+            zombie,
         })
     }
 }
 
-fn zombie_baby(region: &mut impl RandomSource) -> Result<bool, Error> {
-    region.next_float(); // Pick-up chance is zero at this difficulty.
+fn zombie_rolls(
+    region: &mut impl RandomSource,
+    difficulty: Difficulty,
+    farm: &'static str,
+) -> Result<(bool, ZombieTraits), Error> {
+    let can_pick_up_loot = region.next_float() < 0.55 * difficulty.multiplier();
     let baby = region.next_float() < 0.05;
-    if baby && f64::from(region.next_float()) >= 0.05 && f64::from(region.next_float()) < 0.05 {
-        return Err(Error::Vehicle("minecraft:chicken"));
-    }
-    region.next_float(); // Door breaking is disabled.
-    Ok(baby)
+    // WorldGenRegion returns no existing chickens. Only a failed search
+    // chance reaches the second draw for a newly created chicken.
+    let mount = if baby
+        && f64::from(region.next_float()) >= 0.05
+        && f64::from(region.next_float()) < 0.05
+    {
+        Some(Mount::chicken(farm, region)?)
+    } else {
+        None
+    };
+    let can_break_doors = region.next_float() < 0.1 * difficulty.multiplier();
+    Ok((
+        baby,
+        ZombieTraits {
+            mount,
+            difficulty,
+            can_pick_up_loot,
+            can_break_doors,
+            ..ZombieTraits::default()
+        },
+    ))
 }

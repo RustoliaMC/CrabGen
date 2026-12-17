@@ -1,5 +1,9 @@
-//! Region draws for fresh 26.4 bastion residents at normal difficulty.
-use crate::{spawn_traits::SpawnTraits, template_blocks::Error, template_entities};
+//! Region draws for fresh 26.4 bastion residents.
+use crate::{
+    spawn_traits::{Armor, Difficulty, Enchantments, SpawnTraits},
+    template_blocks::Error,
+    template_entities,
+};
 use crabgen_nbt::{Compound, Tag};
 use crabgen_worldgen::random::{LegacyRandom, PositionalRandom, RandomSource};
 
@@ -25,6 +29,8 @@ pub enum Profile {
         cooldown: i32,
         /// Golden armor equipped at head, chest, legs and feet.
         armor: [bool; 4],
+        /// Enchantment components for the weapon and any equipped armor.
+        enchantments: Enchantments,
     },
     /// A brute remembers its floored position as its Nether home.
     Brute,
@@ -67,6 +73,18 @@ impl Resident {
     ///
     /// Rejects unsupported template residents or malformed equipment and poses.
     pub fn finalize(nbt: &Compound, region: &mut impl RandomSource) -> Result<Self, Error> {
+        Self::finalize_at(nbt, region, Difficulty::default())
+    }
+
+    /// Finalize a permitted entity at the specified fresh-world difficulty.
+    ///
+    /// # Errors
+    /// Returns an error for malformed templates or a rejected species.
+    pub fn finalize_at(
+        nbt: &Compound,
+        region: &mut impl RandomSource,
+        difficulty: Difficulty,
+    ) -> Result<Self, Error> {
         let at = template_entities::placement_position(nbt)?;
         let Some([Tag::Double(x), Tag::Double(y), Tag::Double(z)]) =
             nbt.get("Pos").and_then(Tag::as_list)
@@ -78,7 +96,8 @@ impl Resident {
             return Err(Error::Field("Rotation"));
         };
         let profile = match nbt.get("id").and_then(Tag::as_str) {
-            Some("minecraft:piglin") => piglin(nbt, region)?,
+            Some(id) if !difficulty.allows(id) => return Err(Error::Field("peaceful resident")),
+            Some("minecraft:piglin") => piglin(nbt, region, difficulty)?,
             Some("minecraft:piglin_brute") => Profile::Brute,
             Some("minecraft:hoglin") => Profile::Hoglin {
                 baby: region.next_float() < 0.2,
@@ -95,7 +114,11 @@ impl Resident {
     }
 }
 
-fn piglin(nbt: &Compound, region: &mut impl RandomSource) -> Result<Profile, Error> {
+fn piglin(
+    nbt: &Compound,
+    region: &mut impl RandomSource,
+    difficulty: Difficulty,
+) -> Result<Profile, Error> {
     let weapon = nbt
         .get("equipment")
         .and_then(Tag::as_compound)
@@ -110,17 +133,11 @@ fn piglin(nbt: &Compound, region: &mut impl RandomSource) -> Result<Profile, Err
     };
     let cooldown = 600 + region.next_int_bound(1801)?;
     let armor = std::array::from_fn(|_| region.next_float() < 0.1);
-    // Initial normal difficulty gives zero enchantment probability.
-    // The stock check still consumes one draw per equipped slot.
-    region.next_float();
-    for worn in armor {
-        if worn {
-            region.next_float();
-        }
-    }
+    let enchantments = Enchantments::draw(difficulty, weapon, Some(Armor::gold(armor)), region)?;
     Ok(Profile::Piglin {
         crossbow,
         cooldown,
         armor,
+        enchantments,
     })
 }

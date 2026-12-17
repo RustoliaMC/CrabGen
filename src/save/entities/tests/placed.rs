@@ -1,4 +1,6 @@
 //! Entity and block-entity NBT from actual 26.4 template placement.
+mod difficulty;
+mod riders;
 use super::*;
 use crabgen_data::{
     DataPack,
@@ -187,14 +189,7 @@ fn stock_drowned_after_load() {
         let seed = fields["seed"].as_long().unwrap();
         let mut region = Xoroshiro::new(seed);
         let mut private = LegacyRandom::new(!seed);
-        let result = Drowned::draw(&mut region);
-        if let Some(vehicle) = fields.get("vehicle") {
-            let id = vehicle.as_compound().unwrap()["id"].as_str().unwrap();
-            assert!(matches!(result,Err(template_entities::Error::Vehicle(found)) if id==found));
-            *vehicles.entry(id).or_insert(0) += 1;
-            continue;
-        }
-        let profile = result.unwrap();
+        let profile = Drowned::draw(&mut region).unwrap();
         assert_eq!(
             region.next_long(),
             fields["next"].as_long().unwrap(),
@@ -206,6 +201,12 @@ fn stock_drowned_after_load() {
             fields["private_next"].as_long().unwrap(),
             "entity seed {seed}"
         );
+        if let Some(vehicle) = fields.get("vehicle") {
+            let id = vehicle.as_compound().unwrap()["id"].as_str().unwrap();
+            assert_eq!(profile.zombie.mount.unwrap().id(), id);
+            *vehicles.entry(id).or_insert(0) += 1;
+            continue;
+        }
         let saved = fields["mob"].as_compound().unwrap();
         let drowned = Entity::drowned_with([-4, 26, 11], uuid(saved), profile, bonuses).unwrap();
         compare([-1, 0], drowned, saved);
@@ -223,6 +224,7 @@ fn drowned_shell_equipment_and_private_randomness() {
         baby: true,
         weapon: Some(Weapon::FishingRod),
         shell: true,
+        zombie: crabgen_java_26_4::template_entities::ZombieTraits::default(),
     };
     let build = |uuid| Entity::drowned(BLOCK, uuid, drowned).unwrap();
     let entity = build([7; 4]);
@@ -279,6 +281,7 @@ fn saved_drowned_private_attribute_boundary() {
                     }
                 };
                 let private = DrownedAttributes {
+                    leader: None,
                     reinforcements: number(&attr("minecraft:spawn_reinforcements")["base"]),
                     knockback: number(
                         &attr("minecraft:knockback_resistance")["modifiers"]

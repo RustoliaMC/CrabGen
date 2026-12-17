@@ -65,7 +65,7 @@ pub fn entities(seed: i64, residents: &[Resident]) -> Result<Vec<Entity<'static>
 // Both constructor timers draw 6000 + nextInt(6000) from an entity's
 // private source. Derive a stable replacement without advancing either
 // the region or the initial population placement stream.
-fn timer(uuid: [i32; 4]) -> Tag {
+pub(super) fn timer(uuid: [i32; 4]) -> Tag {
     Tag::Int(6000 + uuid[3].rem_euclid(6000))
 }
 

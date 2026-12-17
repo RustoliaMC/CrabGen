@@ -318,7 +318,7 @@ impl Request {
                 let plan = area.plan()?;
                 let report = match decorated::generate_dimension(
                     data,
-                    settings,
+                    (settings, self.options.difficulty),
                     dimension,
                     &plan,
                     &mut pool,

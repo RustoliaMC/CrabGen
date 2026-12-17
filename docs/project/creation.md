@@ -205,7 +205,8 @@ The Nether origin includes differences in crimson vegetation and scheduled
 work. Of 47 changed blocks near the bastion, 44 swapped blackstone and magma
 blocks. All 22 piglins and 14 brutes matched by type, position and fields
 apart from UUID. At the End city, the item frame and 18 shulkers matched
-apart from UUID and shulker yaw. Seven chunks had different block entity
+apart from UUID and shulker yaw. A [controlled probe](end-city-blocks.md)
+reproduced all 18 tags with matching private randomness. Seven chunks had different block entity
 list order. Eight city chunks and one End origin chunk differed in sky
 light. See [light history](light.md) for a stock reproduction of the spike
 case. These differences remain in the reports.
@@ -247,8 +248,9 @@ any configured border must contain the spawn block.
 
 The initial creature planner checks the border where the stock spawn
 predicate requires it. The rule `spawn_mobs=false` skips initial creature
-groups. It does not remove structure inhabitants. Further checks are
-needed for difficulty-specific equipment and spawn restrictions.
+groups. It does not remove structure inhabitants. [Structure inhabitants](difficulty.md)
+use the selected difficulty before placement, including Peaceful eligibility
+and Hard equipment rolls. Each world in a batch uses its own setting.
 A dedicated server may override saved gameplay settings at startup.
 
 The following commands exercise the creative case
@@ -272,3 +274,30 @@ all blocks, biomes, chest payload, global spawn, mode, difficulty,
 commands, rules, borders and generation settings were retained. Vanilla
 rewrote skylight and other section data in one hardcore chunk. These
 checks do not exercise player joins or opening the chest.
+
+### Bastion residents at Peaceful and Hard
+
+Run the following from the same setup as the multi-dimension trial.
+Use `--accept-eula` only if you accept the Minecraft EULA.
+
+```sh
+python test/vanilla/vanilla.py --out test/runs/bastion-peaceful --compare --dimension nether --difficulty peaceful --seed 12345 --side 128 --center -1536 96 --processors 2 --modes frozen --accept-eula
+python test/vanilla/vanilla.py --out test/runs/bastion-hard --compare --dimension nether --difficulty hard --seed 12345 --side 128 --center -1536 96 --processors 2 --modes frozen --accept-eula
+crabgen batch --threads 3 --jobs 2 --writers 1 -- create test/runs/decorated-dev/cli-13-peaceful 256 --seed 12345 --nether 128 -1536 96 --difficulty peaceful --data test/runs/data-dev/26.4 --threads 2 --next create test/runs/decorated-dev/cli-13-hard 256 --seed 12345 --nether 128 -1536 96 --difficulty hard --data test/runs/data-dev/26.4 --threads 2
+python test/vanilla/check_decorated.py test/runs/decorated-dev/cli-13-peaceful test/runs/bastion-peaceful/01-frozen/world --offline-plan test/runs/bastion-peaceful/plan.json
+python test/vanilla/check_decorated.py test/runs/decorated-dev/cli-13-hard test/runs/bastion-hard/01-frozen/world --offline-plan test/runs/bastion-hard/plan.json
+```
+
+Both unmodified servers advanced zero game ticks during the timed commands.
+The following table covers all 64 selected Nether chunks before activation.
+
+| Difficulty | Piglins | Brutes | Residents matching by position and every field except UUID | Block differences |
+|---|---:|---:|---:|---:|
+| Peaceful | 22 | 0 | 22 of 22 | 45 |
+| Hard | 22 | 14 | 36 of 36 | 47 |
+
+Each comparison matched nine block entities at shared positions. Seven
+chunks in each case differed in block states and block lighting. Other
+differences included scheduled fluids, post-processing, timestamps and
+UUIDs. An additional default Easy creation matched all 16 files from the
+earlier standalone bastion save byte for byte.

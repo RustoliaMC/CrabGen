@@ -6,6 +6,7 @@ without starting Java. For current Rust checks see [density and saved
 biomes](density-26.4.md), [terrain with carving](terrain-26.4.md),
 [heightmaps](heightmaps.md), [aquifers](aquifers.md), [ore veins](veins.md),
 [block states](../../crates/crabgen-data/BLOCKS.md),
+[private shulker draws](end-city-blocks.md), [resident equipment at each difficulty](difficulty.md), [riders](riders.md),
 [metadata startup and reload](fresh-save.md), [Java writer exclusion](session.md)
 and [spawn selection](spawn.md). None of these checks
 establishes full save parity. For worker-count checks, see the
@@ -160,6 +161,7 @@ serial execution.
 | `--center 16384 16384` | X and Z in blocks, away from initial spawn |
 | `--side 512` | Full side length in blocks, matching the [Rust planner](../user-guide/README.md) |
 | `--dimension` | Select `overworld` (default), `nether` or `end`. Side and center are in the selected dimension's blocks. |
+| `--difficulty` | Set `peaceful`, `easy` (default), `normal` or `hard` before the server creates the level. The comparator checks the saved setting for plans containing this flag. |
 | `--preset` | Stock level type. Choose `normal` (default), `large_biomes`, `amplified` or `flat`. Use `--preset superflat` in CrabGen for the last one. |
 | `--modes normal frozen` | Example of a custom trial sequence |
 | `--compare` | Audit completed saves after all trials exit |

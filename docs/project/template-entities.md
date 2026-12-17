@@ -74,15 +74,12 @@ The loaded villager retains its trades with default values omitted.
 Both entities keep the stock attribute data. They skip ordinary mob
 finalization in these templates.
 
-At a `Drowned` marker call `Drowned::draw(&mut region)` on the same
-live region stream used for previous placements. Supply its result,
-position and [stable UUID](entities.md) to `Entity::drowned`. The normal
-fresh-world profile assumes zero special difficulty multiplier, deep
-ocean rules, no accessible chickens and no Halloween event. It accounts
-for the common spawn traits, baby roll, equipment, shell and conditional
-draws. Chicken and zombie nautilus mounts require passenger handling.
-Those branches return `Error::Vehicle` and the caller must abort the
-placement. The result cannot be saved as a lone drowned.
+At a permitted `Drowned` marker call `RiderRules::drowned` with the
+live region stream, initial difficulty and actual marker biome. Supply
+its result, position and [stable UUID](entities.md) to `Entity::drowned`.
+It accounts for the common spawn traits, baby roll, equipment, shell,
+conditional draws and [passenger trees](riders.md). The standalone
+`Drowned::draw` convenience uses normal difficulty and a temperate ocean.
 
 Stock uses an independently created entity random source for reinforcement
 chance and knockback. The two frozen pilot saves agree on the region traits
@@ -107,9 +104,9 @@ drowned before their final save. The probe rejects Halloween dates.
 The [Rust replay](../../src/save/entities/tests/placed.rs) matched all 16
 igloo block entities, eight resident entities, eight container cases and
 four subsequent chest loot assignments. Of 256 drowned controls, 250
-matched both streams' next long and all saved fields. The six unsupported
-cases were identified correctly, three each for chicken and zombie
-nautilus mounts. Neither frozen pilot nor the zero-origin square contained
+matched both streams' next long and all saved fields. The other six
+matched both streams and the vehicle type, three each for chicken and
+zombie nautilus mounts. Neither frozen pilot nor the zero-origin square contained
 a passenger record. Both pilot drowned records matched when supplied
 with their respective UUID and private bonuses.
 

@@ -53,7 +53,7 @@ struct Run<'a, 'w> {
 
 pub(crate) fn generate(
     data: &DataPack,
-    settings: WorldSettings,
+    (settings, difficulty): (WorldSettings, super::fresh::Difficulty),
     dimension: Dimension,
     plan: &ChunkPlan,
     pool: &mut Compute<'_>,
@@ -77,7 +77,13 @@ pub(crate) fn generate(
         }
         Dimension::Nether => {
             let source = crabgen_java_26_4::nether::Terrain::new(data, settings.seed)?;
-            let provider = underworld::Nether::new(data, &source, settings.structures, &run.grid)?;
+            let provider = underworld::Nether::new(
+                data,
+                &source,
+                settings.structures,
+                &run.grid,
+                super::resident_difficulty(difficulty),
+            )?;
             run.generate(provider, notify)
         }
         Dimension::Overworld => Err(Error::Incomplete("Overworld requires spawn selection")),

@@ -1,13 +1,12 @@
-//! Structure-pool resident finalization at initial normal difficulty.
+//! Structure-pool resident finalization before game ticks.
+use crate::spawn_traits::{Armor, Difficulty, Enchantments};
 
 use super::{Compound, Error, RandomSource, SpawnTraits, Tag};
 use crate::{
-    placement,
     population::Creature,
     population_rules::{Appearance, farm_profile},
 };
 use crabgen_data::DataPack;
-use std::collections::BTreeSet;
 
 #[cfg(test)]
 mod tests;
@@ -68,6 +67,8 @@ pub enum VillageProfile {
         baby: bool,
         /// Optional equipped iron tool or weapon.
         main_hand: Option<&'static str>,
+        /// Fresh zombie equipment and difficulty-dependent flags.
+        zombie: super::ZombieTraits,
     },
     /// Overwrite the template's original cat variant.
     Cat {
@@ -102,11 +103,18 @@ pub enum VillageProfile {
 /// Biome data shared by village placements on a fresh first day.
 #[derive(Debug)]
 pub struct VillageRules {
-    warm: BTreeSet<String>,
-    cold: BTreeSet<String>,
+    pub(crate) difficulty: crate::spawn_traits::Difficulty,
+    pub(crate) riders: super::RiderRules,
 }
 
 impl VillageRules {
+    /// Set the initial world difficulty for a standalone resident pass.
+    #[must_use]
+    pub fn with_difficulty(mut self, difficulty: Difficulty) -> Self {
+        self.difficulty = difficulty;
+        self
+    }
+
     /// Read the farm-animal biome selectors from the verified cache.
     ///
     /// # Errors
@@ -114,21 +122,21 @@ impl VillageRules {
     /// Returns a typed error for missing or invalid biome tags.
     pub fn load(data: &DataPack) -> Result<Self, Error> {
         Ok(Self {
-            warm: placement::biomes(data, "#minecraft:spawns_warm_variant_farm_animals")?,
-            cold: placement::biomes(data, "#minecraft:spawns_cold_variant_farm_animals")?,
+            difficulty: crate::spawn_traits::Difficulty::default(),
+            riders: super::RiderRules::load(data)?,
         })
     }
 
     /// Finalize one village or outpost `PoolEntity` inside the placement callback.
     /// Use the live region stream and biome at the actual entity position.
-    /// Assumes normal initial difficulty, a full moon outside witch huts,
+    /// Assumes a full moon outside witch huts,
     /// no Halloween event and no accessible chickens. Handle camp cushions
     /// separately. Discard the stream after any error.
     ///
     /// # Errors
     ///
     /// Rejects bad fields, unknown species, inconsistent finalization flags,
-    /// missing biome information and unsupported jockeys.
+    /// and missing biome information.
     pub fn resident(
         &self,
         nbt: Compound,
@@ -143,6 +151,9 @@ impl VillageRules {
             .ok_or(Error::Field("id"))?;
         if finalize == (id == "minecraft:armor_stand") {
             return Err(Error::Field("finalize"));
+        }
+        if !self.difficulty.allows(id) {
+            return Err(Error::Field("peaceful resident"));
         }
         // Cats and zombies do the species-specific rolls after common finalization.
         let mut rolls = None;
@@ -159,7 +170,10 @@ impl VillageRules {
             "minecraft:villager" => ("minecraft:villager", VillageProfile::Villager),
             "minecraft:zombie_villager" => {
                 rolls = Some(traits(&nbt, id, region)?);
-                ("minecraft:zombie_villager", zombie(region)?)
+                (
+                    "minecraft:zombie_villager",
+                    zombie(region, self.difficulty, self.riders.farm(biome)?)?,
+                )
             }
             "minecraft:cow" => self.animal(Creature::Cow, biome, region)?,
             "minecraft:pig" => self.animal(Creature::Pig, biome, region)?,
@@ -184,15 +198,7 @@ impl VillageRules {
         biome: &str,
         region: &mut impl RandomSource,
     ) -> Result<(&'static str, VillageProfile), Error> {
-        let farm = if self.cold.contains(biome) {
-            "minecraft:cold"
-        } else if self.warm.contains(biome) {
-            "minecraft:warm"
-        } else if biome.starts_with("minecraft:") {
-            "minecraft:temperate"
-        } else {
-            return Err(Error::Field("biome"));
-        };
+        let farm = self.riders.farm(biome)?;
         Ok((
             kind.id(),
             VillageProfile::Animal(farm_profile(kind, farm, region)?),
@@ -294,19 +300,32 @@ fn horse(region: &mut impl RandomSource) -> Result<VillageProfile, Error> {
     })
 }
 
-fn zombie(region: &mut impl RandomSource) -> Result<VillageProfile, Error> {
-    let baby = super::zombie_baby(region)?;
-    region.next_float(); // Empty armor slots, initial difficulty.
-    let main_hand = if region.next_float() < 0.01 {
+fn zombie(
+    region: &mut impl RandomSource,
+    difficulty: Difficulty,
+    farm: &'static str,
+) -> Result<VillageProfile, Error> {
+    let (baby, mut zombie) = super::zombie_rolls(region, difficulty, farm)?;
+    zombie.armor = Armor::draw(difficulty, region)?;
+    let probability = if difficulty == Difficulty::Hard {
+        0.05
+    } else {
+        0.01
+    };
+    let main_hand = if region.next_float() < probability {
         let item = match region.next_int_bound(6)? {
             0 => "minecraft:iron_sword",
             1 => "minecraft:iron_spear",
             _ => "minecraft:iron_shovel",
         };
-        region.next_float(); // Enchantment chance.
         Some(item)
     } else {
         None
     };
-    Ok(VillageProfile::Zombie { baby, main_hand })
+    zombie.enchantments = Enchantments::draw(difficulty, main_hand, zombie.armor, region)?;
+    Ok(VillageProfile::Zombie {
+        baby,
+        main_hand,
+        zombie,
+    })
 }

@@ -87,7 +87,10 @@ impl Entity<'static> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::save::entities::encode;
+    use crate::{
+        profile::Dimension,
+        save::entities::{encode, stable_uuid},
+    };
     use crabgen_nbt::{Limits, decode};
     use std::{env, fs};
 
@@ -107,6 +110,49 @@ mod tests {
             entities.push(Entity::elytra(at, facing, [word; 4]));
         }
         assert!(encode([-1; 2], entities).unwrap().is_some());
+    }
+
+    #[test]
+    fn controlled_yaw_at_seed_zero_city() {
+        // ShulkerVectors seeds the private source before the stock constructor draws yaw.
+        let at = [414, 129, -2028];
+        let uuid = stable_uuid(0, Dimension::End, at, "minecraft:shulker", 0);
+        let mob = Entity::shulker(at, uuid);
+        assert_eq!(mob.rotation.map(f32::to_bits), [0x42ae_95e3, 0]);
+    }
+
+    #[test]
+    #[ignore = "requires CRABGEN_SHULKERS from ShulkerVectors"]
+    fn controlled_shulker_constructors() {
+        let bytes = fs::read(env::var_os("CRABGEN_SHULKERS").unwrap()).unwrap();
+        let doc = decode(&bytes, Limits::default()).unwrap();
+        let rows = doc.root["rows"].as_list().unwrap();
+        assert_eq!(rows.len(), 104);
+        let mut varying_rotation = false;
+        let mut varying_uuid = false;
+        for row in rows {
+            let row = row.as_compound().unwrap();
+            let seed = row["seed"].as_long().unwrap();
+            let Tag::IntArray(at) = &row["at"] else {
+                panic!("marker")
+            };
+            let at = at.as_slice().try_into().unwrap();
+            let uuid = stable_uuid(seed, Dimension::End, at, "minecraft:shulker", 0);
+            let mob = Entity::shulker(at, uuid);
+            let chunk = [at[0].div_euclid(16), at[2].div_euclid(16)];
+            let actual = encode(chunk, vec![mob]).unwrap().unwrap();
+            let saved = &actual.root["Entities"].as_list().unwrap()[0];
+            assert_eq!(saved, &row["placed"], "{at:?}");
+            assert_eq!(saved, &row["saved"], "{at:?}");
+
+            // Two untouched constructors at each marker need not agree.
+            let first = row["first"].as_compound().unwrap();
+            let second = row["second"].as_compound().unwrap();
+            varying_rotation |= first["Rotation"] != second["Rotation"];
+            varying_uuid |= first["UUID"] != second["UUID"];
+        }
+        assert!(varying_rotation);
+        assert!(varying_uuid);
     }
 
     fn from_marker([code, x, y, z]: [i32; 4], saved: &Compound) -> Entity<'static> {

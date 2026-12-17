@@ -42,7 +42,8 @@ impl Entity<'static> {
                 crossbow,
                 cooldown,
                 armor,
-            } => piglin(&mut fields, crossbow, cooldown, armor)?,
+                enchantments,
+            } => piglin(&mut fields, crossbow, cooldown, armor, enchantments)?,
         }
         Ok(Self {
             id: resident.id(),
@@ -120,6 +121,7 @@ fn piglin(
     crossbow: bool,
     cooldown: i32,
     armor: [bool; 4],
+    enchantments: crabgen_java_26_4::spawn_traits::Enchantments,
 ) -> Result<(), Error> {
     if !(600..=2400).contains(&cooldown) {
         return Err(Error::Template("hunting cooldown"));
@@ -142,6 +144,9 @@ fn piglin(
             equipment.insert(slot.into(), item(id));
         }
     }
+    enchantments
+        .apply(&mut equipment)
+        .ok_or(Error::Template("piglin equipment"))?;
     fields.extend([
         ("equipment".into(), Tag::Compound(equipment)),
         ("IsBaby".into(), Tag::Byte(0)),

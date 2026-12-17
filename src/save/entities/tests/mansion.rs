@@ -49,7 +49,10 @@ fn mansion_resident_payloads_after_reload() {
                 let profile = match saved["id"].as_str().unwrap() {
                     "minecraft:evoker" => Resident::Evoker(traits),
                     "minecraft:allay" => Resident::Allay(traits),
-                    "minecraft:vindicator" => Resident::Vindicator(traits),
+                    "minecraft:vindicator" => Resident::Vindicator(
+                        traits,
+                        crabgen_java_26_4::spawn_traits::Enchantments::default(),
+                    ),
                     other => panic!("resident {other}"),
                 };
                 let entity =

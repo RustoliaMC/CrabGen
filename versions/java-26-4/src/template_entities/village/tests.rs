@@ -41,8 +41,8 @@ fn inherited_range_skips_only_the_bonus_draw() {
 #[test]
 fn unexpected_species_and_mismatched_finalize_fail_closed() {
     let rules = VillageRules {
-        warm: BTreeSet::new(),
-        cold: BTreeSet::new(),
+        difficulty: crate::spawn_traits::Difficulty::default(),
+        riders: crate::template_entities::RiderRules::default(),
     };
     for (id, finalize) in [
         ("minecraft:cow", false),

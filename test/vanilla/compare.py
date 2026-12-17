@@ -142,6 +142,10 @@ def compare(root):
     for name in trials:
         folder = root/name
         run = json.loads((folder/'run.json').read_text())
+        if 'difficulty' in plan:
+            level = nbtlib.load(folder/'world/level.dat')['Data']
+            if level['difficulty_settings']['difficulty'] != plan['difficulty']:
+                raise ValueError(f'Unexpected saved difficulty for {name}')
         settings = nbtlib.load(folder/'world/data/minecraft/world_gen_settings.dat')['data']
         if (settings['seed'] != plan['seed'] or not settings['generate_structures']
                 or overworld_preset(settings) != plan.get('preset', 'normal')):

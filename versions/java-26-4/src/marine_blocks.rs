@@ -96,6 +96,7 @@ impl Progress {
 /// Precomputed templates, marker positions, and material rules for one world.
 #[derive(Debug)]
 pub struct MarineBlocks {
+    pub(crate) difficulty: crate::spawn_traits::Difficulty,
     templates: BTreeMap<String, Resource>,
     ignore: Ignore,
     ice: BTreeSet<StateId>,
@@ -183,6 +184,7 @@ impl MarineBlocks {
             .map(|name| registry.default_state(&name).ok_or(Error::Field("ice")))
             .collect::<Result<_, _>>()?;
         Ok(Self {
+            difficulty: crate::spawn_traits::Difficulty::default(),
             templates,
             ignore,
             ice,
@@ -407,6 +409,7 @@ impl MarineBlocks {
                         },
                     )?;
                 }
+                Marker::Drowned if !self.difficulty.allows("minecraft:drowned") => (),
                 Marker::Drowned => {
                     sink(world, Effect::Drowned(at))?;
                     world.set_block(at, if at[1] > 63 { self.air } else { self.water })?;

@@ -49,12 +49,12 @@ Zombie villagers use UUID-derived private reinforcement and knockback
 values as described for [drowned](template-entities.md), with the hash
 domain `CrabGen/zombie_villager/v1` followed by one zero byte. Region
 draws still determine babies, handedness, follow range and equipment.
-A chicken mount returns `Error::Vehicle`. Stop on that error before
-publishing a chunk. Unknown profiles and extra template fields are also
-rejected.
+A [chicken jockey](riders.md) places the zombie villager in its
+mount's passenger list. Unknown profiles and extra template fields
+are rejected.
 
 These records model a full chunk immediately after loading. They assume
-normal initial difficulty, no existing chickens, no Halloween event and a
+the selected [difficulty](difficulty.md), no existing chickens, no Halloween event and a
 day-zero full moon outside witch huts. Earlier protochunk saves can differ.
 The stock placement probe saw cushion yaw of −450° become −90° at reload
 and one horse's health fall from 24 to its new maximum of 18. Establish
@@ -78,7 +78,7 @@ The village replay starts with the actual cached template inputs. All 54
 residents from the 483 village templates matched after reload. An extra
 64 cat cases covered all 11 variants. Six supported zombie villager
 controls matched, including juveniles and each iron weapon. One additional
-chicken jockey was rejected explicitly. Supported cases matched the next
+chicken jockey matched the expected mount. All cases matched the next
 region long at the end of each placement. The comparison supplies the
 reference UUID and the two private zombie bonuses, sorts attribute entries
 by ID and checks all other fields and list order. The world proxy uses

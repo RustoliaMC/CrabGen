@@ -35,7 +35,8 @@ fn stock_region_and_first_piglin() {
         Profile::Piglin {
             crossbow: true,
             cooldown: 623,
-            armor: [true, false, false, false]
+            armor: [true, false, false, false],
+            enchantments: crate::spawn_traits::Enchantments::default(),
         }
     );
     assert_eq!(resident.traits.bonus.to_bits(), 0x3faf_203b_5a16_a05f);
