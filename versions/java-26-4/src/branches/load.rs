@@ -98,6 +98,28 @@ impl Branches {
         }
         Ok(compiler.graph)
     }
+
+    /// Compile the ancient city pool's named sculk patch and overlay in
+    /// addition to the existing biome and optional settlement placements.
+    ///
+    /// # Errors
+    ///
+    /// Rejects a missing or unsupported city sculk pool or nested placement.
+    pub fn with_ancient_city(self, data: &DataPack, blocks: &BlockRegistry) -> Result<Self, Error> {
+        let mut compiler = Compiler {
+            data,
+            blocks,
+            graph: self,
+            active: BTreeSet::new(),
+        };
+        let pool = data.worldgen("template_pool", "minecraft:ancient_city/sculk")?;
+        let feature = &pool["elements"][0]["element"]["feature"];
+        if feature != "minecraft:sculk_patch_ancient_city" {
+            return Err(Error::Field("ancient city sculk pool"));
+        }
+        compiler.child(feature, "minecraft:ancient_city/sculk", "feature")?;
+        Ok(compiler.graph)
+    }
 }
 
 fn items(raw: &Value) -> Result<&[Value], Error> {

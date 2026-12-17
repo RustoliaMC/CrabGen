@@ -155,6 +155,23 @@ impl crate::simple_blocks::SimpleWorld for Window<'_> {
 }
 
 impl crate::trees::TreeWorld for Window<'_> {
+    fn pale_patch(
+        &mut self,
+        at: [i32; 3],
+        random: &mut crabgen_worldgen::random::WorldgenRandom<crabgen_worldgen::random::Xoroshiro>,
+    ) -> Result<(), crate::trees::Error> {
+        self.features
+            .place(
+                self,
+                super::dispatch::Handler::Lush,
+                "minecraft:pale_moss_patch",
+                at,
+                random,
+            )
+            .map(|_| ())
+            .map_err(|_| crate::trees::Error::PalePatch(at))
+    }
+
     fn set_tree_block(
         &mut self,
         at: [i32; 3],

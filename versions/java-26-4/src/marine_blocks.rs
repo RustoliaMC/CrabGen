@@ -24,7 +24,7 @@ use crabgen_data::{
 };
 use crabgen_nbt::{Compound, Tag};
 use crabgen_worldgen::random::{
-    LegacyRandom, PositionalRandom, RandomSource, WorldgenRandom, Xoroshiro, coordinate_seed,
+    LegacyRandom, RandomSource, WorldgenRandom, Xoroshiro, coordinate_seed,
 };
 use processors::Decay;
 use std::collections::{BTreeMap, BTreeSet};

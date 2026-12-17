@@ -8,7 +8,33 @@ use crate::{
 };
 use std::collections::BTreeSet;
 
+type ProbeResult = Result<bool, Box<dyn std::error::Error>>;
+
+struct Ground<'a> {
+    modifiers: &'a decoration::Modifiers,
+    branches: &'a Branches,
+    lush: crate::lush::Lush,
+    simple: simple_blocks::SimpleBlocks,
+}
+
+impl<'a> Ground<'a> {
+    fn new(
+        data: &DataPack,
+        blocks: &BlockRegistry,
+        modifiers: &'a decoration::Modifiers,
+        branches: &'a Branches,
+    ) -> Self {
+        Self {
+            modifiers,
+            branches,
+            lush: crate::lush::Lush::load(data, blocks, branches).unwrap(),
+            simple: simple_blocks::SimpleBlocks::load(data, blocks, branches).unwrap(),
+        }
+    }
+}
+
 struct Region<'a> {
+    ground: &'a Ground<'a>,
     blocks: &'a BlockRegistry,
     profile: u8,
     member: Option<&'a str>,
@@ -19,8 +45,15 @@ struct Region<'a> {
 }
 
 impl<'a> Region<'a> {
-    fn new(blocks: &'a BlockRegistry, profile: u8, origin: Pos, seed: i64) -> Self {
+    fn new(
+        blocks: &'a BlockRegistry,
+        profile: u8,
+        origin: Pos,
+        seed: i64,
+        ground: &'a Ground<'a>,
+    ) -> Self {
         Self {
+            ground,
             blocks,
             member: None,
             profile,
@@ -67,6 +100,12 @@ impl<'a> Region<'a> {
         let (x, y, z) = (x - ox, y - oy, z - oz);
         let r = x.abs().max(z.abs());
         match self.profile {
+            20 if y < 0 => "gravel",
+            21 if y < 0 => "sand",
+            14 if (-2..0).contains(&y) => "mud",
+            15 if (-10..0).contains(&y) => "water",
+            16 if (-3..0).contains(&y) => "muddy_mangrove_roots",
+            17 if (-20..0).contains(&y) => "air",
             2 if y < 0 => "stone",
             9 if (-2..0).contains(&y) && x.abs() + z.abs() > 2 => "air",
             10 if y < 0 => "podzol",
@@ -80,6 +119,10 @@ impl<'a> Region<'a> {
             8 if y == 1 && r == 1 => "stone",
             11 if (x, y, z) == (1, 4, 0) => "water",
             12 if y == 2 && r == 0 => "vine",
+            14 | 16 if y <= 1 => "water",
+            15 if y == 0 => "mangrove_roots",
+            18 if y == 0 && r < 2 => "moss_carpet",
+            19 if y == 3 => "stone",
             _ => "air",
         }
     }
@@ -150,6 +193,31 @@ impl DepositWorld for Region<'_> {
 }
 
 impl TreeWorld for Region<'_> {
+    fn pale_patch(&mut self, at: Pos, random: &mut Random) -> Result<(), Error> {
+        let ground = self.ground;
+        ground
+            .lush
+            .place(
+                self,
+                "minecraft:pale_moss_patch",
+                at,
+                random,
+                |world, child, pos, rng| -> ProbeResult {
+                    ground.branches.visit_placed(
+                        ground.modifiers,
+                        world,
+                        child,
+                        pos,
+                        rng,
+                        |world, leaf, p, rng| -> ProbeResult {
+                            Ok(ground.simple.place(world, leaf.id, p, rng)?)
+                        },
+                    )
+                },
+            )
+            .unwrap();
+        Ok(())
+    }
     fn set_tree_block(&mut self, at: Pos, id: StateId, flags: u8) -> Result<(), Error> {
         self.event("write", at, &format!(" {} {flags}", id.get()));
         self.overlay.insert(at, id);
@@ -174,12 +242,13 @@ fn replay(file: &str) -> ([usize; 7], usize) {
     let blocks = BlockRegistry::load(&data).unwrap();
     let modifiers = decoration::Modifiers::with_blocks(&data, &blocks).unwrap();
     let graph = Branches::load(&data, &blocks, &modifiers).unwrap();
-    let graph = if file == "birch.txt" {
+    let graph = if matches!(file, "birch.txt" | "pale.txt") {
         graph.with_settlement_placements(&data, &blocks).unwrap()
     } else {
         graph
     };
     let trees = Trees::load(&data, &blocks, &graph).unwrap();
+    let ground = Ground::new(&data, &blocks, &modifiers, &graph);
     let text = transcript(file);
     let mut rows = text.lines();
     let mut counts = [0; 7];
@@ -192,7 +261,7 @@ fn replay(file: &str) -> ([usize; 7], usize) {
         let seed: i64 = fields.next().unwrap().parse().unwrap();
         let origin = std::array::from_fn(|_| fields.next().unwrap().parse().unwrap());
         let mut random = Random::new(Xoroshiro::new(seed));
-        let mut world = Region::new(&blocks, profile, origin, seed);
+        let mut world = Region::new(&blocks, profile, origin, seed, &ground);
         assert!(trees.supports(id), "{header}");
         let placed = trees.place(&mut world, id, origin, &mut random).unwrap();
         counts[0] += 1;
@@ -310,14 +379,94 @@ fn stock_bamboo_chains() {
     );
 }
 
+#[test]
+#[ignore = "requires CRABGEN_DATA and CRABGEN_TREES from TreeVectors.java cherry"]
+fn stock_cherry() {
+    assert_eq!(
+        replay("cherry.txt"),
+        ([192, 181, 103_369, 65727, 18, 40, 0], 1)
+    );
+}
+
+#[test]
+#[ignore = "requires CRABGEN_DATA and CRABGEN_TREES from TreeVectors.java grove"]
+fn stock_grove_chains() {
+    assert_eq!(
+        chains("grove.txt", 1),
+        ([64, 64, 352_728, 278_319, 0, 72, 0], 1)
+    );
+}
+
+#[test]
+#[ignore = "requires CRABGEN_DATA and CRABGEN_TREES from TreeVectors.java poplar"]
+fn stock_poplar() {
+    assert_eq!(
+        replay("poplar.txt"),
+        ([512, 422, 155_549, 100_326, 131, 0, 0], 4)
+    );
+}
+
+#[test]
+#[ignore = "requires CRABGEN_DATA and CRABGEN_TREES from TreeVectors.java dappled"]
+fn stock_dappled_chains() {
+    assert_eq!(
+        chains("dappled.txt", 1),
+        ([64, 64, 162_186, 119_862, 0, 0, 6], 1)
+    );
+}
+
+#[test]
+#[ignore = "requires CRABGEN_DATA and CRABGEN_TREES from TreeVectors.java pale"]
+fn stock_pale() {
+    assert_eq!(replay("pale.txt"), ([256, 201, 88188, 39945, 169, 0, 0], 2));
+}
+
+#[test]
+#[ignore = "requires CRABGEN_DATA and CRABGEN_TREES from TreeVectors.java garden"]
+fn stock_garden_chains() {
+    assert_eq!(
+        chains("garden.txt", 1),
+        ([64, 64, 183_662, 98892, 0, 0, 0], 1)
+    );
+}
+
+#[test]
+#[ignore = "requires CRABGEN_DATA and CRABGEN_TREES from TreeVectors.java mangrove"]
+fn stock_mangrove() {
+    assert_eq!(
+        replay("mangrove.txt"),
+        ([384, 282, 292_211, 75649, 3424, 5, 0], 2)
+    );
+}
+
+#[test]
+#[ignore = "requires CRABGEN_DATA and CRABGEN_TREES from TreeVectors.java swamp"]
+fn stock_swamp_chains() {
+    assert_eq!(
+        chains("swamp.txt", 1),
+        ([64, 64, 1_901_659, 798_912, 0, 3, 0], 1)
+    );
+}
+
+#[test]
+#[ignore = "requires CRABGEN_DATA and CRABGEN_TREES from TreeVectors.java stalks"]
+fn stock_stalks() {
+    assert_eq!(replay("stalks.txt"), ([512, 380, 4067, 0, 0, 0, 0], 2));
+}
+
+#[test]
+#[ignore = "requires CRABGEN_DATA and CRABGEN_TREES from TreeVectors.java thicket"]
+fn stock_thicket_chains() {
+    assert_eq!(chains("thicket.txt", 2), ([128, 28, 24946, 0, 0, 0, 0], 2));
+}
+
 fn chains(file: &str, slots: usize) -> ([usize; 7], usize) {
-    type ProbeResult = Result<bool, Box<dyn std::error::Error>>;
     let data = DataPack::open(std::env::var_os("CRABGEN_DATA").unwrap()).unwrap();
     let blocks = BlockRegistry::load(&data).unwrap();
     let modifiers = decoration::Modifiers::with_blocks(&data, &blocks).unwrap();
     let graph = Branches::load(&data, &blocks, &modifiers).unwrap();
     let trees = Trees::load(&data, &blocks, &graph).unwrap();
-    let simple = simple_blocks::SimpleBlocks::load(&data, &blocks, &graph).unwrap();
+    let ground = Ground::new(&data, &blocks, &modifiers, &graph);
     let text = transcript(file);
     let names = data
         .json("data/minecraft/tags/worldgen/biome/is_overworld.json")
@@ -338,7 +487,7 @@ fn chains(file: &str, slots: usize) -> ([usize; 7], usize) {
         let profile = fields.next().unwrap().parse().unwrap();
         let origin = [chunk[0] * 16, 64, chunk[1] * 16];
         let mut random = Random::new(Xoroshiro::new(0));
-        let mut world = Region::new(&blocks, profile, origin, seed);
+        let mut world = Region::new(&blocks, profile, origin, seed, &ground);
         let plan = modifiers
             .schedule()
             .plan(seed, chunk, names.clone(), false)
@@ -366,8 +515,8 @@ fn chains(file: &str, slots: usize) -> ([usize; 7], usize) {
                             at,
                             rng,
                             |world, leaf, point, rng| -> ProbeResult {
-                                if simple.supports(leaf.id) {
-                                    return Ok(simple.place(world, leaf.id, point, rng)?);
+                                if ground.simple.supports(leaf.id) {
+                                    return Ok(ground.simple.place(world, leaf.id, point, rng)?);
                                 }
                                 Ok(trees.place(world, leaf.id, point, rng)?)
                             },

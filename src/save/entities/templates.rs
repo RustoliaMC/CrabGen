@@ -299,6 +299,7 @@ pub(super) fn base(id: &str, fields: &mut Compound) -> Result<[Tag; 3], Error> {
             | "minecraft:cow"
             | "minecraft:pig"
             | "minecraft:iron_golem"
+            | "minecraft:allay"
             | "minecraft:armor_stand"
     ) || !fields.contains_key("Motion")
     {

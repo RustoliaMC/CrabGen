@@ -1,4 +1,4 @@
-//! Full-chunk records for finalized village residents.
+//! Full-chunk records for finalized village and outpost residents.
 
 use super::{
     Compound, DrownedAttributes, Entity, Error, Mob, Tag, TagType,
@@ -7,11 +7,11 @@ use super::{
 };
 use crabgen_java_26_4::{
     population_rules::Appearance,
-    template_entities::{Resident, VillageProfile},
+    template_entities::{self, Resident, VillageProfile},
 };
 
 impl Entity<'static> {
-    /// Encode a village pool resident after the first load. Preserve the
+    /// Encode a village or outpost resident after the first load. Preserve the
     /// template's motion, ground flags, equipment and non-random attributes.
     /// Zombie villagers receive reproducible UUID-derived private attributes.
     ///
@@ -47,6 +47,16 @@ pub(super) fn village(
             keep(&mut source, &mut fields, "PlayerCreated", TagType::Byte)?;
             fields.insert("anger_end_time".into(), Tag::Long(-1));
         }
+        VillageProfile::Allay => {
+            if source.remove("Brain").as_ref() != fields.get("Brain") {
+                return Err(Error::Template("Brain"));
+            }
+            fields.extend([
+                ("DuplicationCooldown".into(), Tag::Long(0)),
+                ("Inventory".into(), Tag::List(TagType::End, vec![])),
+                ("listener".into(), template_entities::empty_listener()),
+            ]);
+        }
         VillageProfile::ArmorStand => armor_stand(&mut fields, &mut source)?,
         VillageProfile::Camel => (),
         profile => animal(id, &mut fields, &mut source, profile)?,
@@ -79,6 +89,11 @@ fn keep(
 
 fn common(resident: &Resident, source: &mut Compound) -> Result<Compound, Error> {
     legacy(source)?;
+    if resident.profile() != VillageProfile::Allay
+        && source.remove("Dimension") != Some(Tag::Int(0))
+    {
+        return Err(Error::Template("Dimension"));
+    }
     let mut fields = Compound::from([
         (
             "Brain".into(),
@@ -138,7 +153,6 @@ fn legacy(source: &mut Compound) -> Result<(), Error> {
         ("fall_distance", Tag::Double(0.0)),
         ("PortalCooldown", Tag::Int(0)),
         ("HurtByTimestamp", Tag::Int(0)),
-        ("Dimension", Tag::Int(0)),
     ] {
         if source.remove(key) != Some(expected) {
             return Err(Error::Template(key));

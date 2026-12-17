@@ -13,18 +13,29 @@ use crate::{
 use serde_json::Value;
 
 #[derive(Debug)]
+enum Mushrooms {
+    Fixed(StateId),
+    Weighted(Weighted<StateId>),
+}
+
+#[derive(Debug)]
 pub(super) struct Fallen {
     logs: Logs,
     length: Size,
     vines: Option<[StateId; 4]>,
     chance: f32,
-    mushrooms: Weighted<StateId>,
+    mushrooms: Mushrooms,
+    shelf_chance: Option<f32>,
 }
 
 impl Fallen {
     pub(super) fn parse(blocks: &BlockRegistry, raw: &Value) -> Result<Self, Error> {
-        let Some([log]) = raw["log_decorators"].as_array().map(Vec::as_slice) else {
-            return Err(Error::Field("log decorators"));
+        let (log, shelf_chance) = match raw["log_decorators"].as_array().map(Vec::as_slice) {
+            Some([log]) => (log, None),
+            Some([log, second]) if second["type"] == "minecraft:shelf_mushroom" => {
+                (log, Some(probability(second)?))
+            }
+            _ => return Err(Error::Field("log decorators")),
         };
         if log["type"] != "minecraft:attached_to_logs"
             || log["directions"]
@@ -51,7 +62,12 @@ impl Fallen {
             length: Size::parse(&raw["log_length"])?,
             vines,
             chance: probability(log)?,
-            mushrooms: weighted(blocks, &log["block_provider"])?,
+            mushrooms: if log["block_provider"]["type"] == "minecraft:weighted" {
+                Mushrooms::Weighted(weighted(blocks, &log["block_provider"])?)
+            } else {
+                Mushrooms::Fixed(state(blocks, &log["block_provider"])?)
+            },
+            shelf_chance,
         })
     }
 }
@@ -115,20 +131,31 @@ impl<W: TreeWorld> Attempt<'_, W> {
         let length = tree.length.sample(self.random)? - 2;
         let start = step(at, dir, 2 + self.random.next_int_bound(2)?);
         let mut positions = self.log_path(start, dir, length)?;
+        if positions.is_empty() {
+            // The stump remains. No horizontal log decorators run here.
+            return Ok(true);
+        }
         let state = tree.logs.axis(dir[0], dir[1]);
         for &pos in &positions {
             self.fallen_log(pos, state)?;
         }
         crate::feature_values::order_positions(&mut positions);
+        let ordered = tree.shelf_chance.map(|chance| (chance, positions.clone()));
         shuffle(self.random, &mut positions)?;
         for log in positions {
             // The single-element direction list still takes a bounded draw.
             self.random.next_int_bound(1)?;
             let above = up(log, 1);
             if self.random.next_float() <= tree.chance && self.read(above)?.air() {
-                self.world
-                    .set_tree_block(above, *tree.mushrooms.sample(self.random)?, 19)?;
+                let mushroom = match &tree.mushrooms {
+                    Mushrooms::Fixed(id) => *id,
+                    Mushrooms::Weighted(items) => *items.sample(self.random)?,
+                };
+                self.world.set_tree_block(above, mushroom, 19)?;
             }
+        }
+        if let Some((chance, logs)) = ordered {
+            self.shelves(&logs, chance)?;
         }
         Ok(true)
     }

@@ -48,7 +48,9 @@ fn facing(state: BlockState<'_>) -> Result<usize, Error> {
 fn behavior(state: BlockState<'_>, name: &str) -> Result<Survival, Error> {
     use Survival as S;
     Ok(match name {
-        "melon" | "pumpkin" | "tuff" | "sculk_catalyst" | "potent_sulfur" => S::Always,
+        "melon" | "pumpkin" | "tuff" | "sculk_catalyst" | "sculk_shrieker" | "potent_sulfur" => {
+            S::Always
+        }
         "brown_mushroom" | "red_mushroom" => S::Floor(support::CENTER_UP),
         "ice_crystal" | "leaf_litter" => S::SolidTop,
         "spore_blossom" => S::Spore,
@@ -70,7 +72,7 @@ fn behavior(state: BlockState<'_>, name: &str) -> Result<Survival, Error> {
         _ if name.ends_with("_coral_block") => S::Always,
         _ if name.ends_with("_coral_wall_fan") => S::Wall(facing(state)?),
         _ if name.ends_with("_coral_fan") || name.ends_with("_coral") => S::SolidTop,
-        _ => return Err(Error::Field("simple block kind")),
+        _ => return Err(Error::Kind(name.into())),
     })
 }
 

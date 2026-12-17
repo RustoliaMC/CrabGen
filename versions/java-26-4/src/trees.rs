@@ -17,14 +17,21 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
+mod bamboo;
+mod cherry;
 mod config;
 mod dark_oak;
 mod decorators;
 mod fallen;
 mod foliage;
 mod giant;
+mod mangrove;
+mod moss;
 mod mushroom;
+mod pale;
+mod poplar;
 mod shape;
+mod shelves;
 mod states;
 #[cfg(test)]
 mod tests;
@@ -100,6 +107,9 @@ pub enum Error {
     /// A bee nest could not store its occupants.
     #[error("could not store generated bees at {0:?}")]
     BeeNest(Pos),
+    /// The host could not run the pale moss patch from a tree decorator.
+    #[error("could not place pale moss patch at {0:?}")]
+    PalePatch(Pos),
 }
 
 /// Live block writes, pending updates and block entities needed during growth.
@@ -119,6 +129,16 @@ pub trait TreeWorld: SimpleWorld + DepositWorld {
     ///
     /// Return [`Error::BeeNest`] if the block entity cannot be created.
     fn bee_nest(&mut self, at: Pos, ticks_in_hive: &[u16]) -> Result<(), Error>;
+
+    /// Run the configured `minecraft:pale_moss_patch` on this same world
+    /// and stream. A patch that places nothing is a successful callback.
+    ///
+    /// # Errors
+    ///
+    /// Return [`Error::PalePatch`] when the nested feature is unavailable.
+    fn pale_patch(&mut self, at: Pos, _random: &mut Random) -> Result<(), Error> {
+        Err(Error::PalePatch(at))
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -166,6 +186,7 @@ struct Tree {
 
 #[derive(Debug)]
 enum Profile {
+    Bamboo(f32),
     Standing(Tree),
     Fallen(Fallen),
     Mushroom(mushroom::Mushroom),
@@ -231,6 +252,7 @@ impl Trees {
             extras: Vec::new(),
         };
         match profile {
+            Profile::Bamboo(chance) => attempt.bamboo(at, *chance),
             Profile::Standing(tree) => attempt.grow(tree, at),
             Profile::Fallen(tree) => attempt.fallen(tree, at),
             Profile::Mushroom(mushroom) => attempt.mushroom(mushroom, at),
@@ -257,7 +279,8 @@ impl<W: TreeWorld> Attempt<'_, W> {
         self.rules.get(id)
     }
 
-    fn clearance(&self, space: &Clearance, [x, y, z]: Pos, height: i32) -> Result<i32, Error> {
+    fn clearance(&self, tree: &Tree, [x, y, z]: Pos, height: i32) -> Result<i32, Error> {
+        let space = &tree.clearance;
         for dy in 0..=height + 1 {
             let radius = if dy < space.limit {
                 space.lower
@@ -271,7 +294,9 @@ impl<W: TreeWorld> Attempt<'_, W> {
             for dx in -radius..=radius {
                 for dz in -radius..=radius {
                     let block = self.read([x + dx, y + dy, z + dz])?;
-                    if !block.free() || (!space.ignore_vines && block.vine()) {
+                    let open = block.free()
+                        || (matches!(tree.trunk, Trunk::Mangrove(_)) && block.mangrove_space());
+                    if !open || (!space.ignore_vines && block.vine()) {
                         return Ok(dy - 2);
                     }
                 }
@@ -295,23 +320,32 @@ impl<W: TreeWorld> Attempt<'_, W> {
         Ok(true)
     }
 
-    fn grow(&mut self, tree: &Tree, at: Pos) -> Result<bool, Error> {
+    fn grow(&mut self, tree: &Tree, origin: Pos) -> Result<bool, Error> {
         let [base, a, b] = tree.height;
         let wanted =
             base + self.random.next_int_bound(a + 1)? + self.random.next_int_bound(b + 1)?;
         let canopy = tree.crown.dimensions(wanted, self.random)?;
-        if at[1] < -63 || at[1] + wanted + 1 > 320 {
+        let at = match tree.trunk {
+            Trunk::Mangrove(profile) => up(origin, profile.offset.sample(self.random)?),
+            _ => origin,
+        };
+        if origin[1] < -63 || at[1] + wanted + 1 > 320 {
             return Ok(false);
         }
-        let height = self.clearance(&tree.clearance, at, wanted)?;
+        let height = self.clearance(tree, at, wanted)?;
         if height < wanted && tree.clearance.clip.is_none_or(|min| height < min) {
             return Ok(false);
         }
         let below = dark_oak::square(up(at, -1));
-        let count = if matches!(tree.trunk, Trunk::DarkOak | Trunk::Giant { .. }) {
-            4
-        } else {
-            1
+        let count = match tree.trunk {
+            Trunk::Mangrove(profile) => {
+                if !self.roots(origin, at, profile)? {
+                    return Ok(false);
+                }
+                0
+            }
+            Trunk::DarkOak | Trunk::Giant { .. } => 4,
+            _ => 1,
         };
         for pos in below.into_iter().take(count) {
             if let Some(ground) = tree.ground {

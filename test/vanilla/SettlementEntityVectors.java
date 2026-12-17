@@ -101,6 +101,14 @@ final class SettlementEntityVectors {
                 controls.add(capture(server, cat, Rotation.NONE, seed));
             }
             root.put("controls", controls);
+            var outposts = new ListTag();
+            for (String cage : List.of("feature_cage1", "feature_cage_with_allays")) {
+                var id = Identifier.withDefaultNamespace("pillager_outpost/" + cage);
+                for (long seed : new long[]{0, 4, 101}) {
+                    outposts.add(capture(server, id, Rotation.NONE, seed));
+                }
+            }
+            root.put("outposts", outposts);
             NbtIo.write(root, out);
         }
     }

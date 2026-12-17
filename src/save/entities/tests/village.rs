@@ -110,6 +110,47 @@ fn reload_village_pool_entities_with_live_region_draws() {
 }
 
 #[test]
+#[ignore = "requires CRABGEN_DATA and CRABGEN_SETTLEMENT_ENTITIES from SettlementEntityVectors"]
+fn reload_outpost_cages_with_live_region_draws() {
+    let data = DataPack::open(env::var_os("CRABGEN_DATA").unwrap()).unwrap();
+    let blocks = BlockRegistry::load(&data).unwrap();
+    let rules = VillageRules::load(&data).unwrap();
+    let doc = super::settlement::catalog();
+    let mut total = 0;
+    for row in doc["outposts"].as_list().unwrap() {
+        let row = row.as_compound().unwrap();
+        let name = row["name"].as_str().unwrap();
+        let template = Template::load(&data, &blocks, name).unwrap();
+        let mobs = row["mobs"].as_list().unwrap();
+        assert_eq!(template.entities().len(), mobs.len());
+        let mut region = Xoroshiro::new(row["seed"].as_long().unwrap());
+        for (raw, mob) in template.entities().iter().zip(mobs) {
+            let mut source = raw.nbt.clone();
+            source.remove("UUID");
+            // RelicBlockVectors checks these transforms independently.
+            let record = mob.as_compound().unwrap();
+            let placed = record["placed"].as_compound().unwrap();
+            for key in ["Pos", "Rotation"] {
+                source.insert(key.into(), placed[key].clone());
+            }
+            let resident = rules
+                .resident(source, true, "minecraft:snowy_plains", &mut region)
+                .unwrap();
+            let saved = record["saved"].as_compound().unwrap();
+            let Tag::IntArray(words) = &saved["UUID"] else {
+                panic!("uuid")
+            };
+            let entity = Entity::village(&resident, words.as_slice().try_into().unwrap()).unwrap();
+            let [x, _, z] = resident.at();
+            super::placed::compare([x >> 4, z >> 4], entity, saved);
+            total += 1;
+        }
+        assert_eq!(region.next_long(), row["next"].as_long().unwrap(), "{name}");
+    }
+    assert_eq!(total, 9);
+}
+
+#[test]
 fn placement_preserves_angles_over_180_and_requires_both_fields() {
     let mut nbt = Compound::from([
         (

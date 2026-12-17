@@ -15,7 +15,14 @@ const MUSHROOM: u16 = 256;
 const RED_FLOOR: u16 = 512;
 const BROWN_FLOOR: u16 = 1024;
 const PODZOL: u16 = 2048;
-const TAGS: [(&str, u16); 9] = [
+const ROOT: u16 = 4096;
+const STEM: u16 = 8192;
+const MUDDY: u16 = 16384;
+const PROPAGULE_SUPPORT: u16 = 32768;
+const TAGS: [(&str, u16); 12] = [
+    ("mangrove_roots_can_grow_through", ROOT),
+    ("mangrove_logs_can_grow_through", STEM),
+    ("supports_hanging_mangrove_propagule", PROPAGULE_SUPPORT),
     ("beneath_tree_podzol_replaceable", PODZOL),
     ("air", VALID),
     ("replaceable_by_trees", VALID),
@@ -33,6 +40,7 @@ pub(super) struct Cell {
     flags: u16,
     pub(super) attachment: u8,
     pub(super) vine_mask: u8,
+    pub(super) hanging: bool,
     pub(super) distance: u8,
     // Nonzero only on two-block flowers and ferns, pointing at the other half.
     pub(super) partner_y: i8,
@@ -40,6 +48,18 @@ pub(super) struct Cell {
 }
 
 impl Cell {
+    pub(super) fn root_space(self) -> bool {
+        self.flags & (VALID | ROOT) != 0
+    }
+    pub(super) fn mangrove_space(self) -> bool {
+        self.flags & (VALID | STEM) != 0
+    }
+    pub(super) fn muddy(self) -> bool {
+        self.flags & MUDDY != 0
+    }
+    pub(super) fn supports_propagule(self) -> bool {
+        self.flags & PROPAGULE_SUPPORT != 0
+    }
     pub(super) fn air(self) -> bool {
         self.info.has(states::AIR)
     }
@@ -57,6 +77,9 @@ impl Cell {
     }
     pub(super) fn free(self) -> bool {
         self.flags & (VALID | LOG) != 0
+    }
+    pub(super) fn log(self) -> bool {
+        self.flags & LOG != 0
     }
     pub(super) fn protect_soil(self) -> bool {
         self.flags & SOIL != 0
@@ -83,6 +106,13 @@ impl Cell {
 
 #[derive(Debug)]
 pub(super) struct Rules {
+    pub(super) bamboo: super::bamboo::Bamboo,
+    pub(super) roots: StateId,
+    pub(super) propagule: StateId,
+    pub(super) carpet: StateId,
+    pub(super) heart: StateId,
+    pub(super) moss: super::moss::MossEdges,
+    pub(super) shelves: super::shelves::Shelves,
     pub(super) dirt: StateId,
     pub(super) air: StateId,
     pub(super) water: StateId,
@@ -110,6 +140,34 @@ fn partner_y(state: crabgen_data::blocks::BlockState<'_>) -> i8 {
     }
 }
 
+fn distances(
+    blocks: &BlockRegistry,
+    state: crabgen_data::blocks::BlockState<'_>,
+    flags: &mut u16,
+) -> Result<(u8, [StateId; 6]), Error> {
+    let id = state.id();
+    let mut variants = [id; 6];
+    let distance = if *flags & LEAF != 0 {
+        if state.properties().any(|p| p == ("persistent", "true")) {
+            *flags |= PERSISTENT;
+        }
+        for (cell, v) in variants.iter_mut().zip(["1", "2", "3", "4", "5", "6"]) {
+            *cell = replace(blocks, id, "distance", v)?;
+        }
+        state
+            .properties()
+            .find(|(k, _)| *k == "distance")
+            .and_then(|(_, v)| v.parse::<u8>().ok())
+            .filter(|n| (1..=7).contains(n))
+            .ok_or(Error::Field("leaf distance"))?
+    } else if *flags & LOG != 0 {
+        0
+    } else {
+        7
+    };
+    Ok((distance, variants))
+}
+
 impl Rules {
     pub(super) fn load(data: &DataPack, blocks: &BlockRegistry) -> Result<Self, Error> {
         let states = states::States::load(data, blocks)?;
@@ -123,6 +181,12 @@ impl Rules {
             let id = StateId::new(n);
             let state = blocks.state(id).ok_or(Error::Field("state"))?;
             let mut flags = 0;
+            if matches!(
+                state.name(),
+                "minecraft:mud" | "minecraft:muddy_mangrove_roots"
+            ) {
+                flags |= MUDDY;
+            }
             if matches!(
                 state.name(),
                 "minecraft:gravel" | "minecraft:sand" | "minecraft:red_sand"
@@ -144,26 +208,10 @@ impl Rules {
                     flags |= flag;
                 }
             }
-            let mut variants = [id; 6];
-            let distance = if flags & LEAF != 0 {
-                if state.properties().any(|p| p == ("persistent", "true")) {
-                    flags |= PERSISTENT;
-                }
-                for (cell, v) in variants.iter_mut().zip(["1", "2", "3", "4", "5", "6"]) {
-                    *cell = replace(blocks, id, "distance", v)?;
-                }
-                state
-                    .properties()
-                    .find(|(k, _)| *k == "distance")
-                    .and_then(|(_, v)| v.parse::<u8>().ok())
-                    .filter(|n| (1..=7).contains(n))
-                    .ok_or(Error::Field("leaf distance"))?
-            } else if flags & LOG != 0 {
-                0
-            } else {
-                7
-            };
+            let (distance, variants) = distances(blocks, state, &mut flags)?;
             cells.push(Cell {
+                hanging: state.name() == "minecraft:mangrove_propagule"
+                    && state.properties().any(|p| p == ("hanging", "true")),
                 info,
                 flags,
                 attachment: crate::multiface::support::masks(state, info).0,
@@ -173,17 +221,25 @@ impl Rules {
                 variants,
             });
         }
+        let block = |name: &'static str| blocks.default_state(name).ok_or(Error::Field(name));
         Ok(Self {
+            bamboo: super::bamboo::Bamboo::resolve(data, blocks)?,
+            roots: block("mangrove_roots")?,
+            propagule: block("mangrove_propagule")?,
+            carpet: block("moss_carpet")?,
+            heart: block("creaking_heart")?,
+            moss: super::moss::MossEdges::resolve(blocks)?,
+            shelves: super::shelves::Shelves::resolve(blocks)?,
             vines: vines
                 .into_iter()
                 .collect::<Option<Vec<_>>>()
                 .ok_or(Error::Field("vine faces"))?
                 .try_into()
                 .map_err(|_| Error::Field("vine state count"))?,
-            air: blocks.default_state("air").ok_or(Error::Field("air"))?,
-            dirt: blocks.default_state("dirt").ok_or(Error::Field("dirt"))?,
-            water: blocks.default_state("water").ok_or(Error::Field("water"))?,
-            vine: blocks.default_state("vine").ok_or(Error::Field("vine"))?,
+            air: block("air")?,
+            dirt: block("dirt")?,
+            water: block("water")?,
+            vine: block("vine")?,
             cells: cells.into_boxed_slice(),
         })
     }

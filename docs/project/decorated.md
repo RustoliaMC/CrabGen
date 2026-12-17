@@ -236,6 +236,46 @@ and one at the warm ruin. Ordered block entity lists, ticks and pending
 postprocessing still differ. These checks compare before the Rust save
 has been opened by Minecraft.
 
+## Ancient city and deep dark
+
+Seed 12345, 160 × 160 blocks around (6125600, −7312368), covers
+chunks 382845 through 382854 by −457028 through −457019. The square
+contains an ancient city and a mountain portal. Both unmodified 26.4
+servers reported zero game ticks during force loading. Each generator
+used three CPU workers on Windows x86-64. The Rust release run verified
+100 requested and 156 supporting chunks in 10.0 s with center spawn
+(6125600, 120, −7312368).
+
+| Compared saves | Changed blocks | Changed chunks | Block entities | Shared positions | Different at shared positions |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Rust vs frozen A | 34,763 | 92 | 388 / 323 | 171 | 4 |
+| Rust vs frozen B | 33,717 | 92 | 388 / 345 | 173 | 4 |
+| Frozen B vs frozen A | 24,807 | 75 | 345 / 323 | 200 | 4 |
+
+Biome cells, structures, POI records and creature type counts by chunk
+matched in all three comparisons. The four differences at shared positions
+in Rust vs A were different block entity types. Rust had 265 sensors,
+57 catalysts and 37 shriekers against 209, 54 and 31 in A. Sculk replacing
+deepslate and sculk veins replacing air dominated both Rust and stock
+differences. Differences in pending marks, lighting, updates, heights and
+entity data remain. The [isolated patch](multiface.md#sculk-patches) and
+[city templates](relic-blocks.md) have separate ordered tests. The cause
+of the composed variation remains open.
+
+Run each command from the repository root on a fresh path with the
+[cache](version-data.md) prepared. Use the EULA flag only after accepting
+the Minecraft EULA. Compare the stopped original worlds before opening
+them for play.
+
+```powershell
+crabgen create test/runs/decorated-dev/cli-04-city 160 6125600 -7312368 --seed 12345 --spawn-at-center --threads 3 --data test/runs/data-dev/26.4
+foreach ($trial in "city-one","city-two") {
+    python test/vanilla/vanilla.py --out test/runs/$trial --seed 12345 --side 160 --center 6125600 -7312368 --processors 3 --modes frozen --accept-eula
+    python test/vanilla/check_decorated.py test/runs/decorated-dev/cli-04-city test/runs/$trial/01-frozen/world --offline-plan test/runs/$trial/plan.json
+}
+python test/vanilla/check_decorated.py test/runs/city-two/01-frozen/world test/runs/city-one/01-frozen/world --offline-plan test/runs/city-one/plan.json
+```
+
 ## First target-only results
 
 Windows x86-64 release build, Ryzen 7 5800X, 512 × 512 blocks. Both axes

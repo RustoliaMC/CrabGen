@@ -218,6 +218,7 @@ pub struct Features<'a> {
     columns: Columns,
     icebergs: Icebergs,
     rooms: Rooms,
+    scattered: crate::scattered_blocks::ScatteredBlocks,
     springs: springs::Springs,
     caves: IceCaves,
     lush: Lush,
@@ -229,6 +230,7 @@ pub struct Features<'a> {
     postprocess: postprocess::Rules,
     block_types: Box<[StateId]>,
     sulfur: StateId,
+    fresh_entities: [StateId; 4],
     void: StateId,
 }
 
@@ -270,8 +272,9 @@ impl<'a> Features<'a> {
     pub fn new(data: &DataPack, source: &'a Terrain) -> Result<Self, Error> {
         let blocks = source.blocks();
         let modifiers = Modifiers::with_blocks(data, blocks)?;
-        let branches =
-            Branches::load(data, blocks, &modifiers)?.with_settlement_placements(data, blocks)?;
+        let branches = Branches::load(data, blocks, &modifiers)?
+            .with_settlement_placements(data, blocks)?
+            .with_ancient_city(data, blocks)?;
         let ores = Ores::load(data, blocks)?.with_branches(blocks, &branches)?;
         Ok(Self {
             source,
@@ -279,6 +282,11 @@ impl<'a> Features<'a> {
             modifiers,
             icebergs: Icebergs::load(data, blocks)?,
             rooms: Rooms::load(data, blocks)?,
+            scattered: crate::scattered_blocks::ScatteredBlocks::overworld(
+                data,
+                blocks,
+                source.seed(),
+            )?,
             springs: springs::Springs::load(data, blocks, &branches)?,
             caves: IceCaves::load(data, blocks)?,
             lush: Lush::load(data, blocks, &branches)?,
@@ -304,6 +312,20 @@ impl<'a> Features<'a> {
                         .ok_or(Error::Registry("block type"))
                 })
                 .collect::<Result<_, _>>()?,
+            fresh_entities: [
+                blocks
+                    .default_state("creaking_heart")
+                    .ok_or(Error::Registry("creaking_heart"))?,
+                blocks
+                    .default_state("sculk_catalyst")
+                    .ok_or(Error::Registry("sculk_catalyst"))?,
+                blocks
+                    .default_state("sculk_sensor")
+                    .ok_or(Error::Registry("sculk_sensor"))?,
+                blocks
+                    .default_state("sculk_shrieker")
+                    .ok_or(Error::Registry("sculk_shrieker"))?,
+            ],
             sulfur: blocks
                 .default_state("potent_sulfur")
                 .ok_or(Error::Registry("potent_sulfur"))?,
@@ -607,6 +629,12 @@ impl Window<'_> {
             if block == self.features.sulfur
                 && let Some(tag) = lake::potent_sulfur(self.features.source.blocks(), at, state)
             {
+                chunk.pending.entities.insert(at, tag);
+            } else if self.features.fresh_entities.contains(&block) {
+                let tag =
+                    crate::template_entities::block(self.features.source.blocks(), at, state, None)
+                        .map_err(|_| ores::Error::Write(at))?
+                        .ok_or(ores::Error::Write(at))?;
                 chunk.pending.entities.insert(at, tag);
             }
         }

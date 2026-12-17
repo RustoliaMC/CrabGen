@@ -8,7 +8,10 @@ use crate::feature_values::replace;
 #[derive(Debug, Clone, Copy)]
 pub(super) enum Trunk {
     Straight,
+    Cherry(super::cherry::Branches),
     DarkOak,
+    Mangrove(super::mangrove::Profile),
+    Poplar { above: Size, branches: Size },
     Giant { jungle: bool },
     Forked,
     Fancy,
@@ -81,6 +84,11 @@ impl<W: TreeWorld> Attempt<'_, W> {
                 Ok(vec![Attachment::single(up(at, height), 0)])
             }
             Trunk::DarkOak => self.dark_oak(at, height, log),
+            Trunk::Mangrove(profile) => self.mangrove(at, height, log, profile),
+            Trunk::Poplar { above, branches } => {
+                self.poplar(at, height, tree.logs, above, branches)
+            }
+            Trunk::Cherry(profile) => self.cherry(at, height, tree.logs, profile),
             Trunk::Giant { jungle } => self.giant(at, height, log, jungle),
             Trunk::Forked => self.forked(at, height, log),
             Trunk::Fancy => self.fancy(at, height + 2, tree.logs),

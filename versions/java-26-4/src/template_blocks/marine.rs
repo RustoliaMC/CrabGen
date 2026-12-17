@@ -100,6 +100,10 @@ impl Neighbor {
                 | "sea_pickle"
                 | "campfire"
                 | "lantern"
+                | "soul_lantern"
+                | "sculk_sensor"
+                | "candle"
+                | "white_candle"
         ) || [
             "_stairs",
             "_fence",
@@ -142,7 +146,7 @@ impl Neighbor {
             && Self::waterloggable(name)
         {
             let wet = with("waterlogged", "true")?;
-            Some(if name == "campfire" {
+            Some(if matches!(name, "campfire" | "candle" | "white_candle") {
                 crate::feature_values::replace(registry, wet, "lit", "false")?
             } else {
                 wet

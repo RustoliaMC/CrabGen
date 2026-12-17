@@ -17,7 +17,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.gametest.framework.GameTestServer;
 import net.minecraft.server.Bootstrap;
+import net.minecraft.server.packs.repository.ServerPacksSource;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.LevelHeightAccessor;
@@ -29,6 +31,7 @@ import net.minecraft.world.level.biome.MultiNoiseBiomeSourceParameterLists;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BeehiveBlockEntity;
+import net.minecraft.world.level.block.entity.CreakingHeartBlockEntity;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.PalettedContainerFactory;
@@ -42,16 +45,22 @@ import net.minecraft.world.level.levelgen.feature.Feature;
 import net.minecraft.world.level.levelgen.placement.FeaturePlacer;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.level.storage.LevelStorageSource;
 
 class TreeVectors {
     private static final List<String> SLOTS = List.of("trees_snowy", "trees_taiga", "trees_water",
             "trees_birch", "trees_birch_and_oak_leaf_litter", "trees_plains", "trees_savanna");
     private static final List<String> CORE = List.of("spruce", "pine", "oak");
+    private static final List<String> PALE = List.of("pale_oak", "pale_oak_creaking");
+    private static final List<String> MANGROVE = List.of("mangrove", "tall_mangrove");
+    private static final List<String> STALKS = List.of("bamboo_no_podzol", "bamboo_some_podzol");
     private static final List<String> DARK = List.of("dark_oak_leaf_litter",
             "huge_brown_mushroom", "huge_red_mushroom");
     private static final List<String> TROPICAL = List.of("swamp_oak", "jungle_tree", "jungle_bush");
     private static final List<String> WET = List.of("trees_swamp", "trees_sparse_jungle");
     private static final List<String> GIANT = List.of("mega_jungle_tree", "mega_pine", "mega_spruce");
+    private static final List<String> POPLAR = List.of("red_poplar_leaf_litter", "orange_poplar_leaf_litter",
+            "yellow_poplar_leaf_litter", "fallen_poplar_tree");
     private static final List<String> TALL = List.of("trees_jungle", "trees_old_growth_pine_taiga",
             "trees_old_growth_spruce_taiga");
     private static final List<String> FOREST = List.of("dark_forest_vegetation",
@@ -71,6 +80,7 @@ class TreeVectors {
     private final Map<ChunkPos, ProtoChunk> chunks = new HashMap<>();
     private final PalettedContainerFactory palettes;
     private final WorldGenLevel world;
+    private boolean checkedHeart;
     private RandomSource region;
     private Holder<Biome> biome;
     private BlockPos origin;
@@ -106,6 +116,12 @@ class TreeVectors {
         if (at.getY() < -64 || at.getY() > 319) return Blocks.VOID_AIR.defaultBlockState();
         int x = at.getX() - origin.getX(), y = at.getY() - origin.getY(), z = at.getZ() - origin.getZ();
         if (y < 0) {
+            if (profile == 20) return Blocks.GRAVEL.defaultBlockState();
+            if (profile == 21) return Blocks.SAND.defaultBlockState();
+            if (profile == 14 && y > -3) return Blocks.MUD.defaultBlockState();
+            if (profile == 15 && y >= -10) return Blocks.WATER.defaultBlockState();
+            if (profile == 16 && y > -4) return Blocks.MUDDY_MANGROVE_ROOTS.defaultBlockState();
+            if (profile == 17 && y >= -20) return Blocks.AIR.defaultBlockState();
             if (profile == 2) return Blocks.STONE.defaultBlockState();
             if (profile == 9 && y >= -2 && Math.abs(x) + Math.abs(z) > 2) return Blocks.AIR.defaultBlockState();
             if (profile == 10) return Blocks.PODZOL.defaultBlockState();
@@ -125,16 +141,22 @@ class TreeVectors {
             case 8 -> y == 1 && r == 1 ? Blocks.STONE : Blocks.AIR;
             case 11 -> y == 4 && x == 1 && z == 0 ? Blocks.WATER : Blocks.AIR;
             case 12 -> y == 2 && r == 0 ? Blocks.VINE : Blocks.AIR;
+            case 14, 16 -> y <= 1 ? Blocks.WATER : Blocks.AIR;
+            case 15 -> y == 0 ? Blocks.MANGROVE_ROOTS : Blocks.AIR;
+            case 18 -> y == 0 && r < 2 ? Blocks.MOSS_CARPET : Blocks.AIR;
+            case 19 -> y == 3 ? Blocks.STONE : Blocks.AIR;
             default -> Blocks.AIR;
         }).defaultBlockState();
     }
 
     @SuppressWarnings("unchecked")
-    private TreeVectors(PalettedContainerFactory palettes) {
+    private TreeVectors(PalettedContainerFactory palettes, GameTestServer server) {
         this.palettes = palettes;
         world = (WorldGenLevel)Proxy.newProxyInstance(TreeVectors.class.getClassLoader(),
                 new Class<?>[]{WorldGenLevel.class}, (proxy,method,args) -> switch (method.getName()) {
                     case "getMinY" -> -64;
+                    case "registryAccess" -> server.registryAccess();
+                    case "getLevel" -> server.overworld();
                     case "getHeight" -> args == null ? 384 : origin.getY();
                     case "getBlockState" -> read((BlockPos)args[0]);
                     case "getBiome" -> biome;
@@ -146,6 +168,11 @@ class TreeVectors {
                     case "setBlock", "setBlockAndUpdate" -> {
                         var pos = (BlockPos)args[0];
                         var value = (BlockState)args[1];
+                        if (!checkedHeart && value.is(Blocks.CREAKING_HEART)) {
+                            var heart = new CreakingHeartBlockEntity(pos, value);
+                            System.out.println("Fresh heart " + heart.saveWithFullMetadata(server.registryAccess()));
+                            checkedHeart = true;
+                        }
                         int flags = args.length == 2 ? 3 : (int)args[2];
                         event("write",pos);
                         trace.append(' ').append(Block.getId(value)).append(' ').append(flags).append('\n');
@@ -174,12 +201,18 @@ class TreeVectors {
             throws IOException {
         boolean azalea = id.equals("minecraft:azalea_tree");
         String name = id.substring("minecraft:".length());
-        boolean extensive = DARK.contains(name) || TROPICAL.contains(name) || GIANT.contains(name);
-        int count = extensive ? 128 : azalea ? 64 : id.endsWith("_005") ? 192 : 36;
+        boolean extensive = DARK.contains(name) || TROPICAL.contains(name) || GIANT.contains(name)
+                || POPLAR.contains(name) || PALE.contains(name);
+        boolean mangrove = MANGROVE.contains(name);
+        boolean stalk = STALKS.contains(name);
+        int count = mangrove ? 192 : extensive ? 128 : azalea ? 64 : id.endsWith("_005") ? 192 : 36;
+        if (stalk) count = 256;
         for (int i=0; i<count; i++) {
             profile = i >= 36 ? 0 : i % 12;
             if (azalea && i >= 36) profile = 12 + i % 2;
             if (extensive && i >= 36) profile = i % 14;
+            if (mangrove && i >= 36) profile = i % 19;
+            if (stalk && i >= 36) profile = i % 22;
             int x = i%2 == 0 ? -17 : 16, z = i%3 == 0 ? 29999967 : -1;
             int y = switch (i) {
                 case 12 -> -64;
@@ -242,25 +275,66 @@ class TreeVectors {
         }
     }
 
-    public static void main(String[] args) throws Exception {
-        if (args.length != 2) throw new IllegalArgumentException(
-                "Expected NEW_OUTPUT_FILE core|pilot|related|azalea|birch|chains|dark|forest|tropical|wet|giant|tall|bamboo");
+    public static void main(String[] args) {
+        // GameTestServer leaves non-daemon workers. Release the world and
+        // file handles before terminating this standalone process.
+        try {
+            run(args);
+        } catch (Exception | AssertionError failure) {
+            failure.printStackTrace();
+            System.exit(1);
+        }
+        System.exit(0);
+    }
+
+    private static void run(String[] args) throws Exception {
+        if (args.length != 2) throw new IllegalArgumentException("Expected NEW_OUTPUT_FILE GROUP, see docs/project/trees.md");
         SharedConstants.tryDetectVersion();
         if (!"26.4".equals(SharedConstants.getCurrentVersion().id())) {
             throw new IllegalArgumentException("Expected vanilla 26.4");
         }
         Bootstrap.bootStrap();
-        var registry = BranchVectors.loadRegistries();
+        if (args[1].equals("pale") || args[1].equals("garden")) {
+            // The moss decorator requests a generator through a ServerLevel.
+            // Use its registry and generator without entering the tick loop.
+            var storage = LevelStorageSource.createDefault(Files.createTempDirectory(Path.of("."), "tree-probe-"));
+            try (var access = storage.createAccess("probe");
+                 var server = GameTestServer.create(Thread.currentThread(), access,
+                         ServerPacksSource.createPackRepository(access), Optional.empty(), false, 1)) {
+                var init = GameTestServer.class.getDeclaredMethod("initServer");
+                init.setAccessible(true);
+                init.invoke(server);
+                run(args, server.registryAccess(), server);
+            }
+        } else {
+            run(args, BranchVectors.loadRegistries(), null);
+        }
+    }
+
+    private static void run(String[] args, RegistryAccess.Frozen registry, GameTestServer server) throws Exception {
         var preset = registry.lookupOrThrow(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST)
                 .getOrThrow(MultiNoiseBiomeSourceParameterLists.OVERWORLD);
         var source = MultiNoiseBiomeSource.createFromPreset(preset);
         var settings = registry.lookupOrThrow(Registries.NOISE_SETTINGS).getOrThrow(NoiseGeneratorSettings.OVERWORLD);
         var generator = new NoiseBasedChunkGenerator(source,settings);
-        var probe = new TreeVectors(PalettedContainerFactory.create(registry.lookupOrThrow(Registries.BIOME)));
+        var probe = new TreeVectors(PalettedContainerFactory.create(registry.lookupOrThrow(Registries.BIOME)), server);
         var graph = BranchVectors.collect(source);
         if (args[1].equals("birch")) graph.settlements(registry);
         var nodes = graph.originals();
-        var ids = switch(args[1]) {
+        var slots = switch(args[1]) {
+            case "chains" -> SLOTS;
+            case "forest" -> FOREST;
+            case "wet" -> WET;
+            case "tall" -> TALL;
+            case "bamboo" -> List.of("bamboo_vegetation");
+            case "grove" -> List.of("trees_cherry");
+            case "dappled" -> List.of("trees_dappled_forest");
+            case "garden" -> List.of("pale_garden_vegetation");
+            case "swamp" -> List.of("trees_mangrove");
+            case "thicket" -> List.of("bamboo", "bamboo_light");
+            default -> List.<String>of();
+        };
+        var ids = slots.isEmpty() ? switch(args[1]) {
             case "core" -> CORE;
             case "pilot" -> PILOT;
             case "related" -> RELATED;
@@ -269,15 +343,15 @@ class TreeVectors {
             case "dark" -> DARK;
             case "tropical" -> TROPICAL;
             case "giant" -> GIANT;
-            case "chains", "forest", "wet", "tall", "bamboo" -> List.<String>of();
+            case "cherry" -> List.of("cherry_bees_005");
+            case "poplar" -> POPLAR;
+            case "pale" -> PALE;
+            case "mangrove" -> MANGROVE;
+            case "stalks" -> STALKS;
             default -> throw new IllegalArgumentException("Unknown group");
-        };
+        } : List.<String>of();
         try (var out = Files.newBufferedWriter(Path.of(args[0]), StandardOpenOption.CREATE_NEW)) {
-            if (args[1].equals("chains")) probe.chains(out,registry,generator,SLOTS);
-            if (args[1].equals("forest")) probe.chains(out,registry,generator,FOREST);
-            if (args[1].equals("wet")) probe.chains(out,registry,generator,WET);
-            if (args[1].equals("tall")) probe.chains(out,registry,generator,TALL);
-            if (args[1].equals("bamboo")) probe.chains(out,registry,generator,List.of("bamboo_vegetation"));
+            if (!slots.isEmpty()) probe.chains(out,registry,generator,slots);
             for (String id : ids) {
                 String key = "minecraft:" + id;
                 probe.direct(out,generator,nodes.get(key),key);

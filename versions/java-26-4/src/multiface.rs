@@ -4,6 +4,7 @@
 //! charge propagation and gameplay spreading are separate operations.
 
 mod config;
+mod sculk;
 pub(crate) mod support;
 #[cfg(test)]
 mod tests;
@@ -121,6 +122,7 @@ enum Kind {
     Flowing,
     Lichen,
     Vein,
+    Sculk,
     Other,
 }
 
@@ -136,8 +138,10 @@ struct State {
     // Six occupied faces, plus bit 6 for source water.
     mask: u8,
     attach: u8,
+    full_collision: bool,
     sturdy: u8,
     primary: [bool; 2],
+    growth: sculk::Growth,
     vein_target: bool,
     vein_forbidden: bool,
 }
@@ -165,6 +169,7 @@ struct Preset {
 pub struct Multiface {
     states: Box<[State]>,
     lichen: Preset,
+    sculk: sculk::Rules,
     vein: Preset,
     void_air: StateId,
     vines: [StateId; 5],

@@ -6,7 +6,9 @@ use crate::{
     igloo_blocks::{self, IglooBlocks},
     marine_blocks::{self, MarineBlocks},
     pieces::Generated,
+    relic_blocks::RelicBlocks,
     ruined_portal_blocks::RuinedPortalBlocks,
+    scattered_blocks::{self, HutMob, ScatteredWorld},
     settlement_blocks::SettlementBlocks,
     template_blocks::{Effect, Error},
     template_entities::{self, Drowned},
@@ -37,6 +39,13 @@ pub enum TemplateMob {
         /// Payload after the template transform.
         nbt: Compound,
     },
+    /// A swamp hut witch or cat finalized with the region stream.
+    Hut {
+        /// Block position of the marker.
+        at: [i32; 3],
+        /// Persistent resident and generated traits.
+        profile: HutMob,
+    },
     /// A persistent drowned from an ocean ruin marker.
     Drowned {
         /// Position of the marker.
@@ -56,12 +65,14 @@ impl DecorationChunk {
 
 #[derive(Debug)]
 pub(super) struct Templates {
+    scattered_progress: scattered_blocks::Progress,
     huts: IglooBlocks,
     hut_progress: igloo_blocks::Progress,
     marine: MarineBlocks,
     sea_progress: marine_blocks::Progress,
     trials: TrialBlocks,
     settlements: SettlementBlocks,
+    relics: RelicBlocks,
     village: template_entities::VillageRules,
     portals: RuinedPortalBlocks,
 }
@@ -70,12 +81,14 @@ impl Templates {
     pub(super) fn new(data: &DataPack, source: &Terrain) -> Result<Self, Error> {
         let blocks = source.blocks();
         Ok(Self {
+            scattered_progress: scattered_blocks::Progress::default(),
             huts: IglooBlocks::overworld(data, blocks)?,
             hut_progress: igloo_blocks::Progress::default(),
             marine: MarineBlocks::overworld(data, blocks, source.seed())?,
             sea_progress: marine_blocks::Progress::default(),
             trials: TrialBlocks::overworld(data, blocks)?,
             settlements: SettlementBlocks::overworld(data, blocks)?,
+            relics: RelicBlocks::overworld(data, blocks, source.seed())?,
             village: template_entities::VillageRules::load(data)?,
             portals: RuinedPortalBlocks::overworld(data, blocks)?,
         })
@@ -90,12 +103,17 @@ impl Templates {
                 | "minecraft:ocean_ruin_cold"
                 | "minecraft:ocean_ruin_warm"
                 | "minecraft:trial_chambers"
-        ) || is_settlement(id)
+                | "minecraft:ancient_city"
+                | "minecraft:trail_ruins"
+                | "minecraft:pillager_outpost"
+        ) || scattered(id)
+            || is_settlement(id)
             || id.starts_with("minecraft:ruined_portal")
     }
 
     pub(super) fn tag(&self, start: &Generated) -> Option<Compound> {
         match start.structure() {
+            id if scattered(id) => Some(self.scattered_progress.apply(start)),
             "minecraft:igloo" => Some(self.hut_progress.apply(start)),
             "minecraft:shipwreck"
             | "minecraft:shipwreck_beached"
@@ -138,6 +156,14 @@ impl Templates {
     ) -> Result<(), super::Error> {
         let chunk = world.center();
         match start.structure() {
+            id if scattered(id) => world.features.scattered.place_with(
+                world,
+                chunk,
+                start,
+                &mut self.scattered_progress,
+                random,
+                scattered_effect,
+            ),
             "minecraft:igloo" => {
                 self.huts
                     .place_with(world, chunk, start, &mut self.hut_progress, random, effect)
@@ -155,6 +181,16 @@ impl Templates {
             id if id.starts_with("minecraft:ruined_portal") => {
                 self.portals.place_with(world, chunk, start, random, effect)
             }
+            "minecraft:ancient_city" | "minecraft:trail_ruins" | "minecraft:pillager_outpost" => {
+                return self.relics.place_with(
+                    world,
+                    chunk,
+                    start,
+                    random,
+                    |world, event| self.settlement_effect(world, event),
+                    feature,
+                );
+            }
             id if is_settlement(id) => {
                 return self.settlements.place_with(
                     world,
@@ -169,6 +205,42 @@ impl Templates {
         }?;
         Ok(())
     }
+}
+
+fn scattered(id: &str) -> bool {
+    matches!(
+        id,
+        "minecraft:buried_treasure"
+            | "minecraft:swamp_hut"
+            | "minecraft:desert_pyramid"
+            | "minecraft:jungle_pyramid"
+    )
+}
+
+impl ScatteredWorld for Window<'_> {
+    fn region_random(&mut self) -> &mut Xoroshiro {
+        &mut self.region
+    }
+}
+
+fn scattered_effect(world: &mut Window<'_>, event: scattered_blocks::Effect) -> Result<(), Error> {
+    use scattered_blocks::Effect as Placement;
+    let (at, profile) = match event {
+        Placement::Template(event) => return effect(world, event),
+        Placement::Mark(at) => {
+            let index = world.index(at[0], at[2]).ok_or(Error::Effect(at))?;
+            world.chunks[index].pending.marks.push(at);
+            return Ok(());
+        }
+        Placement::Witch(at) => (at, HutMob::witch(&mut world.region)),
+        Placement::Cat(at) => (at, HutMob::cat(&mut world.region)?),
+    };
+    let index = world.index(at[0], at[2]).ok_or(Error::Effect(at))?;
+    world.chunks[index]
+        .pending
+        .residents
+        .push(TemplateMob::Hut { at, profile });
+    Ok(())
 }
 
 fn is_settlement(id: &str) -> bool {

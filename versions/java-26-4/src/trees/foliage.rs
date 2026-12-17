@@ -9,10 +9,12 @@ use serde_json::Value;
 #[derive(Debug, Clone, Copy)]
 enum Style {
     Acacia,
+    Cherry(Size, super::cherry::Crown),
     DarkOak,
     Fancy(Size),
     Spruce(Size),
     Pine(Size),
+    Poplar(Size, f32),
     Blob(Size),
     Bush(Size),
     MegaPine(Size),
@@ -21,8 +23,14 @@ enum Style {
 }
 
 #[derive(Debug)]
+enum Radius {
+    Size(Size),
+    Weighted(super::Weighted<i32>),
+}
+
+#[derive(Debug)]
 pub(super) struct Crown {
-    radius: Size,
+    radius: Radius,
     offset: Size,
     style: Style,
 }
@@ -37,7 +45,15 @@ impl Crown {
     pub(super) fn parse(raw: &Value) -> Result<Self, Error> {
         let style = match raw["type"].as_str() {
             Some("minecraft:acacia_foliage_placer") => Style::Acacia,
+            Some("minecraft:cherry_foliage_placer") => Style::Cherry(
+                Size::parse(&raw["height"])?,
+                super::cherry::Crown::parse(raw)?,
+            ),
             Some("minecraft:dark_oak_foliage_placer") => Style::DarkOak,
+            Some("minecraft:poplar_foliage_placer") => Style::Poplar(
+                Size::parse(&raw["height"])?,
+                super::decorators::chance(&raw["side_hole_chance"])?,
+            ),
             Some("minecraft:fancy_foliage_placer") => Style::Fancy(Size::parse(&raw["height"])?),
             Some("minecraft:blob_foliage_placer") => Style::Blob(Size::parse(&raw["height"])?),
             Some("minecraft:bush_foliage_placer") => Style::Bush(Size::parse(&raw["height"])?),
@@ -62,7 +78,15 @@ impl Crown {
         };
         Ok(Self {
             style,
-            radius: Size::parse(&raw["radius"])?,
+            radius: if raw["radius"]["type"] == "minecraft:weighted_list" {
+                Radius::Weighted(super::Weighted::parse(
+                    &raw["radius"]["distribution"],
+                    Error::Field,
+                    super::config::small,
+                )?)
+            } else {
+                Radius::Size(Size::parse(&raw["radius"])?)
+            },
             offset: Size::parse(&raw["offset"])?,
         })
     }
@@ -73,14 +97,19 @@ impl Crown {
             Style::Acacia => 0,
             Style::DarkOak => 4,
             Style::Blob(h)
+            | Style::Cherry(h, _)
             | Style::MegaPine(h)
             | Style::MegaJungle(h)
             | Style::Bush(h)
             | Style::Pine(h)
+            | Style::Poplar(h, _)
             | Style::Fancy(h)
             | Style::Spread(h, _) => h.sample(rng)?,
         };
-        let mut radius = self.radius.sample(rng)?;
+        let mut radius = match &self.radius {
+            Radius::Size(size) => size.sample(rng)?,
+            Radius::Weighted(values) => *values.sample(rng)?,
+        };
         if matches!(self.style, Style::Pine(_)) {
             radius += rng.next_int_bound((wanted - height + 1).max(1))?;
         }
@@ -102,6 +131,20 @@ impl<W: TreeWorld> Attempt<'_, W> {
         let offset = tree.crown.offset.sample(self.random)?;
         match tree.crown.style {
             Style::MegaPine(_) => self.conifer_crown(tree, at, height, radius, offset)?,
+            Style::Poplar(_, chance) => self.poplar_crown(
+                tree,
+                super::up(center, offset),
+                height,
+                radius + extra - 1,
+                chance,
+            )?,
+            Style::Cherry(_, crown) => self.cherry_crown(
+                tree,
+                super::up(center, offset),
+                height,
+                radius + extra - 1,
+                crown,
+            )?,
             Style::MegaJungle(_) => self.jungle_crown(tree, at, height, radius, offset)?,
             Style::DarkOak => self.dark_crown(tree, super::up(center, offset), radius, double)?,
             Style::Spread(_, attempts) => self.scatter(tree, center, height, radius, attempts)?,

@@ -1,7 +1,7 @@
 //! Legacy village rules, followed by terrain projection before air removal.
 
 use super::{
-    BlockRegistry, Compound, DataPack, Error, HeightSource, OreWorld, Prepared, Settings, Tag,
+    BlockRegistry, Compound, DataPack, Error, HeightSource, OreWorld, Prepared, Settings,
     decoration,
 };
 use crate::{
@@ -9,6 +9,7 @@ use crate::{
     template_blocks::{Info, Processor},
 };
 use crabgen_data::blocks::StateId;
+use crabgen_nbt::Tag;
 use crabgen_worldgen::random::{LegacyRandom, RandomSource, coordinate_seed};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -69,14 +70,18 @@ impl Input {
 }
 
 #[derive(Debug)]
-struct Rule {
+pub(crate) struct Rule {
     input: Input,
     location: Option<StateId>,
-    output: StateId,
+    pub(crate) output: StateId,
 }
 
 impl Rule {
-    fn parse(data: &DataPack, registry: &BlockRegistry, raw: &Value) -> Result<Self, Error> {
+    pub(crate) fn parse(
+        data: &DataPack,
+        registry: &BlockRegistry,
+        raw: &Value,
+    ) -> Result<Self, Error> {
         if raw.get("position_predicate").is_some() || raw.get("block_entity_modifier").is_some() {
             return Err(Error::Field("village rule"));
         }
@@ -177,13 +182,20 @@ impl Rules {
     }
 }
 
-pub(super) struct Apply<'a> {
+pub(crate) struct Apply<'a> {
     template: &'a Prepared,
     entries: &'a [Rule],
     gravity: bool,
 }
 
 impl<'a> Apply<'a> {
+    pub(crate) fn for_piece(template: &'a Prepared, entries: &'a [Rule], gravity: bool) -> Self {
+        Self {
+            template,
+            entries,
+            gravity,
+        }
+    }
     pub(super) fn new(
         rules: &'a Rules,
         template: &'a Prepared,
@@ -205,11 +217,7 @@ impl<'a> Apply<'a> {
             }
             _ => return Err(Error::Field("settlement processors")),
         };
-        Ok(Self {
-            template,
-            entries,
-            gravity,
-        })
+        Ok(Self::for_piece(template, entries, gravity))
     }
 
     fn replace(&self, world: &impl OreWorld, current: &mut Info) -> Result<(), Error> {
@@ -250,7 +258,8 @@ impl<W: OreWorld> Processor<W> for Apply<'_> {
         let [x, _, z] = current.at;
         // Projection can move a block across the vertical clip only. These
         // pointwise processors have no shared random stream or finish pass.
-        if let Some(clip) = settings.clip
+        if self.gravity
+            && let Some(clip) = settings.clip
             && (!(clip.min[0]..=clip.max[0]).contains(&x)
                 || !(clip.min[2]..=clip.max[2]).contains(&z))
         {

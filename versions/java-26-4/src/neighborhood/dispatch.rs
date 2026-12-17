@@ -6,7 +6,11 @@ use crabgen_worldgen::random::{WorldgenRandom, Xoroshiro};
 type Pos = [i32; 3];
 type Random = WorldgenRandom<Xoroshiro>;
 
-const SELECTORS: [&str; 26] = [
+const SELECTORS: [&str; 30] = [
+    "minecraft:cherry_bees_005",
+    "minecraft:mangrove_vegetation",
+    "minecraft:pale_garden_vegetation",
+    "minecraft:trees_dappled_forest",
     "minecraft:seagrass_mid",
     "minecraft:seagrass_tall",
     "minecraft:birch_tall",
@@ -45,6 +49,7 @@ pub(super) enum Handler {
     Lush,
     Vine,
     Multiface,
+    Sculk,
     Magma,
     Geode,
     Simple,
@@ -75,6 +80,11 @@ impl Features<'_> {
             _ if pass >= Pass::Ocean && self.icebergs.supports(id) => Handler::Ice,
             _ if pass >= Pass::Ocean && self.columns.supports(id) => Handler::Column,
             _ if pass >= Pass::Vegetation && self.multiface.supports(id) => Handler::Multiface,
+            "minecraft:bamboo_no_podzol" | "minecraft:bamboo_some_podzol"
+                if pass >= Pass::Vegetation =>
+            {
+                Handler::Tree
+            }
             _ if pass >= Pass::Vegetation && SELECTORS.contains(&id) => Handler::Branch,
             _ if pass >= Pass::Caves && self.caves.supports(id) => Handler::Caves,
             "minecraft:vines" if pass >= Pass::Caves => Handler::Vine,
@@ -91,7 +101,11 @@ impl Features<'_> {
             {
                 Handler::Lush
             }
-            "minecraft:sulfur_pool" if pass == Pass::AllFeatures => Handler::Branch,
+            "minecraft:sculk_patch_deep_dark" | "minecraft:sulfur_pool"
+                if pass == Pass::AllFeatures =>
+            {
+                Handler::Branch
+            }
             "minecraft:rooted_sulfur_spring" if pass == Pass::AllFeatures => Handler::Lush,
             _ => return None,
         })
@@ -133,6 +147,7 @@ impl Features<'_> {
                     });
             }
             Handler::Tree => self.trees.place(world, id, at, stream)?,
+            Handler::Sculk => self.multiface.patch(world, at, stream)?,
             Handler::Multiface => self.multiface.place(world, id, at, stream)?,
             Handler::Geode => self.geode.place(world, at, stream)?,
             Handler::Column => self.columns.place(world, id, at, stream)?,
@@ -159,6 +174,12 @@ impl Features<'_> {
     ) -> Result<bool, Error> {
         let handler = if self.trees.supports(id) {
             Handler::Tree
+        } else if matches!(
+            id,
+            "minecraft:sculk_patch_deep_dark#/features/0/feature"
+                | "minecraft:sculk_patch_ancient_city#/features/0/feature"
+        ) {
+            Handler::Sculk
         } else if id == "minecraft:sulfur_pool#/features/0/feature" {
             Handler::Sulfur
         } else if self.springs.supports(id) {

@@ -12,7 +12,11 @@ use serde_json::Value;
 
 #[derive(Debug)]
 pub(super) enum Decorator {
+    Propagules(super::mangrove::Propagules),
+    Heart(f32, StateId),
+    Moss(super::pale::Moss),
     Podzol(StateId),
+    Shelves(f32),
     TrunkVines,
     LeafVines(f32),
     Cocoa {
@@ -35,12 +39,15 @@ pub(super) enum Decorator {
     clippy::cast_possible_truncation,
     reason = "the stock decorator stores probabilities as floats"
 )]
-pub(super) fn probability(raw: &Value) -> Result<f32, Error> {
-    raw["probability"]
-        .as_f64()
+pub(super) fn chance(raw: &Value) -> Result<f32, Error> {
+    raw.as_f64()
         .filter(|p| (0.0..=1.0).contains(p))
         .map(|p| p as f32)
         .ok_or(Error::Field("decorator probability"))
+}
+
+pub(super) fn probability(raw: &Value) -> Result<f32, Error> {
+    chance(&raw["probability"])
 }
 
 pub(super) fn weighted(blocks: &BlockRegistry, raw: &Value) -> Result<Weighted<StateId>, Error> {
@@ -84,6 +91,12 @@ impl Decorator {
                 Ok(Self::Podzol(state(blocks, &rule["then"])?))
             }
             Some("minecraft:trunk_vine") => Ok(Self::TrunkVines),
+            Some("minecraft:attached_to_leaves") => Ok(Self::Propagules(
+                super::mangrove::Propagules::parse(data, blocks, raw)?,
+            )),
+            Some("minecraft:pale_moss") => Ok(Self::Moss(super::pale::Moss::parse(blocks, raw)?)),
+            Some("minecraft:creaking_heart") => super::pale::heart(blocks, raw),
+            Some("minecraft:shelf_mushroom") => Ok(Self::Shelves(probability(raw)?)),
             Some("minecraft:leave_vine") => Ok(Self::LeafVines(probability(raw)?)),
             Some("minecraft:cocoa") => Ok(Self::Cocoa {
                 chance: probability(raw)?,
@@ -130,7 +143,11 @@ impl<W: TreeWorld> Attempt<'_, W> {
         logs.sort_by_key(|p| p[1]);
         for decorator in decorators {
             match decorator {
+                Decorator::Propagules(profile) => self.propagules(profile)?,
+                Decorator::Heart(chance, state) => self.heart(&logs, *chance, *state)?,
+                Decorator::Moss(moss) => self.pale_moss(&logs, moss)?,
                 Decorator::Podzol(id) => self.podzol(&logs, *id)?,
+                Decorator::Shelves(chance) => self.shelves(&logs, *chance)?,
                 Decorator::TrunkVines => self.vines(&logs, None)?,
                 Decorator::LeafVines(chance) => self.leaf_vines(*chance)?,
                 Decorator::Cocoa { chance, states } => {

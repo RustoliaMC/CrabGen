@@ -64,7 +64,7 @@ impl<W: TreeWorld> Attempt<'_, W> {
         Ok(())
     }
 
-    pub(super) fn leaf_vines(&mut self, chance: f32) -> Result<(), Error> {
+    pub(super) fn ordered_leaves(&self) -> Vec<Pos> {
         // The decorator sees unique leaves in stable height order, after
         // the original placement set has been traversed by hash bucket.
         let mut leaves = self.foliage.clone();
@@ -72,7 +72,11 @@ impl<W: TreeWorld> Attempt<'_, W> {
         leaves.retain(|at| seen.insert(*at));
         order_positions(&mut leaves);
         leaves.sort_by_key(|p| p[1]);
-        self.vines(&leaves, Some(chance))
+        leaves
+    }
+
+    pub(super) fn leaf_vines(&mut self, chance: f32) -> Result<(), Error> {
+        self.vines(&self.ordered_leaves(), Some(chance))
     }
 
     pub(super) fn vines(&mut self, bases: &[Pos], leaf_chance: Option<f32>) -> Result<(), Error> {

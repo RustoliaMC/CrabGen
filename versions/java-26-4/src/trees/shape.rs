@@ -5,7 +5,7 @@ use crate::deposits::Fluid;
 use crate::feature_values::order_positions;
 
 // Direction.values() order matters when two logs can claim the same leaf.
-const DIRECTIONS: [Pos; 6] = [
+pub(super) const DIRECTIONS: [Pos; 6] = [
     [0, -1, 0],
     [0, 1, 0],
     [0, 0, -1],
@@ -160,6 +160,26 @@ impl<W: TreeWorld> Attempt<'_, W> {
             }
         } else if state.vine() && dy != -1 {
             self.update_vine(at, state)?;
+        } else if state.info.default == self.rules.moss.carpet {
+            self.moss_edge(at, false)?;
+        } else if state.info.default == self.rules.moss.hanging {
+            self.moss_edge(at, true)?;
+        } else if state.info.default == self.rules.heart {
+            self.world.schedule_block_tick(at, self.rules.heart, 1)?;
+        } else if state.info.default == self.rules.propagule
+            || state.info.default == self.rules.roots
+        {
+            if state.source() {
+                self.world.schedule_fluid_tick(at, Fluid::Water, 5)?;
+            }
+            if state.info.default == self.rules.propagule
+                && state.hanging
+                && !self.read(super::up(at, 1))?.supports_propagule()
+            {
+                self.world.set_tree_block(at, self.rules.air, 2)?;
+            }
+        } else if state.info.default == self.rules.carpet && self.read(super::up(at, -1))?.air() {
+            self.world.set_tree_block(at, self.rules.air, 2)?;
         } else if state.partner_y != 0 && dy == i32::from(state.partner_y) {
             // A tree can replace just the top of an existing two-block
             // flower. The exposed half then loses its counterpart.
