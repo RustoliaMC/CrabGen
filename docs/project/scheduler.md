@@ -77,3 +77,40 @@ decoration, disk writes, pause and resume. They do not satisfy the full
 [scaling protocol](performance.md#single-world-scaling). The application
 still needs dependency scheduling, durable checkpoints, background control,
 and a complete resource budget across generation and storage.
+
+## Terrain benchmark
+
+The [benchmark request](../../src/benchmark.rs) drives a bounded stream of
+normal Overworld chunks for each resolved seed. It keeps at most four worlds
+resident and starts a fresh worker pool for the next group once the previous
+one has joined. A worker holds a sampler per resident world and a reusable
+hash buffer. A 1 MiB reservation covers a chunk's raw arrays and hash input.
+It excludes registry data, per-world samplers and other working memory.
+Setup includes local data validation, world construction and cleanup.
+The timed generation stage includes worker setup, the terrain pass, hashing,
+progress callbacks and worker shutdown.
+
+Each chunk contributes a SHA-256 digest of the ASCII prefix
+`CrabGen/terrain/26.4/v1`, the signed 64-bit seed, signed 32-bit chunk X
+and Z, then the 98,304 cells in X-fastest, Z, Y order. Each cell supplies a
+16-bit state ID, a 16-bit local biome index and a one-byte update flag
+(`0` or `1`). All numbers are little-endian. XOR combines the hashes within
+each world independent of task completion order. This diagnostic depends on
+local registry numbering. Use the decoded array tests for parity claims.
+
+Run the [CLI examples](../user-guide/commands.md#benchmark) after preparing
+the 26.4 cache with reports. The [opt-in test](../../tests/benchmark.rs)
+also runs with extreme and duplicate seeds, a second group of worlds and
+cancellation during generation.
+
+```powershell
+$env:CRABGEN_DATA = (Resolve-Path test/runs/data-dev/26.4).Path
+cargo test --release --locked --test benchmark -- --include-ignored
+```
+
+On Windows x86-64 the 512-block pilot square at (16384, 16384), seed 12345,
+gave the following checksum with both one and four workers.
+
+```text
+c583cf4eed1853ba8b9a6a4cebb898f8e4abef55e9a31cf2e4be9400faeb7cc5
+```

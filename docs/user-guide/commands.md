@@ -1,8 +1,8 @@
 # CrabGen CLI command reference
 
-Use `plan` to calculate chunk coverage offline. Use `inspect` and `verify`
-to read a stopped save. These commands run without starting Minecraft,
-generating terrain or changing a save.
+Use `plan` to calculate chunk coverage offline, `benchmark` to generate terrain
+in memory and `inspect` or `verify` to read a stopped save. All four run
+without starting Minecraft or changing a save.
 
 These examples assume `crabgen` is on your PATH. If you are running from the
 repository root, replace `crabgen` with `cargo run --locked --`. See the
@@ -13,6 +13,7 @@ repository root, replace `crabgen` with `cargo run --locked --`. See the
 | Invocation | Result |
 |---|---|
 | `crabgen plan <side> [<center-x> <center-z>] [options]` | Calculate inclusive chunk ranges and total count, optionally with world settings. |
+| `crabgen benchmark <side> [<center-x> <center-z>] --data <path> --seed <value> [--threads <n>]` | Measure normal 26.4 Overworld terrain in memory. Repeat `--seed` or replace it with `--random-seed`. |
 | `crabgen inspect <world>` | Read vanilla 26.4 metadata and print the version, seed, preset and structure setting. |
 | `crabgen verify <world> <side> [<center-x> <center-z>] --seed <number> [--no-structures]` | Check a selected square of full Overworld chunks and report record counts. |
 | `crabgen versions` | List recognized Minecraft versions, save data versions and supported operations. |
@@ -99,6 +100,31 @@ Chunk X -1..=0    Chunk Z 0..=0
 The square covers X from −9 through 6 and Z from 0 through 15. It crosses
 the X boundary at zero, so the selection touches two chunks.
 
+## benchmark
+
+First [prepare the local 26.4 cache with reports](../project/version-data.md#prepare-a-cache).
+Pass its directory to `--data`. Run a release build for meaningful timings.
+The following examples measure one pilot square and two smaller worlds.
+
+```sh
+crabgen benchmark 512 16384 16384 --seed 12345 --data test/runs/data-dev/26.4 --threads 4
+crabgen benchmark 32 --seed 0 --seed CrabGen --data test/runs/data-dev/26.4 --threads 2
+```
+
+The square and seeds follow the [plan rules](#plan). Specify one or more
+`--seed` values, or `--random-seed` for a single new seed. Each seed runs the
+same square in a separate world. Groups of up to four worlds share one pool.
+`--threads` is a positive upper limit across all worlds. It defaults to the
+available logical CPUs and is capped by that number and the total chunk count.
+
+Progress and resolved seeds appear on standard error. On success, standard
+output reports the worker limit, setup time, chunks processed, elapsed time
+and combined chunks per second, then a checksum per seed in submission order.
+The timed stage includes biomes, surfaces, cave and canyon carving and
+checksumming. It excludes structures, decoration, lighting, entities and
+save writes. **No playable save is created.** Use the [checksums](../project/scheduler.md#terrain-benchmark)
+to compare repeated runs with different worker counts on the same build.
+
 ## inspect and verify
 
 Stop Minecraft before reading a save. Pass the world directory containing
@@ -137,7 +163,7 @@ It never regenerates or repairs missing chunks.
 | Exit code | Meaning | Stream |
 |---|---|---|
 | `0` | Requested report, help or version information printed successfully. | Standard output |
-| `1` | Save read or validation failure, including a seed mismatch. | Standard error |
+| `1` | Save read or validation failure, seed mismatch, cache error or benchmark failure. | Standard error |
 | `2` | Unknown command, missing or invalid arguments, or out-of-bounds selection. | Standard error |
 
 For example, `crabgen plan 0` exits with code 2 and prints

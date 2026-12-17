@@ -152,6 +152,7 @@ dependencies = [
  "crabgen-scheduler",
  "crabgen-worldgen",
  "getrandom",
+ "sha2",
  "tempfile",
  "thiserror",
 ]

@@ -17,15 +17,16 @@ license = "GPL-3.0-only"
 [dependencies]
 clap = { version = "4.6", features = ["derive"] }
 crabgen-anvil = { path = "crates/crabgen-anvil" }
+crabgen-data = { path = "crates/crabgen-data" }
+crabgen-java-26-4 = { path = "versions/java-26-4" }
 crabgen-nbt = { path = "crates/crabgen-nbt" }
 crabgen-scheduler = { path = "crates/crabgen-scheduler" }
 crabgen-worldgen = { path = "crates/crabgen-worldgen" }
 getrandom = { version = "0.4", features = ["std"] }
+sha2 = "0.11"
 thiserror = "2"
 
 [dev-dependencies]
-crabgen-data = { path = "crates/crabgen-data" }
-crabgen-java-26-4 = { path = "versions/java-26-4" }
 tempfile = { version = "3", default-features = false }
 
 [lints]

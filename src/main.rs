@@ -2,18 +2,18 @@
 
 use clap::{Args, CommandFactory, Parser, Subcommand};
 use crabgen::{
-    ChunkPlan,
+    ChunkPlan, benchmark,
     profile::{Dimension, GameVersion, JAVA_26_4, Preset, VERSIONS, WorldSettings},
     save,
     seed::SeedInput,
 };
-use std::{error::Error, path::PathBuf, process::ExitCode};
+use std::{error::Error, num::NonZeroUsize, path::PathBuf, process::ExitCode, time::Duration};
 
 #[derive(Debug, Parser)]
 #[command(
     name = "crabgen",
     version,
-    about = "Plan and inspect Minecraft Java Edition worlds offline",
+    about = "Plan worlds, measure terrain generation and inspect Minecraft Java Edition saves offline",
     disable_help_subcommand = true
 )]
 struct Cli {
@@ -26,6 +26,11 @@ enum Command {
     /// Count chunks intersecting a square. No files are written.
     #[command(after_help = "Example: crabgen plan 512 16384 16384 --seed 12345")]
     Plan(PlanArgs),
+    /// Measure normal 26.4 Overworld terrain in memory. No save is created.
+    #[command(
+        after_help = "Excludes structures, decoration, lighting, entities and saving.\nExample: crabgen benchmark 512 16384 16384 --seed 12345 --data test/runs/data-dev/26.4 --threads 4"
+    )]
+    Benchmark(BenchmarkArgs),
     /// Read the metadata of a stopped vanilla 26.4 normal Overworld.
     Inspect {
         /// Directory containing level.dat.
@@ -58,6 +63,93 @@ struct Square {
     /// Block Z at the center. Defaults to the origin.
     #[arg(allow_negative_numbers = true, requires = "center_x")]
     center_z: Option<i32>,
+}
+
+impl Square {
+    fn coverage(&self) -> Result<ChunkPlan, crabgen::PlanError> {
+        ChunkPlan::square(
+            self.side,
+            self.center_x.unwrap_or(0),
+            self.center_z.unwrap_or(0),
+        )
+    }
+}
+
+#[derive(Debug, Args)]
+struct BenchmarkArgs {
+    #[command(flatten)]
+    square: Square,
+    /// Local 26.4 cache directory prepared with registry reports.
+    #[arg(long, value_name = "PATH")]
+    data: PathBuf,
+    /// Signed number or text. Repeat for multiple worlds. Blank chooses a random seed.
+    #[arg(
+        long,
+        allow_negative_numbers = true,
+        required_unless_present = "random_seed",
+        conflicts_with = "random_seed",
+        value_name = "VALUE"
+    )]
+    seed: Vec<String>,
+    /// Choose one random seed and print its value.
+    #[arg(long)]
+    random_seed: bool,
+    /// Positive worker limit shared across seeds. Capped by available CPUs and work.
+    #[arg(long, default_value_t = benchmark::available_threads())]
+    threads: NonZeroUsize,
+}
+
+impl BenchmarkArgs {
+    fn measure(self) -> Result<(), Box<dyn Error>> {
+        let plan = self.square.coverage()?;
+        let seeds = if self.random_seed {
+            vec![SeedInput::Random.resolve()?]
+        } else {
+            self.seed
+                .iter()
+                .map(|s| SeedInput::parse(s).resolve())
+                .collect::<Result<_, _>>()?
+        };
+        let request = benchmark::Request {
+            data: self.data,
+            seeds,
+            plan,
+            threads: self.threads,
+        };
+        eprintln!("Java 26.4 normal Overworld terrain and checksum only. No save will be written.");
+        eprintln!(
+            "{} chunks per world    Seeds {:?}",
+            request.plan.chunk_count(),
+            request.seeds
+        );
+        let mut next = Duration::from_secs(1);
+        let report = request.run(&benchmark::Cancellation::default(), |p| {
+            if p.elapsed >= next {
+                eprintln!(
+                    "{}/{} chunks    {:.2} chunks/s",
+                    p.completed,
+                    p.total,
+                    p.rate()
+                );
+                next = p.elapsed + Duration::from_secs(1);
+            }
+        })?;
+        println!(
+            "Java 26.4 normal Overworld terrain and checksum    {} workers",
+            report.threads
+        );
+        println!(
+            "Setup {:.3} s    {} chunks in {:.3} s    {:.2} chunks/s",
+            report.preparation.as_secs_f64(),
+            report.progress.completed,
+            report.progress.elapsed.as_secs_f64(),
+            report.progress.rate()
+        );
+        for (seed, digest) in request.seeds.iter().zip(report.checksums) {
+            println!("Seed {seed}    {digest}");
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug, Args)]
@@ -139,6 +231,7 @@ fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
     match cli.command {
         None => Cli::command().print_help()?,
         Some(Command::Plan(args)) => args.plan()?,
+        Some(Command::Benchmark(args)) => args.measure()?,
         Some(Command::Inspect { world }) => {
             let settings = save::inspect(&world)?.settings;
             println!(
@@ -161,11 +254,7 @@ fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
                 structures: !no_structures,
                 ..WorldSettings::normal(seed)
             };
-            let coverage = ChunkPlan::square(
-                square.side,
-                square.center_x.unwrap_or(0),
-                square.center_z.unwrap_or(0),
-            )?;
+            let coverage = square.coverage()?;
             let counts = save::verify(&world, settings, &coverage)?;
             println!(
                 "Verified {} full Overworld chunks, {} entity records and {} POI records",
@@ -175,7 +264,7 @@ fn run(cli: Cli) -> Result<(), Box<dyn Error>> {
         Some(Command::Versions) => {
             for version in VERSIONS {
                 println!(
-                    "Java {version} (DataVersion {})    plan all dimensions, inspect and verify normal Overworld saves",
+                    "Java {version} (DataVersion {})    plan all dimensions, benchmark normal Overworld terrain, inspect and verify normal Overworld saves",
                     version.data_version()
                 );
             }
@@ -202,7 +291,7 @@ fn main() -> ExitCode {
     match run(cli) {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
-            if message.is::<save::SaveError>() {
+            if message.is::<save::SaveError>() || message.is::<benchmark::Error>() {
                 eprintln!("{message}");
                 return ExitCode::FAILURE;
             }

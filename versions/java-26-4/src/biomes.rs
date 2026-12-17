@@ -35,6 +35,15 @@ pub enum Error {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct BiomeId(u16);
 
+impl BiomeId {
+    /// Index within this profile's biome table, for compact in-memory buffers.
+    /// Use [`Biomes::name`] for persistent palette keys.
+    #[must_use]
+    pub const fn index(self) -> u16 {
+        self.0
+    }
+}
+
 /// Immutable, seeded climate router with the stock parameter list.
 #[derive(Debug)]
 pub struct Biomes {

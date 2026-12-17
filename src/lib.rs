@@ -1,5 +1,6 @@
-//! Offline world planning shared by the `CrabGen` CLI and desktop interface.
+//! Offline planning, terrain measurements and inspection shared by `CrabGen` interfaces.
 
+pub mod benchmark;
 pub mod palette;
 pub mod profile;
 pub mod save;
