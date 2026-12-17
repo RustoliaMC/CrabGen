@@ -14,7 +14,7 @@ mod tests;
 
 use crate::{
     beardifier::InvalidBox,
-    biomes::Biomes,
+    biomes::{BiomeId, Biomes},
     pieces::Generated,
     placement::{self, Placements, RandomSpread},
     starts::{self, choice::Choices},
@@ -82,6 +82,7 @@ struct Set<'a> {
 pub struct Jigsaws<'a> {
     seed: i64,
     biomes: &'a Biomes,
+    flat: Option<BiomeId>,
     sets: Vec<Set<'a>>,
     catalog: Catalog,
 }
@@ -100,8 +101,33 @@ impl<'a> Jigsaws<'a> {
         biomes: &'a Biomes,
         placements: &'a Placements,
     ) -> Result<Self, Error> {
+        Self::for_biomes(data, registry, seed, biomes, placements, None)
+    }
+
+    pub(crate) fn flat(
+        data: &DataPack,
+        registry: &BlockRegistry,
+        seed: i64,
+        biomes: &'a Biomes,
+        placements: &'a Placements,
+        plains: BiomeId,
+    ) -> Result<Self, Error> {
+        Self::for_biomes(data, registry, seed, biomes, placements, Some(plains))
+    }
+
+    fn for_biomes(
+        data: &DataPack,
+        registry: &BlockRegistry,
+        seed: i64,
+        biomes: &'a Biomes,
+        placements: &'a Placements,
+        flat: Option<BiomeId>,
+    ) -> Result<Self, Error> {
         let mut sets = Vec::new();
         for id in SUPPORTED_SETS {
+            if flat.is_some() && id != "minecraft:villages" {
+                continue;
+            }
             let placement = placements.get(id).ok_or(Error::Field("structure_set"))?;
             let rules = Rule::load(data, biomes, id)?;
             sets.push(Set { placement, rules });
@@ -109,6 +135,7 @@ impl<'a> Jigsaws<'a> {
         Ok(Self {
             seed,
             biomes,
+            flat,
             sets,
             catalog: Catalog::load(data, registry)?,
         })
@@ -135,6 +162,11 @@ impl<'a> Jigsaws<'a> {
     }
 
     fn select(&self, set: &Set<'_>, chunk: [i32; 2]) -> Result<Option<(Pos, Generated)>, Error> {
+        if let Some(plains) = self.flat {
+            return set.rules.try_select(self.seed, chunk, |rule| {
+                layout::generate(self, rule, chunk, &mut |_| plains)
+            });
+        }
         let mut cursor = self.biomes.noise_cursor();
         set.rules.try_select(self.seed, chunk, |rule| {
             layout::generate(self, rule, chunk, &mut cursor)

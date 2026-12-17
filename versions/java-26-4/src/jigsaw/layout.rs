@@ -153,6 +153,9 @@ impl<'a> Builder<'a> {
     }
 
     fn surface(&mut self, x: i32, z: i32) -> Result<i32, Error> {
+        if self.source.flat.is_some() {
+            return Ok(crate::flat::SURFACE);
+        }
         // Many alternatives can share a parent connector or a column.
         // Position-only base heights do not consume layout randomness.
         if let Some(&height) = self.surfaces.get(&[x, z]) {

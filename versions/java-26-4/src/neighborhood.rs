@@ -39,12 +39,20 @@ pub use structures::{ChestMinecart, ElderGuardian, StructurePass};
 pub use templates::TemplateMob;
 
 #[cfg(test)]
+mod flat_tests;
+#[cfg(test)]
 mod tests;
 
 /// Failure building or modifying a fresh feature neighborhood.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
+    /// Missing or incompatible default Superflat settings.
+    #[error(transparent)]
+    Flat(#[from] crate::flat::Error),
+    /// A structure tile and feature pass use different generation presets.
+    #[error("mismatched Superflat and noise-based decoration inputs")]
+    Profile,
     /// Missing registry input.
     #[error("required registry entry not found: {0}")]
     Registry(&'static str),
@@ -216,6 +224,7 @@ pub struct Slot {
 #[derive(Debug)]
 pub struct Features<'a> {
     source: &'a Terrain,
+    flat_biome: Option<crate::biomes::BiomeId>,
     heights: Rules,
     modifiers: Modifiers,
     branches: Branches,
@@ -276,6 +285,20 @@ pub enum Pass {
 }
 
 impl<'a> Features<'a> {
+    /// Bind a structure-only schedule to default Superflat. Supply chunks
+    /// from [`crate::flat::Flat`] using these same terrain registry tables.
+    /// Village placements can still invoke features from template pools.
+    ///
+    /// # Errors
+    ///
+    /// Rejects incompatible preset, registry or placement data.
+    pub fn superflat(data: &DataPack, source: &'a Terrain) -> Result<Self, Error> {
+        let flat = crate::flat::Flat::overworld(data, source.blocks(), source.biomes())?;
+        let mut features = Self::new(data, source)?;
+        features.flat_biome = Some(flat.biome());
+        Ok(features)
+    }
+
     /// Bind placement rules to a loaded normal Overworld.
     ///
     /// # Errors
@@ -290,6 +313,7 @@ impl<'a> Features<'a> {
         let ores = Ores::load(data, blocks)?.with_branches(blocks, &branches)?;
         Ok(Self {
             source,
+            flat_biome: None,
             heights: Rules::load(data, blocks)?,
             modifiers,
             icebergs: Icebergs::load(data, blocks)?,
@@ -364,6 +388,14 @@ impl<'a> Features<'a> {
         let mut seen = 0_u64;
         let mut names = Vec::new();
         for &id in &terrain.biomes {
+            if let Some(expected) = self.flat_biome {
+                if id != expected {
+                    return Err(Error::Chunk(terrain.position));
+                }
+                // Fixed plains still serves biome queries. The adjusted
+                // Superflat biome contributes no decoration features.
+                continue;
+            }
             let mask = 1_u64
                 .checked_shl(u32::from(id.index()))
                 .ok_or(Error::Chunk(terrain.position))?;
@@ -557,6 +589,9 @@ impl<'a> Window<'a> {
             }
             if chunk.seed != features.source.seed() {
                 return Err(Error::Chunk(actual));
+            }
+            if chunk.names.is_empty() != features.flat_biome.is_some() {
+                return Err(Error::Profile);
             }
         }
         let region = simple_blocks::region_random(features.source.seed(), [cx, cz]);

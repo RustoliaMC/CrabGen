@@ -1,10 +1,11 @@
-//! Seed-derived initial geometry shared by the normal Overworld terrain workers.
+//! Seed-derived initial geometry shared by the Overworld terrain workers.
 //!
-//! This index prepares initial geometry for the 18 normal Overworld sets. No structure
+//! This index prepares the 18 normal sets or the two default Superflat sets. No structure
 //! blocks are placed here. Do not publish these starts as a complete save.
 
 use crate::{
     beardifier::Beardifier,
+    flat,
     jigsaw::{self, Jigsaws},
     mansions::{self, Mansions},
     mineshaft::Mineshafts,
@@ -57,12 +58,26 @@ pub enum Error {
     /// Invalid pool data or density inputs.
     #[error(transparent)]
     Jigsaw(#[from] jigsaw::Error),
+    /// Unsupported Superflat preset or structure layout.
+    #[error(transparent)]
+    Flat(#[from] flat::Error),
 }
 
-/// Reusable layout providers for one normal Overworld seed.
+/// Reusable layout providers for one Overworld seed and preset.
 #[derive(Debug)]
 pub struct Structures<'a> {
     seed: i64,
+    profile: Profile<'a>,
+}
+
+#[derive(Debug)]
+enum Profile<'a> {
+    Noise(Box<Noise<'a>>),
+    Flat(flat::Structures<'a>),
+}
+
+#[derive(Debug)]
+struct Noise<'a> {
     starts: Starts<'a>,
     pieces: Pieces,
     mines: Mineshafts<'a>,
@@ -86,8 +101,7 @@ impl<'a> Structures<'a> {
         let seed = terrain.seed();
         let biomes = terrain.biomes();
         let registry = terrain.blocks();
-        Ok(Self {
-            seed,
+        let source = Noise {
             starts: Starts::overworld(data, seed, biomes, placements)?,
             pieces: Pieces::overworld(data, registry, seed)?,
             mines: Mineshafts::overworld(data, seed, biomes, placements)?,
@@ -95,6 +109,36 @@ impl<'a> Structures<'a> {
             mansions: Mansions::overworld(data, registry, seed, biomes, placements)?,
             portals: Portals::overworld(data, registry, seed, biomes, placements)?,
             strongholds: Strongholds::overworld(data, seed, biomes, placements)?,
+        };
+        Ok(Self {
+            seed,
+            profile: Profile::Noise(Box::new(source)),
+        })
+    }
+
+    /// Prepare default Superflat villages and strongholds. The terrain
+    /// supplies the registry tables and seed. Generate the actual blocks
+    /// with [`crate::flat::Flat`].
+    ///
+    /// # Errors
+    ///
+    /// Rejects unsupported presets or invalid layout rules and templates.
+    pub fn superflat(
+        data: &DataPack,
+        terrain: &'a Terrain,
+        placements: &'a Placements,
+    ) -> Result<Self, Error> {
+        let seed = terrain.seed();
+        let source = flat::Structures::overworld(
+            data,
+            terrain.blocks(),
+            seed,
+            terrain.biomes(),
+            placements,
+        )?;
+        Ok(Self {
+            seed,
+            profile: Profile::Flat(source),
         })
     }
 
@@ -104,13 +148,17 @@ impl<'a> Structures<'a> {
     ///
     /// Rejects invalid chunk coordinates, terrain queries and layout failures.
     pub fn in_chunk(&self, chunk: [i32; 2]) -> Result<Vec<Generated>, Error> {
-        let mut found = self.pools.in_chunk(chunk)?;
-        found.extend(self.mines.in_chunk(chunk)?);
-        found.extend(self.strongholds.in_chunk(chunk)?);
-        found.extend(self.portals.in_chunk(chunk)?);
-        found.extend(self.mansions.in_chunk(chunk)?);
-        for start in self.starts.in_chunk(chunk)? {
-            found.push(self.pieces.generate(&start)?);
+        let source = match &self.profile {
+            Profile::Flat(source) => return Ok(source.in_chunk(chunk)?),
+            Profile::Noise(source) => source,
+        };
+        let mut found = source.pools.in_chunk(chunk)?;
+        found.extend(source.mines.in_chunk(chunk)?);
+        found.extend(source.strongholds.in_chunk(chunk)?);
+        found.extend(source.portals.in_chunk(chunk)?);
+        found.extend(source.mansions.in_chunk(chunk)?);
+        for start in source.starts.in_chunk(chunk)? {
+            found.push(source.pieces.generate(&start)?);
         }
         Ok(found)
     }
@@ -134,6 +182,7 @@ impl<'a> Structures<'a> {
             min,
             max,
             seed: self.seed,
+            superflat: matches!(self.profile, Profile::Flat(_)),
             starts,
         })
     }
@@ -154,10 +203,15 @@ pub struct Tile {
     min: [i32; 2],
     max: [i32; 2],
     seed: i64,
+    superflat: bool,
     starts: Vec<Generated>,
 }
 
 impl Tile {
+    pub(crate) const fn is_superflat(&self) -> bool {
+        self.superflat
+    }
+
     /// Seed used to create every start on this tile.
     #[must_use]
     pub const fn seed(&self) -> i64 {
@@ -199,13 +253,19 @@ impl Tile {
     }
 
     /// Ordered structure density inputs for [`crate::terrain::Worker::with_structures`].
+    /// Superflat tiles always return an empty density contribution.
     ///
     /// # Errors
     ///
     /// Rejects targets outside the tile and malformed density inputs.
     pub fn density(&self, at: [i32; 2]) -> Result<Beardifier, Error> {
         self.check(at)?;
-        Ok(jigsaw::beardifier(at, &self.starts)?)
+        let starts = if self.superflat {
+            &[][..]
+        } else {
+            &self.starts
+        };
+        Ok(jigsaw::beardifier(at, starts)?)
     }
 }
 
@@ -235,6 +295,7 @@ mod tests {
             min: [-1; 2],
             max: [0; 2],
             seed: 0,
+            superflat: false,
             starts: vec![],
         };
         assert!(tile.density([-1, 0]).unwrap().is_empty());

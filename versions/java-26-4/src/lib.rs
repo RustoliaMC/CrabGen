@@ -13,6 +13,7 @@ pub mod deposits;
 pub mod end;
 pub mod extensions;
 mod feature_values;
+pub mod flat;
 pub mod fossils;
 pub mod freeze;
 pub mod geode;

@@ -23,6 +23,37 @@ use std::collections::BTreeSet;
 
 type Random = WorldgenRandom<LegacyRandom>;
 
+/// Flat worlds use the same ring distribution with seed zero. A fixed
+/// preferred biome chooses one uniform block offset per horizontal axis.
+pub(crate) fn flat_positions(
+    data: &DataPack,
+    placements: &Placements,
+) -> Result<Vec<[i32; 2]>, Error> {
+    let rule = data.worldgen("structure", "minecraft:stronghold")?;
+    let tag = rule["biomes"].as_str().ok_or(Error::Field("biomes"))?;
+    let settings = placements.strongholds();
+    if !placement::biomes(data, tag)?.contains(crate::flat::BIOME)
+        || !settings.preferred_biomes.contains(crate::flat::BIOME)
+    {
+        return Err(Error::Field("flat stronghold biome"));
+    }
+    rings::generate(0, settings, |[x, z], random| {
+        let mut offset = |chunk: i32| -> Result<i32, Error> {
+            Ok((chunk * 16 + 8 - 112 + random.next_int_bound(225)?).div_euclid(16))
+        };
+        Ok([offset(x)?, offset(z)?])
+    })
+}
+
+pub(crate) fn flat_start(seed: i64, chunk: [i32; 2]) -> Result<Generated, Error> {
+    layout::generate_at(
+        seed,
+        chunk,
+        crate::flat::GENERATOR_MIN_Y,
+        crate::flat::SEA_LEVEL,
+    )
+}
+
 /// A failure while resolving stronghold locations or building a layout.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
