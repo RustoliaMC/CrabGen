@@ -27,9 +27,9 @@ blocks. Piece origins may differ from this point.
 | Shipwrecks | Ocean floor or world surface | Beached variant uses world surface |
 | Swamp huts | World surface | |
 
-An empty result only describes these sets. Other starts, piece generation,
-bounding boxes, [density influences](beardifier.md), block placement,
-references and saved structure NBT require separate work.
+An empty result only describes these sets. The [piece generator](pieces.md)
+computes pre-placement bounding boxes, references and structure NBT. Other
+starts, [density influences](beardifier.md) and block placement are separate.
 
 ## Decision order
 
@@ -77,7 +77,8 @@ chunk X and Z, start key and number of child pieces. The comparison used
 `structures.starts` in the Overworld region files from
 `pilot/02-frozen` and `zero-origin/01-frozen` with the
 [vanilla comparison reader](../../test/vanilla/compare.py). This tests the
-probe against actual saves. Rust has no piece count prediction yet.
+probe against actual saves. The separate [piece replay](pieces.md) checks
+Rust child counts and NBT for the supported structure sets.
 
 With `--coverage`, 14 additional positions contribute 15 supported
 candidates and ten successes. They include warm ocean ruins, offshore

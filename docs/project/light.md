@@ -1,0 +1,155 @@
+# Java 26.4 Overworld lighting
+
+[The light worker](../../versions/java-26-4/src/light.rs) computes initial
+skylight and block light from the final decorated block states of a fresh
+Overworld. It matches stock 26.4 when both engines start with the same
+states and no stored light. Some stopped pilot chunks retain different
+skylight from their generation history. The worker does not replay
+gameplay, queued shape updates or incremental light changes.
+
+## Inputs and storage
+
+1. Load `light::Rules::load(&pack, &registry)` once from a verified
+   [cache with reports](version-data.md) and its block registry. Share the
+   immutable rules among workers. The Rust implementation needs no extra
+   Java-generated tables or server at runtime.
+2. Call `rules.worker()` for each concurrent worker. Provide the 3×3
+   neighborhood to `worker.compute(chunks)` as nine borrowed slices, X
+   varying fastest from northwest through southeast. The center is slot
+   four. Each slice contains 98,304 state IDs in X, Z, Y order, X fastest
+   and Y increasing from −64 to 319. Finish all neighbor writes before
+   lighting. The routine rejects missing cells and unknown state IDs.
+3. Retain the center's 26 returned sections, Y = −5 through 20. Each
+   `Section` has optional `sky` and `block` arrays for the `SkyLight`
+   and `BlockLight` byte arrays in section NBT. Each array contains 2,048
+   bytes. Position `x + 16*z + 256*y` uses local coordinates. The even
+   position goes in the low nibble and the odd position in the high nibble.
+
+At initial lighting a center section has storage when any non-air section
+exists within one section on all three axes, including diagonals. Omit
+unstored or entirely dark layers. A uniformly bright stored sky layer is
+2,048 bytes of `0xff`. Skipped sections above the highest stored sky layer
+have implicit direct sky. Only emit a boundary section at −5 or 20 if it
+has light data. It contains its signed byte `Y` and the applicable light
+fields without a block or biome palette. The worker does no file I/O and
+does not set `isLightOn` or generation status.
+
+## Propagation
+
+[State rules](../../versions/java-26-4/src/light/rules.rs) combine block
+properties with the [heightmap tags](heightmaps.md). Dampening takes
+values 0, 1 and 15. Emission takes values 0 through 15. Six directional
+[face masks](../../versions/java-26-4/src/light/faces.rs) capture partial
+geometry, including stairs, snow layers, piston heads and shelves.
+Relevant boundaries fall on a sixteenth. Opposing faces use the same world
+axes. Their union blocks light if all 256 pixels are covered. The worker
+uses a precomputed table of these decisions.
+
+Direct sky remains at level 15 down a column until a positive dampening
+value or a closed face pair stops it. Propagation starts at the bottom
+of each direct column and along exposed sides. The block pass starts at
+each emitting state. Both passes process brighter levels first. Crossing
+one open face into a traversable cell costs one level. A source can
+therefore affect positions up to 14 horizontal steps away. One full
+neighbor in each direction covers that distance.
+
+The padded workspace has 50 × 418 × 50 cells. The reusable state and
+intensity buffers together occupy 3,135,000 bytes, independent of world
+size. Each pass uses temporary queues indexed by brightness. Each cell
+can enter once as a source and once at a brighter level. These queues,
+the caller's input chunks and the packed output are additional memory.
+Only one light channel propagates at a time.
+
+## Independent checks
+
+[LightVectors.java](../../test/vanilla/LightVectors.java) has two modes.
+With one output path, it records dampening, emission and the air flag as
+three bytes per registry state followed by six 16×16 masks. The direction
+order is down, up, north, south, west, east. Each row is a big-endian
+16-bit word, with the first pixel at bit zero. The probe checks the union
+rule against stock `Shapes.faceShapeOccludes` on every distinct opposing
+pair. Rust matched all 37,840 states and 227,040 faces. The Java check
+covered 4,216 ordered pairs.
+
+With a stopped world and an output path, the probe reads only inline zlib
+slots from the 34×34 area including a full one-chunk halo. The game codec
+decodes the saved states into new in-memory chunks. The unmodified
+`LevelLightEngine` receives the occupied sections and fresh light sources.
+It computes both channels without reading saved light into the engine.
+The binary stream covers the center 32×32 chunks in increasing row Z,
+then X, then section Y from −5 through 20. Each sky layer then block layer
+has a one-byte presence flag followed by 2,048 bytes only when present.
+
+The [Rust checker](../../examples/check_light.rs) reads three rows of
+stopped chunks at a time. With `--fresh` it requires identical arrays and
+presence flags against the stock relight and reports saved differences
+separately. Without `--fresh` any saved difference fails the check.
+
+| Frozen pilot | Fresh sky arrays | Fresh block arrays | Rust vs stock relight | Sky differences vs stored data |
+| --- | ---: | ---: | --- | --- |
+| 02 | 3,917 | 3,631 | Exact | 679 nibbles in 23 sections of 16 chunks |
+| 03 | 3,916 | 3,627 | Exact | 1,104 nibbles in 18 sections of 9 chunks |
+
+Both fresh engines agreed on all 106,496 presence decisions and
+61,812,736 stored light levels. The stopped saves also matched every
+block-light level and all presence decisions. The remaining skylight
+differences occur even with a clean stock relight of the same states.
+These comparisons cannot identify the responsible update or timing.
+Different seeds, unusual vertical gaps and edited worlds need separate
+coverage.
+
+## Reproduction
+
+Use the two [frozen pilot worlds](testing.md), the cache and JDK 25.
+Run from the repository root with PowerShell 7. Only use the local pinned
+JAR. The probe does not start a server or open a world for writing.
+
+```powershell
+$jar = (Resolve-Path test/vanilla/vanilla26.4server.jar).Path
+$sha256 = '1b7108022d738aa558ae4834cc361f9fc0082f63b9d4962f21b191866e62465d'
+if ((Get-FileHash -LiteralPath $jar -Algorithm SHA256).Hash -ne $sha256) {
+    throw 'Expected the pinned vanilla Java Edition 26.4 server'
+}
+$probe = (Resolve-Path test/vanilla/LightVectors.java).Path
+$pilot = (Resolve-Path test/runs/pilot).Path
+$run = New-Item -ItemType Directory -Path "test/runs/light-dev/$(New-Guid)"
+Push-Location $run.FullName
+try {
+    & "$env:JAVA_HOME/bin/jar" xf $jar META-INF/versions META-INF/libraries
+    if ($LASTEXITCODE -ne 0) { throw 'JAR extraction failed' }
+    $cp = (Get-ChildItem META-INF -Recurse -Filter *.jar).FullName -join [IO.Path]::PathSeparator
+    & "$env:JAVA_HOME/bin/java" -Xmx2g -XX:ActiveProcessorCount=3 -cp $cp $probe optics.bin
+    if ($LASTEXITCODE -ne 0) { throw 'Optics probe failed' }
+    foreach ($trial in '02', '03') {
+        $world = Join-Path $pilot "$trial-frozen/world"
+        & "$env:JAVA_HOME/bin/java" -Xmx3g -XX:ActiveProcessorCount=3 -cp $cp $probe $world "fresh$trial.bin"
+        if ($LASTEXITCODE -ne 0) { throw 'Relight failed' }
+    }
+    Get-FileHash *.bin
+} finally {
+    Pop-Location
+}
+$env:CRABGEN_LIGHT_VECTORS = Join-Path $run.FullName optics.bin
+cargo test --locked -p crabgen-java-26-4 --lib light::tests -- --include-ignored
+foreach ($trial in '02', '03') {
+    $world = Join-Path $pilot "$trial-frozen/world"
+    $fresh = Join-Path $run.FullName "fresh$trial.bin"
+    cargo run --release --locked -p crabgen --example check_light -- test/runs/data-dev/26.4 $world --fresh $fresh
+    if ($LASTEXITCODE -ne 0) { throw 'Light comparison failed' }
+}
+```
+
+The Windows x86-64 runs with OpenJDK 25.0.1 produced these SHA-256 hashes.
+The relight hashes depend on the exact local stopped worlds.
+
+| File | SHA-256 |
+| --- | --- |
+| `optics.bin` | `d5f016dfee70f316f230b76f328c3c8a0f5181e3594418028f422f63203fffa3` |
+| `fresh02.bin` | `07883dbcd9d0149b2bdd8fcadd8ee90e7948da0f1f253966c1cd3845827239c7` |
+| `fresh03.bin` | `5f23d7562488edac4e32a7c841f2b261a0f4bff5f1a59ce6ce36945ba575ca77` |
+
+For the [synthetic tests](../../versions/java-26-4/src/light/tests.rs),
+run `cargo test --locked -p crabgen-java-26-4 --lib light::tests` without
+the opt-in flag. They exercise diagonal neighbors, attenuation, competing
+sources, closed vertical faces, light-only sections, reuse and malformed
+inputs.

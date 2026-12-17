@@ -1,0 +1,271 @@
+//! Initial sky and block lighting for fresh 26.4 Overworld chunks.
+//!
+//! Use the final decorated states of the target and its eight neighbors.
+//! Propagation uses a bounded workspace, including one extra vertical
+//! section at either end. Only the center chunk is returned.
+
+mod faces;
+mod rules;
+#[cfg(test)]
+mod tests;
+
+use crate::heightmaps::{self, VOLUME};
+use crabgen_data::blocks::StateId;
+use rules::Optics;
+
+/// First saved light section, one below the bottom of the Overworld.
+pub const MIN_SECTION: i8 = -5;
+/// Count including the two light-only boundary sections.
+pub const SECTIONS: usize = 26;
+/// A packed vanilla light array with two four-bit light values per byte.
+pub type Layer = Box<[u8; 2048]>;
+
+/// Nonempty packed arrays for a single center section. An absent layer
+/// has no NBT field. Above the stored sky sections direct sky is implicit.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Section {
+    /// Saved `SkyLight` bytes in increasing X, then Z, then Y order.
+    pub sky: Option<Layer>,
+    /// Saved `BlockLight` bytes in the same order.
+    pub block: Option<Layer>,
+}
+
+/// Invalid block data or neighborhood.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum Error {
+    /// A required stock tag is missing or malformed.
+    #[error(transparent)]
+    Tags(#[from] heightmaps::Error),
+    /// Required block states are missing or inconsistent.
+    #[error("expected the standard 26.4 block registry for lighting")]
+    Registry,
+    /// Unregistered block state.
+    #[error("unknown light state {0:?}")]
+    UnknownState(StateId),
+    /// Each chunk in the neighborhood must be fully populated.
+    #[error("expected {VOLUME} cells at neighborhood index {index}, got {actual}")]
+    Volume {
+        /// X-fastest index in the 3×3 chunk neighborhood.
+        index: usize,
+        /// Number of supplied state IDs.
+        actual: usize,
+    },
+}
+
+/// Immutable state optics shared by workers.
+#[derive(Debug)]
+pub struct Rules {
+    states: Box<[Optics]>,
+    air: StateId,
+    stone: StateId,
+    occluded: [u64; 64],
+}
+
+impl Rules {
+    fn blocks(&self, a: u8, b: u8) -> bool {
+        (a | b) != 0 && self.occluded[usize::from(a)] & (1_u64 << b) != 0
+    }
+
+    /// Allocate reusable scratch for a single lighting worker.
+    #[must_use]
+    pub fn worker(&self) -> Worker<'_> {
+        Worker {
+            rules: self,
+            states: vec![self.stone; SIZE],
+            values: vec![0; SIZE],
+        }
+    }
+}
+
+// Surround 48×416×48 cells with an opaque sentinel on every side.
+const SIDE: usize = 3 * 16 + 2;
+const AREA: usize = SIDE * SIDE;
+const HEIGHT: usize = SECTIONS * 16;
+const SIZE: usize = AREA * (HEIGHT + 2);
+const BORDER: usize = 17;
+type Queue = [Vec<usize>; 16];
+
+/// Worker-local state. Reuse between centers without retaining neighbor chunks.
+#[derive(Debug)]
+pub struct Worker<'a> {
+    rules: &'a Rules,
+    states: Vec<StateId>,
+    values: Vec<u8>,
+}
+
+impl Worker<'_> {
+    /// Compute initial lighting from a 3×3 window in increasing chunk X,
+    /// then Z order (northwest first, target at index 4). Each input chunk
+    /// uses X fastest, Z next, then ascending Y from −64 through 319.
+    /// The 26 results correspond to section Y −5 through 20.
+    ///
+    /// # Errors
+    ///
+    /// Rejects wrong chunk lengths and unregistered state IDs. Only use a
+    /// neighborhood after every feature that can write into it has finished.
+    pub fn compute(&mut self, chunks: [&[StateId]; 9]) -> Result<[Section; SECTIONS], Error> {
+        let active = self.prepare(chunks)?;
+        let mut sections = std::array::from_fn(|_| Section::default());
+        self.values.fill(0);
+        let sources = self.emitters();
+        self.propagate(sources);
+        for (i, section) in sections.iter_mut().enumerate() {
+            if active[i] {
+                section.block = self.pack(i);
+            }
+        }
+        self.values.fill(0);
+        let sources = self.direct_sky();
+        self.propagate(sources);
+        for (i, section) in sections.iter_mut().enumerate() {
+            if active[i] {
+                section.sky = self.pack(i);
+            }
+        }
+        Ok(sections)
+    }
+
+    fn state(&self, index: usize) -> &Optics {
+        &self.rules.states[usize::from(self.states[index].get())]
+    }
+
+    fn prepare(&mut self, chunks: [&[StateId]; 9]) -> Result<[bool; SECTIONS], Error> {
+        let mut active = [false; SECTIONS];
+        for y in (1..BORDER).chain((HEIGHT - 15)..=HEIGHT) {
+            for z in 1..SIDE - 1 {
+                let start = y * AREA + z * SIDE + 1;
+                self.states[start..start + 48].fill(self.rules.air);
+            }
+        }
+        for (index, chunk) in chunks.into_iter().enumerate() {
+            if chunk.len() != VOLUME {
+                return Err(Error::Volume {
+                    index,
+                    actual: chunk.len(),
+                });
+            }
+            let origin = 1 + index % 3 * 16 + SIDE * (1 + index / 3 * 16);
+            for (row, ids) in chunk.as_chunks::<16>().0.iter().enumerate() {
+                let y = row / 16;
+                let start = origin + (y + BORDER) * AREA + row % 16 * SIDE;
+                self.states[start..start + 16].copy_from_slice(ids);
+                let mut occupied = false;
+                for &id in ids {
+                    let properties = self
+                        .rules
+                        .states
+                        .get(usize::from(id.get()))
+                        .ok_or(Error::UnknownState(id))?;
+                    occupied |= !properties.air;
+                }
+                if occupied {
+                    active[y / 16..y / 16 + 3].fill(true);
+                }
+            }
+        }
+        Ok(active)
+    }
+
+    fn emitters(&mut self) -> Queue {
+        let mut queue = Queue::default();
+        for (index, &id) in self.states.iter().enumerate() {
+            let emission = self.rules.states[usize::from(id.get())].emission;
+            if emission > 0 {
+                self.values[index] = emission;
+                if emission > 1 {
+                    queue[usize::from(emission)].push(index);
+                }
+            }
+        }
+        queue
+    }
+
+    fn direct_sky(&mut self) -> Queue {
+        // Level 15 travels straight down until the first dampening block
+        // or closed vertical face pair. Only exposed source edges need work.
+        let mut lowest = vec![0_usize; AREA];
+        for z in 1..SIDE - 1 {
+            for x in 1..SIDE - 1 {
+                let column = x + z * SIDE;
+                let mut previous = 0;
+                for y in (1..=HEIGHT).rev() {
+                    let index = y * AREA + column;
+                    let here = self.state(index);
+                    if here.dampening != 0 || self.rules.blocks(previous, here.faces[faces::UP]) {
+                        break;
+                    }
+                    previous = here.faces[faces::DOWN];
+                    lowest[column] = y;
+                    self.values[index] = 15;
+                }
+            }
+        }
+        let mut queue = Queue::default();
+        for z in 1..SIDE - 1 {
+            for x in 1..SIDE - 1 {
+                let column = x + z * SIDE;
+                let base = lowest[column];
+                let end = (base + 1)
+                    .max(lowest[column - SIDE])
+                    .max(lowest[column + SIDE])
+                    .max(lowest[column - 1])
+                    .max(lowest[column + 1]);
+                for y in base..end {
+                    queue[15].push(y * AREA + column);
+                }
+            }
+        }
+        queue
+    }
+
+    fn propagate(&mut self, mut queue: Queue) {
+        // In 26.4 all traversable steps cost one level. Removing the
+        // brightest frontier first ensures each receiving cell settles once.
+        for level in (2..=15_u8).rev() {
+            let next = level - 1;
+            for index in std::mem::take(&mut queue[usize::from(level)]) {
+                if self.values[index] != level {
+                    continue;
+                }
+                let neighbors = [
+                    index - AREA,
+                    index + AREA,
+                    index - SIDE,
+                    index + SIDE,
+                    index - 1,
+                    index + 1,
+                ];
+                for (dir, dest) in neighbors.into_iter().enumerate() {
+                    if self.values[dest] >= next {
+                        continue;
+                    }
+                    let target = self.state(dest);
+                    if target.dampening == 15
+                        || self
+                            .rules
+                            .blocks(self.state(index).faces[dir], target.faces[dir ^ 1])
+                    {
+                        continue;
+                    }
+                    self.values[dest] = next;
+                    if next > 1 {
+                        queue[usize::from(next)].push(dest);
+                    }
+                }
+            }
+        }
+    }
+
+    fn pack(&self, section: usize) -> Option<Layer> {
+        let mut packed = Box::new([0; 2048]);
+        for (row, bytes) in packed.as_chunks_mut::<8>().0.iter_mut().enumerate() {
+            let start = (1 + section * 16 + row / 16) * AREA + (BORDER + row % 16) * SIDE + BORDER;
+            let pairs = self.values[start..start + 16].as_chunks::<2>().0;
+            for (byte, &[low, high]) in bytes.iter_mut().zip(pairs) {
+                *byte = low | high << 4;
+            }
+        }
+        packed.iter().any(|&byte| byte != 0).then_some(packed)
+    }
+}

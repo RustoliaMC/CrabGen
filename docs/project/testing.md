@@ -22,7 +22,9 @@ Check the [saved structure input replay](structure-inputs.md) for the
 frozen pilot neighbors. Check [template geometry](templates.md) against the
 stock block state and structure transforms. [Decoration scheduling](decoration.md)
 verifies ordered seeds and [modifier traversal](decoration.md#modifier-replay)
-separately from block changes.
+separately from block changes. Compare [initial lighting](light.md) against
+a fresh stock relight of identical block states and retain the separate
+comparison with the stored light arrays.
 
 Use the [shared scheduler comparison](scheduler.md#evidence) to check
 one region and concurrent worlds against a serial in-memory reference.
