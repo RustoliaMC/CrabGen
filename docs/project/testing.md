@@ -26,6 +26,8 @@ Compare [mineshaft child tags and packed references](mineshafts.md) before
 interpreting spawner changes in stopped saves. Replay the
 [mineshaft writes and effects](mineshaft-blocks.md) on clipped targets.
 Test [ocean monument rooms and water updates](monument-blocks.md).
+Replay [template placement](template-blocks.md) across every sulfur spring rotation
+and check the igloo surface samples, occupants, block entities and saved pieces.
 Check [mineshafts with monster rooms](neighborhood.md#interleaving-mineshafts)
 before attributing a saved dungeon difference to the monster room algorithm.
 Check the [saved structure input replay](structure-inputs.md) for the
