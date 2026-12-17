@@ -1,8 +1,8 @@
 //! Compile the pinned speleothem and crevasse providers before placement.
 
 use super::{
-    BARRIER, CARVABLE, CLUSTER, CREVASSE, Cell, Error, IceCaves, LARGE, LARGE_BASE, Material,
-    Random, RandomSource, STONE, StateId, narrow,
+    BARRIER, CARVABLE, CLUSTER, CREVASSE, Cell, DRIP_BASE, Error, IceCaves, LARGE, LARGE_BASE,
+    LARGE_DRIPSTONE, Material, POINTED, Random, RandomSource, STONE, SULFUR_BASE, StateId, narrow,
 };
 use crate::heightmaps::{Kind, Rules, tag};
 use crabgen_data::{DataPack, blocks::BlockRegistry};
@@ -30,7 +30,12 @@ impl FloatRange {
 pub(super) struct IntRange(i32, i32);
 
 impl IntRange {
-    fn load(spec: &Value, field: &'static str, min: i32, max: i32) -> Result<Self, Error> {
+    pub(super) fn load(
+        spec: &Value,
+        field: &'static str,
+        min: i32,
+        max: i32,
+    ) -> Result<Self, Error> {
         let range = &spec[field];
         let value = |key: &str| {
             range[key]
@@ -79,6 +84,10 @@ impl Cluster {
         {
             return Err(Error::Field(CLUSTER));
         }
+        Self::providers(spec)
+    }
+
+    pub(super) fn providers(spec: &Value) -> Result<Self, Error> {
         Ok(Self {
             height: IntRange::load(spec, "height", 1, 32)?,
             density: FloatRange::load(spec, "density", 0.0, 1.0)?,
@@ -89,6 +98,8 @@ impl Cluster {
 
 #[derive(Debug)]
 pub(super) struct Large {
+    pub(super) base: StateId,
+    pub(super) replace: u8,
     pub(super) scale: FloatRange,
     pub(super) ceiling: FloatRange,
     pub(super) floor: FloatRange,
@@ -96,11 +107,25 @@ pub(super) struct Large {
 }
 
 impl Large {
-    fn load(spec: &Value) -> Result<Self, Error> {
+    fn load(data: &DataPack, blocks: &BlockRegistry, id: &'static str) -> Result<Self, Error> {
+        let spec = &data.worldgen("feature", id)?;
+        let (base, tag, replace) = if id == LARGE {
+            (
+                "minecraft:packed_ice",
+                "#minecraft:large_icicle_replaceable",
+                LARGE_BASE,
+            )
+        } else {
+            (
+                "minecraft:dripstone_block",
+                "#minecraft:dripstone_replaceable_blocks",
+                DRIP_BASE,
+            )
+        };
         let radius = &spec["column_radius"];
         if spec["type"] != "minecraft:large_speleothem"
-            || spec["base_block"] != "minecraft:packed_ice"
-            || spec["replaceable_blocks"] != "#minecraft:large_icicle_replaceable"
+            || spec["base_block"] != base
+            || spec["replaceable_blocks"] != tag
             || spec
                 .get("floor_to_ceiling_search_range")
                 .is_some_and(|v| v != 30)
@@ -117,6 +142,10 @@ impl Large {
             return Err(Error::Field(LARGE));
         }
         Ok(Self {
+            base: blocks
+                .default_state(base)
+                .ok_or(Error::Field("large base"))?,
+            replace,
             scale: FloatRange::load(spec, "height_scale", 0.0, 2.0)?,
             ceiling: FloatRange::load(spec, "stalactite_bluntness", 0.1, 1.0)?,
             floor: FloatRange::load(spec, "stalagmite_bluntness", 0.1, 1.0)?,
@@ -167,6 +196,14 @@ fn cells(data: &DataPack, blocks: &BlockRegistry) -> Result<Box<[Cell]>, Error> 
         (tag(data, blocks, "ice_crevasse_replaceables")?, CARVABLE),
         (tag(data, blocks, "base_stone_overworld")?, STONE),
         (tag(data, blocks, "large_icicle_replaceable")?, LARGE_BASE),
+        (
+            tag(data, blocks, "dripstone_replaceable_blocks")?,
+            DRIP_BASE,
+        ),
+        (
+            tag(data, blocks, "sulfur_spike_replaceable_blocks")?,
+            SULFUR_BASE,
+        ),
     ];
     let mut out = Vec::with_capacity(blocks.state_count());
     for number in (0..=u16::MAX).take(blocks.state_count()) {
@@ -179,7 +216,11 @@ fn cells(data: &DataPack, blocks: &BlockRegistry) -> Result<Box<[Cell]>, Error> 
             _ if !flags.matches(Kind::WorldSurface) => Material::Air,
             _ => Material::Other,
         };
-        let mut mask = 0;
+        let mut mask = if block.name() == "minecraft:pointed_dripstone" {
+            POINTED
+        } else {
+            0
+        };
         for (names, bit) in &tags {
             if names.contains(block.name()) {
                 mask |= bit;
@@ -196,7 +237,7 @@ fn cells(data: &DataPack, blocks: &BlockRegistry) -> Result<Box<[Cell]>, Error> 
 }
 
 impl IceCaves {
-    /// Compile all three features, their providers and block predicates.
+    /// Compile cave features, their providers and block predicates.
     ///
     /// # Errors
     ///
@@ -218,7 +259,10 @@ impl IceCaves {
             }
         }
         Ok(Self {
-            large: Large::load(&data.worldgen("feature", LARGE)?)?,
+            large: Large::load(data, blocks, LARGE)?,
+            large_dripstone: Large::load(data, blocks, LARGE_DRIPSTONE)?,
+            dripstone: super::spikes::Spikes::load(data, blocks, super::DRIP_CLUSTER)?,
+            sulfur: super::spikes::Spikes::load(data, blocks, super::SULFUR_CLUSTER)?,
             cluster: Cluster::load(&data.worldgen("feature", CLUSTER)?)?,
             crevasse: Crevasse::load(&data.worldgen("feature", CREVASSE)?)?,
             cells: cells(data, blocks)?,

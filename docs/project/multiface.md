@@ -8,6 +8,16 @@ Call `rules.place(world, id, at, random)` from the
 [DepositWorld](../../versions/java-26-4/src/deposits.rs). Sculk patch
 charge propagation and gameplay ticks are separate systems.
 
+## Hanging vines
+
+`Multiface::vine` uses the same precomputed attachment shapes at the
+neighboring block. Require air, then check up, north, south, west and
+east in order. The first support with a full opposite face supplies a
+single attached vine. The operation skips down, consumes no draws and
+adds no explicit mark. The unit test exercises all 64 combinations
+of solid neighbors. [The composed comparison](neighborhood.md#adding-cave-vegetation-and-speleothems)
+runs the complete placement chain on natural terrain.
+
 ## Placement order
 
 - Begin only in air or water. Shuffle ceiling, optional floor and walls.

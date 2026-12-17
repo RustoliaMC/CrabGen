@@ -1,7 +1,8 @@
-//! Replay direct attempts and three full placement chains using independently
+//! Replay direct attempts and full placement chains using independently
 //! generated Rust terrain and the stock feature's ordered trace.
 
 use super::*;
+use crate::branches::Branches;
 use crate::{
     decoration::{HeightSource, Modifiers, PlacementContext},
     heightmaps::{self, Heightmaps, Kind},
@@ -102,7 +103,6 @@ fn fixture(blocks: &BlockRegistry, name: &str, [cx, cy, cz]: Pos, [x, y, z]: Pos
     let [x, y, z] = [x - cx, y - cy, z - cz];
     let band = (x + 3 * z).rem_euclid(5);
     let block = match name {
-        "blocked" => "stone",
         "floor" | "bottom" if y <= 0 => "packed_ice",
         "slope" if y <= x.div_euclid(3) => "calcite",
         "cliff" if y <= if x >= 1 { 3 } else { 0 } => "stone",
@@ -115,8 +115,6 @@ fn fixture(blocks: &BlockRegistry, name: &str, [cx, cy, cz]: Pos, [x, y, z]: Pos
         "inlets" if y == -6 => "cave_air",
         "inlets" if y <= 0 => "stone",
         "room" | "lake" if y.abs() >= 12 => "packed_ice",
-        "room" => "cave_air",
-        "lake" if y <= 0 => "water",
         "lava" if y >= 12 => "packed_ice",
         "lava" if y <= -12 => "lava",
         "thin" if y >= 2 || y <= -1 => "packed_ice",
@@ -129,8 +127,28 @@ fn fixture(blocks: &BlockRegistry, name: &str, [cx, cy, cz]: Pos, [x, y, z]: Pos
             }
         }
         "stone" if y.abs() >= 12 => "stone",
+        "dry" | "flood" if y.abs() >= 5 => "stone",
+        "dry" | "room" => "cave_air",
+        "flood" | "lake" if y <= 0 => "water",
+        "short" if y.abs() >= 2 => "stone",
+        "mixed" if y > 4 => "dripstone_block",
+        "mixed" if y <= -4 => "deepslate",
+        "sulfur" if y.abs() >= 5 => {
+            if band < 3 {
+                "sulfur"
+            } else {
+                "cinnabar"
+            }
+        }
+        "springs" if y.abs() >= 3 => "cinnabar",
+        "springs" if y <= 1 => "water",
+        "tight" if y == 0 => "water",
+        "tight" if x < 1 => "cinnabar",
+        "blocked" | "tight" => "stone",
         "floor" | "bottom" | "slope" | "cliff" | "inlets" | "lake" | "lava" | "thin" | "tall"
-        | "irregular" | "stone" | "open" => "air",
+        | "irregular" | "stone" | "open" | "flood" | "short" | "mixed" | "sulfur" | "springs" => {
+            "air"
+        }
         _ => panic!("unknown fixture {name}"),
     };
     blocks.default_state(block).unwrap()
@@ -155,9 +173,15 @@ fn verify(
     assert_eq!(end, lines.next().unwrap(), "{label}");
 }
 
-fn direct(rules: &IceCaves, blocks: &BlockRegistry, lines: &mut Lines<'_>) {
+fn direct(
+    rules: &IceCaves,
+    blocks: &BlockRegistry,
+    branches: &Branches,
+    modifiers: &Modifiers,
+    lines: &mut Lines<'_>,
+) {
     let mut totals = [0; 2];
-    for _ in 0..300 {
+    for _ in 0..840 {
         let header = lines.next().unwrap();
         let mut pieces = header.split_whitespace();
         assert_eq!(pieces.next(), Some("direct"));
@@ -168,12 +192,39 @@ fn direct(rules: &IceCaves, blocks: &BlockRegistry, lines: &mut Lines<'_>) {
         assert_eq!(pieces.next(), None);
         let mut world = World::new(|p| fixture(blocks, name, at, p));
         let mut rng = Random::new(Xoroshiro::new(seed));
-        let ok = rules.place(&mut world, id, at, &mut rng).unwrap();
+        let ok = branches
+            .visit(
+                modifiers,
+                &mut world,
+                id,
+                at,
+                &mut rng,
+                |w, terminal, pos, r| {
+                    assert!(rules.supports(terminal.id));
+                    rules.place(w, terminal.id, pos, r)
+                },
+            )
+            .unwrap();
         verify(lines, header, &world.events, ok, 0, &mut rng);
         totals[0] += usize::from(ok);
         totals[1] += world.events.len();
     }
-    assert_eq!(totals, [216, 93802]);
+    assert_eq!(totals, [516, 135_044]);
+}
+
+fn origin(lines: &mut Lines<'_>) -> [i32; 3] {
+    let mut pieces = lines.next().unwrap().split_whitespace();
+    assert_eq!(pieces.next(), Some("square"));
+    let pos = std::array::from_fn(|_| pieces.next().unwrap().parse::<i32>().unwrap());
+    assert_eq!(pos[2], 12);
+    pos
+}
+
+fn biome_names<'a>(terrain: &'a Terrain, tile: &Chunk) -> BTreeSet<&'a str> {
+    tile.biomes
+        .iter()
+        .map(|&id| terrain.biomes().name(id).unwrap())
+        .collect()
 }
 
 fn square(
@@ -181,13 +232,10 @@ fn square(
     heights: &heightmaps::Rules,
     modifiers: &Modifiers,
     rules: &IceCaves,
+    branches: &Branches,
     lines: &mut Lines<'_>,
 ) -> [usize; 3] {
-    let mut pieces = lines.next().unwrap().split_whitespace();
-    assert_eq!(pieces.next(), Some("square"));
-    let [west, north, size] =
-        std::array::from_fn(|_| pieces.next().unwrap().parse::<i32>().unwrap());
-    assert_eq!(size, 12);
+    let [west, north, size] = origin(lines);
     let mut worker = terrain.worker();
     let mut totals = [0; 3];
     let mut maps = BTreeMap::new();
@@ -198,11 +246,7 @@ fn square(
         for x in west - 1..=west + size {
             let pos = [x, south];
             let tile = worker.generate_terrain(pos).unwrap();
-            let names = tile
-                .biomes
-                .iter()
-                .map(|&id| terrain.biomes().name(id).unwrap())
-                .collect::<BTreeSet<_>>();
+            let names = biome_names(terrain, &tile);
             biomes.insert(pos, names);
             maps.insert(pos, heights.compute(&tile.blocks).unwrap());
             chunks.insert(pos, tile);
@@ -233,13 +277,21 @@ fn square(
             world.context = Some(&region);
             world.writes = writes;
             let mut rng = Random::new(Xoroshiro::new(0));
-            for slot in plan.entries().filter(|e| rules.supports(e.id)) {
+            for slot in plan.entries().filter(|e| {
+                rules.supports(e.id)
+                    || matches!(
+                        e.id,
+                        "minecraft:pointed_dripstone" | "minecraft:sulfur_spike"
+                    )
+            }) {
                 let header = lines.next().unwrap();
                 assert_eq!(header, format!("slot {}", slot.id));
                 let before = rng.count();
                 let ok = modifiers
                     .visit(slot, pos, &mut rng, &mut world, |w, id, at, r| {
-                        rules.place(w, id, at, r)
+                        branches.visit(modifiers, w, id, at, r, |world, terminal, point, random| {
+                            rules.place(world, terminal.id, point, random)
+                        })
                     })
                     .unwrap();
                 verify(
@@ -274,12 +326,17 @@ fn stock_ice_caves() {
     let rules = IceCaves::load(&data, blocks).unwrap();
     let text = fs::read_to_string(std::env::var_os("CRABGEN_ICE_CAVE_VECTORS").unwrap()).unwrap();
     let mut lines = text.lines();
-    direct(&rules, blocks, &mut lines);
     let heights = heightmaps::Rules::load(&data, blocks).unwrap();
     let modifiers = Modifiers::with_blocks(&data, blocks).unwrap();
-    assert_eq!(
-        square(&terrain, &heights, &modifiers, &rules, &mut lines),
-        [363, 21, 1962]
-    );
+    let branches = Branches::load(&data, blocks, &modifiers).unwrap();
+    direct(&rules, blocks, &branches, &modifiers, &mut lines);
+    for expected in [[363, 21, 1962], [432, 258, 59779], [244, 140, 22915]] {
+        assert_eq!(
+            square(
+                &terrain, &heights, &modifiers, &rules, &branches, &mut lines
+            ),
+            expected
+        );
+    }
     assert_eq!(lines.next(), None);
 }

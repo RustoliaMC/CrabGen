@@ -1,4 +1,4 @@
-// 26.4 ice cave effects and counted draws on controlled and real terrain.
+// 26.4 cave effects and counted draws on controlled and real terrain.
 // Compile with TerrainVectors.java and DecorationVectors.java.
 import java.io.BufferedWriter;
 import java.io.IOException;
@@ -43,6 +43,7 @@ import net.minecraft.world.level.levelgen.feature.CrevasseFeature;
 import net.minecraft.world.level.levelgen.feature.Feature;
 import net.minecraft.world.level.levelgen.feature.LargeSpeleothemFeature;
 import net.minecraft.world.level.levelgen.feature.SpeleothemClusterFeature;
+import net.minecraft.world.level.levelgen.feature.SimpleRandomSelectorFeature;
 import net.minecraft.world.level.levelgen.placement.FeaturePlacer;
 
 class IceCaveVectors {
@@ -110,7 +111,9 @@ class IceCaveVectors {
 
     private static boolean matches(String id) {
         return id.equals("minecraft:ice_crevasse") || id.equals("minecraft:icicle_cluster")
-                || id.equals("minecraft:large_icicle");
+                || id.equals("minecraft:large_icicle") || id.equals("minecraft:large_dripstone")
+                || id.equals("minecraft:dripstone_cluster") || id.equals("minecraft:pointed_dripstone")
+                || id.equals("minecraft:sulfur_spike_cluster") || id.equals("minecraft:sulfur_spike");
     }
 
     private BlockState read(BlockPos pos) {
@@ -138,6 +141,13 @@ class IceCaveVectors {
             case "irregular" -> x > 5 || y <= -10 || y >= 5 + band
                     ? band < 2 ? Blocks.DEEPSLATE : Blocks.PACKED_ICE : Blocks.AIR;
             case "stone" -> Math.abs(y) >= 12 ? Blocks.STONE : Blocks.AIR;
+            case "dry" -> Math.abs(y) >= 5 ? Blocks.STONE : Blocks.CAVE_AIR;
+            case "flood" -> Math.abs(y) >= 5 ? Blocks.STONE : y <= 0 ? Blocks.WATER : Blocks.AIR;
+            case "short" -> Math.abs(y) >= 2 ? Blocks.STONE : Blocks.AIR;
+            case "mixed" -> y > 4 ? Blocks.DRIPSTONE_BLOCK : y <= -4 ? Blocks.DEEPSLATE : Blocks.AIR;
+            case "sulfur" -> Math.abs(y) >= 5 ? band < 3 ? Blocks.SULFUR : Blocks.CINNABAR : Blocks.AIR;
+            case "springs" -> Math.abs(y) >= 3 ? Blocks.CINNABAR : y <= 1 ? Blocks.WATER : Blocks.AIR;
+            case "tight" -> y == 0 ? Blocks.WATER : x < 1 ? Blocks.CINNABAR : Blocks.STONE;
             case "open" -> Blocks.AIR;
             default -> throw new AssertionError(fixture);
         };
@@ -152,10 +162,14 @@ class IceCaveVectors {
 
     private void direct(String id, Feature feature) throws IOException {
         if (!(feature instanceof CrevasseFeature || feature instanceof LargeSpeleothemFeature
-                || feature instanceof SpeleothemClusterFeature)) throw new AssertionError(id);
-        var cases = feature instanceof CrevasseFeature
-                ? List.of("floor", "slope", "cliff", "pockets", "inlets", "blocked", "bottom")
-                : List.of("room", "lake", "lava", "thin", "tall", "irregular", "stone", "open", "blocked");
+                || feature instanceof SpeleothemClusterFeature
+                || feature instanceof SimpleRandomSelectorFeature)) throw new AssertionError(id);
+        var cases = switch (id) {
+            case "minecraft:ice_crevasse" -> List.of("floor", "slope", "cliff", "pockets", "inlets", "blocked", "bottom");
+            case "minecraft:large_icicle", "minecraft:icicle_cluster", "minecraft:large_dripstone" ->
+                    List.of("room", "lake", "lava", "thin", "tall", "irregular", "stone", "open", "blocked");
+            default -> List.of("dry", "flood", "short", "mixed", "sulfur", "springs", "tight", "open", "blocked");
+        };
         for (String name : cases) {
             fixture = name;
             for (int i = 0; i < 12; ++i) {
@@ -188,15 +202,19 @@ class IceCaveVectors {
         var state = RandomState.createForTesting(registry.lookupOrThrow(Registries.NOISE), SEED,
                 generator.generatorSettings().value());
         var biome = generator.getBiomeSource().createUncachedResolver(state);
-        for (int z = -128; z <= 128; z += 4) {
-            for (int x = -128; x <= 128; x += 4) {
-                if (biome.getNoiseBiome(x * 4, -10, z * 4).is(Biomes.ICE_CAVES)) {
-                    square(state, x - SIDE / 2, z - SIDE / 2, table);
-                    return;
+        for (var wanted : List.of(Biomes.ICE_CAVES, Biomes.DRIPSTONE_CAVES, Biomes.SULFUR_CAVES)) {
+            boolean found = false;
+            for (int z = -128; z <= 128 && !found; z += 4) {
+                for (int x = -128; x <= 128; x += 4) {
+                    if (biome.getNoiseBiome(x * 4, -10, z * 4).is(wanted)) {
+                        square(state, x - SIDE / 2, z - SIDE / 2, table);
+                        found = true;
+                        break;
+                    }
                 }
             }
+            if (!found) throw new AssertionError("Missing sample for " + wanted);
         }
-        throw new AssertionError("Expected a ice cave sample");
     }
 
     private void square(RandomState state, int west, int north,

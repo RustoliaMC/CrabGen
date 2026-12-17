@@ -11,8 +11,10 @@ use crate::{
     freeze::{self, Freeze},
     geode::{self, Geode},
     heightmaps::{self, Heightmap, Heightmaps, Kind, Rules, VOLUME},
+    ice_caves::{self, IceCaves},
     icebergs::{self, Icebergs},
     lake::{self, Lake},
+    lush::{self, Lush},
     magma::{self, Magma},
     multiface::{self, Multiface},
     ores::{self, OreWorld, Ores},
@@ -76,6 +78,12 @@ pub enum Error {
     /// Mineshaft placement failed.
     #[error(transparent)]
     Mine(#[from] crate::mineshaft_blocks::Error),
+    /// A speleothem or crevasse placement failed.
+    #[error(transparent)]
+    Caves(#[from] ice_caves::Error),
+    /// A lush cave patch or root system failed.
+    #[error(transparent)]
+    Lush(#[from] lush::Error),
     /// A tree or fallen tree failed.
     #[error(transparent)]
     Tree(#[from] trees::Error),
@@ -188,6 +196,8 @@ pub struct Features<'a> {
     columns: Columns,
     icebergs: Icebergs,
     rooms: Rooms,
+    caves: IceCaves,
+    lush: Lush,
     trees: Trees,
     multiface: Multiface,
     ores: Ores,
@@ -219,6 +229,8 @@ pub enum Pass {
     Rooms,
     /// Add the seven pilot tree placements, flowers, seagrass and multiface growth.
     Vegetation,
+    /// Add crevasses, speleothems, hanging vines and lush cave patches and roots.
+    Caves,
 }
 
 impl<'a> Features<'a> {
@@ -238,6 +250,8 @@ impl<'a> Features<'a> {
             modifiers,
             icebergs: Icebergs::load(data, blocks)?,
             rooms: Rooms::load(data, blocks)?,
+            caves: IceCaves::load(data, blocks)?,
+            lush: Lush::load(data, blocks, &branches)?,
             trees: Trees::load(data, blocks, &branches)?,
             multiface: Multiface::load(data, blocks)?,
             columns: Columns::load(data, blocks, &branches)?,

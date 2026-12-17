@@ -24,6 +24,9 @@ pub(super) enum Handler {
     Ore,
     Branch,
     Tree,
+    Caves,
+    Lush,
+    Vine,
     Multiface,
     Magma,
     Geode,
@@ -54,6 +57,21 @@ impl Features<'_> {
             _ if pass >= Pass::Ocean && self.columns.supports(id) => Handler::Column,
             _ if pass >= Pass::Vegetation && self.multiface.supports(id) => Handler::Multiface,
             _ if pass >= Pass::Vegetation && PILOT_SELECTORS.contains(&id) => Handler::Branch,
+            _ if pass >= Pass::Caves && self.caves.supports(id) => Handler::Caves,
+            "minecraft:vines" if pass >= Pass::Caves => Handler::Vine,
+            "minecraft:pointed_dripstone"
+            | "minecraft:sulfur_spike"
+            | "minecraft:lush_caves_clay"
+                if pass >= Pass::Caves =>
+            {
+                Handler::Branch
+            }
+            _ if pass >= Pass::Caves
+                && id != "minecraft:rooted_sulfur_spring"
+                && self.lush.supports(id) =>
+            {
+                Handler::Lush
+            }
             _ => return None,
         })
     }
@@ -76,6 +94,22 @@ impl Features<'_> {
                     stream,
                     |world, leaf, at, random| self.terminal(world, leaf.id, at, random),
                 );
+            }
+            Handler::Caves => self.caves.place(world, id, at, stream)?,
+            Handler::Vine => self.multiface.vine(world, at)?,
+            Handler::Lush => {
+                return self
+                    .lush
+                    .place(world, id, at, stream, |world, child, at, stream| {
+                        self.branches.visit_placed(
+                            &self.modifiers,
+                            world,
+                            child,
+                            at,
+                            stream,
+                            |world, leaf, at, random| self.terminal(world, leaf.id, at, random),
+                        )
+                    });
             }
             Handler::Tree => self.trees.place(world, id, at, stream)?,
             Handler::Multiface => self.multiface.place(world, id, at, stream)?,
@@ -101,6 +135,10 @@ impl Features<'_> {
     ) -> Result<bool, Error> {
         let handler = if self.trees.supports(id) {
             Handler::Tree
+        } else if self.lush.supports(id) {
+            Handler::Lush
+        } else if self.caves.supports(id) {
+            Handler::Caves
         } else if self.ores.supports(id) {
             Handler::Ore
         } else if self.simple.supports(id) {

@@ -126,8 +126,37 @@ fn sample() -> Multiface {
         states: states.into_boxed_slice(),
         lichen,
         vein,
+        vines: [10, 11, 12, 13, 14].map(StateId::new),
         void_air: AIR,
     }
+}
+
+#[test]
+fn vine_keeps_first_attachment_and_never_uses_floor() {
+    let rules = sample();
+    let at = [-16, -30, 15];
+    for mask in 0_u8..64 {
+        let mut world = World::new(|pos| {
+            if FACES
+                .iter()
+                .any(|f| f.offset(at) == pos && mask & f.bit() != 0)
+            {
+                STONE
+            } else {
+                AIR
+            }
+        });
+        let expected = (mask & !1).trailing_zeros();
+        assert_eq!(rules.vine(&mut world, at).unwrap(), expected < 6);
+        if expected < 6 {
+            let state = rules.vines[usize::try_from(expected - 1).unwrap()];
+            assert_eq!(world.events, [Event::Write(at, state)]);
+        } else {
+            assert_eq!(world.events, []);
+        }
+    }
+    let mut water = World::new(|pos| if pos == at { WATER } else { STONE });
+    assert!(!rules.vine(&mut water, at).unwrap());
 }
 
 #[test]

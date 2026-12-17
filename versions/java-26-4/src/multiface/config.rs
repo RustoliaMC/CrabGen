@@ -112,6 +112,13 @@ impl Multiface {
     ///
     /// Returns an error for missing or unsupported features, states or tags.
     pub fn load(data: &DataPack, blocks: &BlockRegistry) -> Result<Self, Error> {
+        if data.worldgen("feature", "minecraft:vines")?["type"] != "minecraft:vines" {
+            return Err(Error::Feature("minecraft:vines".into()));
+        }
+        let vine = blocks
+            .default_state("vine")
+            .ok_or_else(|| Error::Feature("minecraft:vine".into()))?;
+        let face = |key| crate::feature_values::replace(blocks, vine, key, "true");
         let (lichen, lichen_on) = Preset::load(data, blocks, LICHEN)?;
         let (vein, vein_on) = Preset::load(data, blocks, VEIN)?;
         let lookup = states::States::load(data, blocks)?;
@@ -158,6 +165,13 @@ impl Multiface {
             states: states.into_boxed_slice(),
             lichen,
             vein,
+            vines: [
+                face("up")?,
+                face("north")?,
+                face("south")?,
+                face("west")?,
+                face("east")?,
+            ],
             void_air: blocks.state_id("void_air", std::iter::empty::<(&str, &str)>())?,
         })
     }

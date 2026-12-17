@@ -19,6 +19,7 @@ pub mod icebergs;
 pub mod jigsaw;
 pub mod lake;
 pub mod light;
+pub mod lush;
 pub mod magma;
 pub mod mansions;
 pub mod material;
