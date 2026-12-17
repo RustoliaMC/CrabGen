@@ -3,6 +3,53 @@
 use super::CarvingMask;
 use std::sync::LazyLock;
 
+/// The 26.3 Mth lookup truncates a signed phase. The 26.4 table
+/// rounds the absolute angle and explicitly corrects cardinal values.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum Angles {
+    Truncated,
+    Nearest,
+}
+
+impl Angles {
+    pub(super) fn for_data(data: &crabgen_data::DataPack) -> Self {
+        if data.version() == "26.3" {
+            Self::Truncated
+        } else {
+            Self::Nearest
+        }
+    }
+
+    pub(super) fn sin(self, angle: f32) -> f32 {
+        match self {
+            Self::Truncated => truncated(angle, 0.0),
+            Self::Nearest => sin(angle),
+        }
+    }
+
+    pub(super) fn cos(self, angle: f32) -> f32 {
+        match self {
+            Self::Truncated => truncated(angle, 16384.0),
+            Self::Nearest => cos(angle),
+        }
+    }
+}
+
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "Java truncates the phase toward zero before masking"
+)]
+fn truncated(angle: f32, phase: f64) -> f32 {
+    let index = (f64::from(angle) * SCALE + phase) as i64;
+    let index = (index & 65535).cast_unsigned() as usize;
+    // sin(pi) is the only cardinal whose single-precision value changed.
+    if index == 32768 {
+        1.224_646_9e-16
+    } else {
+        SINE[index]
+    }
+}
+
 // Mth builds this table from double-precision sine, then explicitly
 // corrects all four cardinal values. See the complete-table JVM test.
 const SCALE: f64 = 65_536.0 / std::f64::consts::TAU;

@@ -47,6 +47,7 @@ pub enum Error {
 /// ```
 #[derive(Debug)]
 pub struct Carvers {
+    angles: geometry::Angles,
     seed: i64,
     entries: Box<[Entry]>,
     limits: [i32; 2],
@@ -61,6 +62,7 @@ impl Carvers {
     /// Returns [`Error`] for missing data or unsupported providers.
     pub fn new(seed: i64, data: &DataPack) -> Result<Self, Error> {
         Ok(Self {
+            angles: geometry::Angles::for_data(data),
             seed,
             entries: Box::new(config::load(data)?),
             limits: [-62, 312],
@@ -73,6 +75,7 @@ impl Carvers {
     /// Rejects missing or invalid Nether carver settings.
     pub fn nether(seed: i64, data: &DataPack) -> Result<Self, Error> {
         Ok(Self {
+            angles: geometry::Angles::for_data(data),
             seed,
             entries: Box::new([config::nether(data)?]),
             limits: [2, 120],
@@ -91,6 +94,7 @@ impl Carvers {
         }
         let mut mask = CarvingMask::new([cx * 16, cz * 16]);
         mask.limits = self.limits;
+        mask.angles = self.angles;
         let mut rng = WorldgenRandom::new(LegacyRandom::new(0));
         for x in cx - 8..=cx + 8 {
             for z in cz - 8..=cz + 8 {
@@ -110,6 +114,7 @@ impl Carvers {
 /// 64-bit words, with the lowest bit at Y = −64.
 #[derive(Debug)]
 pub struct CarvingMask {
+    angles: geometry::Angles,
     origin: [i32; 2],
     limits: [i32; 2],
     columns: Box<[[u64; 6]]>,
@@ -120,6 +125,7 @@ impl CarvingMask {
     fn new(origin: [i32; 2]) -> Self {
         Self {
             origin,
+            angles: geometry::Angles::Nearest,
             limits: [-62, 312],
             columns: vec![[0; 6]; 256].into_boxed_slice(),
             empty: true,

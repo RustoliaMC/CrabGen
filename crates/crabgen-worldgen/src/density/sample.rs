@@ -133,17 +133,35 @@ impl<'a> Sampler<'a> {
         value
     }
 
-    fn interpolate(&self, id: Id, at: Position, grid: super::Grid, input: Id) -> f32 {
+    fn interpolate<const ACCUMULATE: bool>(
+        &self,
+        id: Id,
+        at: Position,
+        grid: super::Grid,
+        input: Id,
+    ) -> f32 {
         let [x, y, z] = at;
         let corner = |a, b, c| self.corner(input, grid.sizes(), [a, b, c]);
         match self.mode {
+            Mode::Scalar if ACCUMULATE => grid.interpolated_value(at, corner),
             Mode::Scalar => grid.sample(x, y, z, corner),
             Mode::Volume => {
                 let cached = &self.lines[id.0];
-                if let Some(value) = cached.get().and_then(|line| line.get(at)) {
+                let read = |line: VerticalCell| {
+                    if ACCUMULATE {
+                        line.accumulated(at)
+                    } else {
+                        line.get(at)
+                    }
+                };
+                if let Some(value) = cached.get().and_then(read) {
                     return value;
                 }
-                let (value, line) = grid.vertical_cell(at, corner);
+                let (value, line) = if ACCUMULATE {
+                    grid.interpolated_cell(at, corner)
+                } else {
+                    grid.vertical_cell(at, corner)
+                };
                 cached.set(Some(line));
                 value
             }
@@ -227,7 +245,8 @@ impl<'a> Sampler<'a> {
                 noise.sample(f64::from(z) * 0.25, f64::from(x) * 0.25, 0.0) * 4.0
             }
             Node::Blended(noise) => noise.sample(x, y, z),
-            Node::Upscale(grid, input) => self.interpolate(id, at, *grid, *input),
+            Node::Upscale(grid, input) => self.interpolate::<false>(id, at, *grid, *input),
+            Node::Interpolated(grid, input) => self.interpolate::<true>(id, at, *grid, *input),
             Node::Surface {
                 density,
                 upper,

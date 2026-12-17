@@ -193,7 +193,7 @@ impl Compiler<'_> {
             },
             "interval_select" => self.interval(v)?,
             "upscale" => Node::Upscale(grid(v)?, self.compile(&v["input"])?),
-            "interpolated" => Node::Upscale(interpolated(v)?, self.compile(&v["input"])?),
+            "interpolated" => Node::Interpolated(interpolated(v)?, self.compile(&v["input"])?),
             "find_top_surface" => self.surface(v)?,
             _ => return Err(Error::Unsupported(ty.to_owned())),
         };

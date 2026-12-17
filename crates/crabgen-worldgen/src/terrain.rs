@@ -4,6 +4,7 @@
 //! carries pending fluid updates, which are left for the game to process.
 
 mod fill;
+mod updates;
 
 use crate::{
     aquifer::{self, Aquifer, Substance},
@@ -27,6 +28,12 @@ const AREA: usize = 256;
 /// A failed stage must never be published as complete terrain.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    /// The zoomed biome volume must cover exactly one full chunk.
+    #[error("Expected {VOLUME} biome samples, got {0}")]
+    BiomeCount(usize),
+    /// An external sample is outside the loaded biome table.
+    #[error("Unknown terrain biome ID {0}")]
+    UnknownBiome(u16),
     /// The supplied inputs do not match the selected provider.
     #[error("Expected terrain inputs for Java {expected}, got {actual}")]
     Version {
@@ -61,6 +68,7 @@ pub enum Error {
 /// Immutable world inputs shared between workers.
 #[derive(Debug)]
 pub struct Terrain {
+    version: &'static str,
     seed: i64,
     blocks: BlockRegistry,
     biomes: Biomes,
@@ -134,6 +142,7 @@ impl Terrain {
         let biome = |name| biomes.id(name).ok_or(Error::Missing(name));
         let state = |name| blocks.default_state(name).ok_or(Error::Missing(name));
         Ok(Self {
+            version: data.version(),
             seed,
             carvers: Carvers::new(seed, data)?,
             bedrock: state("bedrock")?,
@@ -229,24 +238,45 @@ impl Worker<'_> {
         mask: Option<&CarvingMask>,
         influences: Option<&Beardifier>,
     ) -> Result<Chunk, Error> {
-        let [x, z] = position;
+        let biomes = self.sample_biomes(position)?;
+        self.build(position, biomes, influences, mask, None)
+    }
+
+    fn sample_biomes(&mut self, [x, z]: [i32; 2]) -> Result<Vec<BiomeId>, Error> {
+        let mut biomes = Vec::with_capacity(VOLUME);
+        for y in -4..20 {
+            biomes.extend(self.biomes.section([x, y, z])?);
+        }
+        Ok(biomes)
+    }
+
+    fn build(
+        &mut self,
+        position: [i32; 2],
+        biomes: Vec<BiomeId>,
+        influences: Option<&Beardifier>,
+        mask: Option<&CarvingMask>,
+        offsets: Option<&mut [Vec<u16>; 24]>,
+    ) -> Result<Chunk, Error> {
         let mut chunk = Chunk {
             position,
             blocks: vec![self.source.air; VOLUME],
             updates: vec![false; VOLUME],
-            biomes: Vec::with_capacity(VOLUME),
+            biomes,
         };
-        for y in -4..20 {
-            chunk.biomes.extend(self.biomes.section([x, y, z])?);
-        }
         let adjusted = influences
             .filter(|input| !input.is_empty())
             .map(|input| self.source.biomes.router().volume_with_structures(input));
         let density = adjusted.as_ref().unwrap_or(&self.density);
         let mut fluids = Aquifer::new(self.source.seed, chunk.position, density)?;
         self.scratch.substances(&mut chunk, density, &mut fluids)?;
-        self.scratch
-            .fill(self.source, density, &mut chunk, &mut fluids, mask)?;
+        if self.source.version == "26.3" {
+            self.scratch
+                .staged(self.source, density, &mut chunk, &mut fluids, mask, offsets)?;
+        } else {
+            self.scratch
+                .fill(self.source, density, &mut chunk, &mut fluids, mask)?;
+        }
         Ok(chunk)
     }
 }

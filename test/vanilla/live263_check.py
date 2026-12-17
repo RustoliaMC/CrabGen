@@ -1,0 +1,147 @@
+"""Read and independently validate stock 26.3 terrain vectors and companion layers."""
+
+import hashlib
+import json
+from pathlib import Path
+import struct
+
+import numpy as np
+
+from prepare_data import JAVA_26_3, verify
+
+
+CASES = {
+    "pilot": (12345, 1024, 1),
+    "negative": (0, -1, 1),
+    "square": (12345, 1008, 32),
+    "zero": (0, -16, 32),
+}
+VOLUME = 16 * 16 * 384
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def requests(case):
+    seed, start, count = CASES[case]
+    side = range(start, start + count)
+    return [(seed, x, z) for z in side for x in side]
+
+
+def read_exact(stream, size):
+    data = stream.read(size)
+    require(len(data) == size, f"Truncated {stream.name} at byte {stream.tell()}")
+    return data
+
+
+def numbers(stream, dtype, count):
+    data = read_exact(stream, np.dtype(dtype).itemsize * count)
+    return np.frombuffer(data, dtype=dtype)
+
+
+def header(stream, count):
+    spec = struct.unpack(">8sii", read_exact(stream, 16))
+    require(spec == (b"CG263TER", 5023, count), f"Wrong 26.3 header {spec}")
+
+
+def entry(raw, zoom, live, request):
+    position = struct.unpack(">qii", read_exact(raw, 16))
+    require(position == request, f"Expected {request}, got {position}")
+    blocks = numbers(raw, ">u2", VOLUME)
+    quarts = numbers(raw, ">u2", VOLUME // 64)
+    lookup = numbers(zoom, ">u2", VOLUME)
+    flags = numbers(raw, "u1", VOLUME)
+    maps = np.concatenate([numbers(raw, ">i2", 512), numbers(live, ">i2", 1024)]).reshape(6, 256)
+    require(maps.min() >= -64 and maps.max() <= 320, f"{request} invalid first-free Y")
+    ordered = []
+    projected = bytearray(VOLUME)
+    for section in range(24):
+        count, = struct.unpack(">I", read_exact(raw, 4))
+        require(count <= VOLUME, f"{request} oversized mark count in section {section - 4}")
+        row = numbers(raw, ">u2", count)
+        for offset in row.tolist():
+            require(offset < 4096, f"{request} invalid packed mark {offset}")
+            x, y, z = offset & 15, (offset >> 4) & 15, offset >> 8
+            projected[section * 4096 + x + 16 * z + 256 * y] = 1
+        ordered.append(row.tobytes())
+    require(projected == flags.tobytes(), f"{request} flag projection disagrees with pending marks")
+    return blocks, quarts, lookup, flags, maps, ordered
+
+
+def files(directory, case):
+    expected = requests(case)
+    with (directory / (case + ".bin")).open("rb") as raw, \
+            (directory / (case + ".zoom.bin")).open("rb") as zoom, \
+            (directory / (case + ".live.bin")).open("rb") as live:
+        header(raw, len(expected))
+        for request in expected:
+            yield request, entry(raw, zoom, live, request)
+        for stream in (raw, zoom, live):
+            require(not stream.read(1), f"Unexpected bytes in {stream.name}")
+
+
+def dictionary(path, columns):
+    result = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        fields = line.split("\t")
+        require(len(fields) == columns and fields[0] == str(len(result)), f"Bad row in {path}")
+        result.append(tuple(fields[1:]))
+    require(0 < len(result) <= 65536 and len(set(result)) == len(result), f"Invalid table {path}")
+    return result
+
+
+def dictionaries(directory, data):
+    blocks = dictionary(directory / "blocks.tsv", 3)
+    biomes = dictionary(directory / "biomes.tsv", 2)
+    if data is not None:
+        info = verify(data, JAVA_26_3.version)
+        require(info["reports"], "Expected a verified 26.3 data cache with reports")
+        raw = json.loads((data / "reports/blocks.json").read_text(encoding="utf-8"))
+        expected = {}
+        for name, block in raw.items():
+            for state in block["states"]:
+                props = sorted(state.get("properties", {}).items())
+                expected[state["id"]] = (name, ",".join(f"{k}={v}" for k, v in props))
+        require(dict(enumerate(blocks)) == expected, "State IDs or properties differ from stock report")
+        names = (data / "data/minecraft/worldgen/biome").glob("*.json")
+        require(biomes == sorted(("minecraft:" + file.stem,) for file in names),
+                "Biome names differ from stock data")
+    return blocks, biomes
+
+
+def digest(file):
+    value = hashlib.sha256()
+    with file.open("rb") as stream:
+        for data in iter(lambda: stream.read(1024 * 1024), b""):
+            value.update(data)
+    return value.hexdigest()
+
+
+def summary(directory, case, tables):
+    blocks, biomes = tables
+    count = total = unique = differences = 0
+    samples = []
+    for pos, (states, quarts, lookup, flags, heights, ordered) in files(directory, case):
+        require(states.max() < len(blocks), f"{pos} unknown state ID")
+        require(max(quarts.max(), lookup.max()) < len(biomes), f"{pos} unknown biome ID")
+        marks = sum(map(len, ordered)) // 2
+        marked = int(np.count_nonzero(flags))
+        total += marks
+        unique += marked
+        count += 1
+        differences += int(np.count_nonzero(heights[:2] != heights[2:4]))
+        samples.append("\t".join(map(str, (*pos, marks, marked))))
+    lines = (directory / (case + ".tsv")).read_text(encoding="utf-8").splitlines()
+    require(lines == ["seed\tx\tz\tmarks\tunique", *samples], f"{case} mark diagnostics disagree")
+    return {
+        "chunks": count, "pending": total, "unique": unique, "generation_live_differences": differences,
+        "sha256": {suffix: digest(directory / (case + suffix))
+                   for suffix in (".bin", ".zoom.bin", ".live.bin")},
+    }
+
+
+def audit(directory: Path, cases, data=None):
+    tables = dictionaries(directory, data)
+    return {case: summary(directory, case, tables) for case in cases}

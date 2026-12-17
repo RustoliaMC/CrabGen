@@ -1,8 +1,8 @@
-//! Upscale Java Edition 26.4 quart biomes into saved block biomes.
+//! Upscale Java Edition quart biomes to block coordinates.
 //!
 //! A quart spans four blocks per axis. Climate sampling and vertical
 //! boundary rules belong to the source grid. The zoom only selects a
-//! source coordinate, using the saved chunk path's arithmetic.
+//! source coordinate, preserving the release-specific distance sum order.
 
 use std::ops::Range;
 
@@ -14,17 +14,37 @@ use sha2::{Digest, Sha256};
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct BiomeZoom {
     seed: i64,
+    order: DistanceOrder,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum DistanceOrder {
+    XFirst,
+    ZFirst,
 }
 
 impl BiomeZoom {
-    /// Hashes the signed world seed once, matching `BiomeManager.obfuscateSeed`.
+    /// Select the Java 26.4 cached biome resolver used by existing providers.
     #[must_use]
     pub fn new(seed: i64) -> Self {
+        Self::with_order(seed, DistanceOrder::XFirst)
+    }
+
+    /// Select Java 26.3's direct `BiomeManager` arithmetic for block and
+    /// section queries. Reversing the distance sum can change near-ties.
+    #[must_use]
+    pub fn java_26_3(seed: i64) -> Self {
+        Self::with_order(seed, DistanceOrder::ZFirst)
+    }
+
+    // Both releases use BiomeManager.obfuscateSeed once per world.
+    fn with_order(seed: i64, order: DistanceOrder) -> Self {
         let digest = Sha256::digest(seed.to_le_bytes());
         let mut bytes = [0; 8];
         bytes.copy_from_slice(&digest[..8]);
         Self {
             seed: i64::from_le_bytes(bytes),
+            order,
         }
     }
 
@@ -39,7 +59,7 @@ impl BiomeZoom {
         let points = corners(|x, y, z| [xs[x], ys[y], zs[z]]);
         let jitter = points.map(|p| self.jitter(p));
         let fraction = shifted.map(|v| f64::from(v & 3) / 4.0);
-        points[nearest(fraction, &jitter)]
+        points[nearest(self.order, fraction, &jitter)]
     }
 
     /// Resolves one 16³ section at `[chunk_x, section_y, chunk_z]`.
@@ -91,7 +111,7 @@ impl BiomeZoom {
                             }
                             for x in xs.clone() {
                                 let fraction = [x, y, z].map(|i| [0.5, 0.75, 0.0, 0.25][i & 3]);
-                                blocks[start + x] = values[nearest(fraction, &offsets)];
+                                blocks[start + x] = values[nearest(self.order, fraction, &offsets)];
                             }
                         }
                     }
@@ -135,7 +155,7 @@ fn corners<T>(mut lookup: impl FnMut(usize, usize, usize) -> T) -> [T; 8] {
     std::array::from_fn(|i| lookup(i >> 2, (i >> 1) & 1, i & 1))
 }
 
-fn nearest(fraction: [f64; 3], jitter: &[[f64; 3]; 8]) -> usize {
+fn nearest(order: DistanceOrder, fraction: [f64; 3], jitter: &[[f64; 3]; 8]) -> usize {
     let [xs, ys, zs] = fraction.map(|v| [v, v - 1.0]);
     let mut best = 0;
     let mut minimum = f64::INFINITY;
@@ -143,9 +163,12 @@ fn nearest(fraction: [f64; 3], jitter: &[[f64; 3]; 8]) -> usize {
         let x = xs[i >> 2] + dx;
         let y = ys[(i >> 1) & 1] + dy;
         let z = zs[i & 1] + dz;
-        // CachedChunkBiomeResolver sums X first and keeps the first tie.
-        // BiomeManager's direct query sums Z first, which can round differently.
-        let distance = x * x + y * y + z * z;
+        // Both paths keep the first tie. The sum order matters before
+        // that comparison, as the 26.3 rounding witness demonstrates.
+        let distance = match order {
+            DistanceOrder::XFirst => x * x + y * y + z * z,
+            DistanceOrder::ZFirst => z * z + y * y + x * x,
+        };
         if distance < minimum {
             best = i;
             minimum = distance;

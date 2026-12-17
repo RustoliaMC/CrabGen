@@ -1,4 +1,4 @@
-//! Linear upscaling for Java Edition 26.4 density functions.
+//! Java Edition interpolation in 26.3 and linear upscaling in 26.4.
 //!
 //! Both grids used by the normal Overworld use `interpolate_linear` on
 //! every axis. Other interpolation modes are outside this sampler's scope.
@@ -41,6 +41,25 @@ pub struct VerticalCell {
 }
 
 impl VerticalCell {
+    // InterpolatedFunction.fillCell rounds after each addition. The stock
+    // Overworld volume starts on a cell boundary even at negative Y.
+    pub(crate) fn accumulated(self, [x, y, z]: [i32; 3]) -> Option<f32> {
+        let [left, bottom, near] = self.start;
+        let offset = y.wrapping_sub(bottom);
+        if left != x || near != z || !(0..self.height).contains(&offset) {
+            return None;
+        }
+        Some(self.advance(offset))
+    }
+
+    fn advance(self, offset: i32) -> f32 {
+        let mut value = self.low;
+        for _ in 0..offset {
+            value += self.step;
+        }
+        value
+    }
+
     /// Return the exact volume value, or `None` outside this line's half-open cell.
     #[must_use]
     #[expect(clippy::cast_precision_loss, reason = "Y offset is in 0..64")]
@@ -58,6 +77,50 @@ impl VerticalCell {
 }
 
 impl Grid {
+    // The scalar 26.3 operation is Mth.lerp3 in X, Y, Z order.
+    pub(crate) fn interpolated_value(
+        self,
+        [x, y, z]: [i32; 3],
+        mut eval: impl FnMut(i32, i32, i32) -> f32,
+    ) -> f32 {
+        let [dx, dy, dz] = self.sizes;
+        let xs = Span::new(x, dx);
+        let ys = Span::new(y, dy);
+        let zs = Span::new(z, dz);
+        if [x, y, z] == [xs.low, ys.low, zs.low] {
+            return eval(x, y, z);
+        }
+        zs.linear(|w| ys.linear(|v| xs.linear(|u| eval(u, v, w))))
+    }
+
+    // Unit-stride 26.3 volumes blend Z before X, then step through Y.
+    // The selected profiles only use power-of-two cell sizes.
+    pub(crate) fn interpolated_cell(
+        self,
+        [x, y, z]: [i32; 3],
+        mut eval: impl FnMut(i32, i32, i32) -> f32,
+    ) -> (f32, VerticalCell) {
+        let [dx, dy, dz] = self.sizes;
+        let xs = Span::new(x, dx);
+        let ys = Span::new(y, dy);
+        let zs = Span::new(z, dz);
+        let mut plane = |v| xs.linear(|u| zs.linear(|w| eval(u, v, w)));
+        let [bottom, top] = ys.ends();
+        let low = plane(bottom);
+        let step = if dy == 1 {
+            0.0
+        } else {
+            (plane(top) - low) * ys.fractions().1.recip()
+        };
+        let cell = VerticalCell {
+            start: [x, bottom, z],
+            height: dy,
+            low,
+            step,
+        };
+        (cell.advance(ys.offset), cell)
+    }
+
     /// Sets the distances between neighboring samples in X, Y, Z order.
     ///
     /// # Errors
@@ -202,6 +265,16 @@ impl Span {
     #[expect(clippy::cast_precision_loss, reason = "Both operands are in 0..=64")]
     fn fractions(&self) -> (f32, f32) {
         (self.offset as f32, self.size as f32)
+    }
+
+    fn linear(&self, mut eval: impl FnMut(i32) -> f32) -> f32 {
+        let (offset, size) = self.fractions();
+        let [first, last] = self.ends();
+        let low = eval(first);
+        if self.offset == 0 {
+            return low;
+        }
+        low + (offset / size) * (eval(last) - low)
     }
 
     fn combine(&self, low: f32, high: f32) -> f32 {

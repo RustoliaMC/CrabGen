@@ -149,7 +149,7 @@ impl Pass<'_> {
 }
 
 // The original column clips its neighbors at the chunk edges.
-fn gradient(tops: &[i32; AREA], i: usize) -> [i32; 2] {
+pub(super) fn gradient(tops: &[i32; AREA], i: usize) -> [i32; 2] {
     let x = i % 16;
     let z = i / 16;
     let height = |x: usize, z: usize| tops[z * 16 + x];
