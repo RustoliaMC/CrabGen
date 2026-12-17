@@ -8,7 +8,7 @@ use super::{
 /// One state replacement, in vanilla visit and vertical order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Change {
-    /// Absolute block position in the target chunk.
+    /// Absolute block position in a supplied target chunk.
     pub position: Pos,
     /// Required previous state in the bound registry.
     pub before: StateId,
@@ -16,7 +16,7 @@ pub struct Change {
     pub after: StateId,
 }
 
-/// Complete candidate for an atomic, pre-publication update to one chunk.
+/// Complete candidate for an atomic update before publication.
 /// Apply the state changes and both queues together or keep the original
 /// chunk and all its marks. No client notifications have been sent.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -67,7 +67,8 @@ where
             .into_iter()
             .any(|v| matches!(v & 15, 0 | 15))
         {
-            return Err(Error::Deferred(pos));
+            let overlay = self.overlay.as_ref().ok_or(Error::Deferred(pos))?;
+            overlay.require_neighbors(pos)?;
         }
         loop {
             let columns = self.overlay.as_mut().ok_or(Error::Deferred(pos))?;

@@ -144,6 +144,8 @@ one-block border around the target. Use `Rules::plan` for queue-only
 changes, including [wet lichen](wet-26.3.md) and
 [confined lava](supports-26.3.md). [`Rules::transition`](activation-bubble-26.3.md#rust-transition)
 also computes interior water-to-bubble replacements on a private copy.
+For cross-chunk callbacks, use [`Rules::transition_window`](bubble-edge-26.3.md#engine-contract)
+with an explicit visit order and one atomic commit across all destinations.
 
 ## Verification
 

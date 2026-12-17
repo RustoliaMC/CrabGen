@@ -205,7 +205,7 @@ requested comparisons pass.
 uses a private set of positions already changed by this pass. Each
 callback sees earlier downward columns while the caller's snapshot stays
 unchanged. The result includes ordered before and after state IDs,
-accepted tick requests and the total number of attempts. Every write
+accepted tick requests and the total number of attempts. For this single-column API every write
 must stay off horizontal chunk edges so all scheduled neighbors still
 belong to this column. Unknown callbacks, earlier unsupported columns,
 missing inputs and invalid vertical continuations defer the entire plan.
@@ -215,8 +215,9 @@ continues to reject real changes.
 The caller must validate the original states, queue identities and
 neighborhood again at publication. Write the replacement states, update
 the two queues and clear the marks in one operation. Preserve unrelated
-NBT. Existing columns, upward flows, attachment changes and cross-chunk
-writes need separate evidence.
+NBT. Existing columns, upward flows and attachment changes need separate
+evidence. The [ordered window API](bubble-edge-26.3.md) covers callbacks
+across a shared edge when both columns are supplied.
 
 ```powershell
 $env:CRABGEN_DATA_263 = (Resolve-Path test/runs/data-dev/26.3).Path

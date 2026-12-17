@@ -1,3 +1,6 @@
+mod edge;
+mod window;
+
 use super::*;
 use crabgen_data::{DataPack, blocks::BlockRegistry};
 use serde_json::{Value, json};

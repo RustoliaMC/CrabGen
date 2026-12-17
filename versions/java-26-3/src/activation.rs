@@ -3,12 +3,15 @@
 //! This planner handles confined water and lava sources and unchanged shapes.
 //! It never mutates its input. The owner either applies the entire plan once
 //! to the same revision or retains the original marks for later processing.
-//! [`Rules::transition`] can also plan bounded, interior bubble-column changes.
+//! [`Rules::transition`] handles one column. [`Rules::transition_window`]
+//! can route bubble callbacks across a bounded set of fresh columns.
 
 mod blocks;
 mod bubbles;
 mod mushrooms;
+mod window;
 pub use bubbles::{Change, Transition};
+pub use window::Column;
 #[cfg(test)]
 mod tests;
 
@@ -72,7 +75,7 @@ pub struct Tick {
     pub order: u32,
 }
 
-/// Complete result for one chunk. Preserve any existing ticks before these
+/// Complete result for one activation. Preserve existing ticks before these
 /// additions. Clear the supplied marks only in the same successful commit.
 #[derive(Debug, Default, PartialEq, Eq)]
 #[must_use]
@@ -92,6 +95,12 @@ pub enum Error {
     /// A query cannot be represented within the supported Overworld.
     #[error("invalid postprocessing chunk {0:?}")]
     Chunk([i32; 2]),
+    /// The window is empty, exceeds 3 × 3, or repeats a chunk.
+    #[error("invalid postprocessing window")]
+    Window,
+    /// A callback requires this additional column in the same transaction.
+    #[error("missing postprocessing destination {0:?}")]
+    Destination([i32; 2]),
     /// Packed offsets use exactly 12 bits.
     #[error("invalid section-local postprocessing offset {0}")]
     Offset(u16),
@@ -129,6 +138,7 @@ impl Trace for () {}
 
 #[derive(Default)]
 struct Overlay<'a> {
+    destinations: Vec<[i32; 2]>,
     written: BTreeSet<Pos>,
     removed: BTreeSet<Pos>,
     changes: Vec<Change>,
@@ -176,9 +186,17 @@ impl Rules {
         trace: &'a mut impl Trace,
         overlay: Option<Overlay<'a>>,
     ) -> Result<Transition, Error> {
-        if !chunk.iter().all(|c| (-1_875_000..1_875_000).contains(c)) {
-            return Err(Error::Chunk(chunk));
-        }
+        self.evaluate_columns(&[Column { chunk, marks }], read, pending, trace, overlay)
+    }
+
+    fn evaluate_columns<'a>(
+        &'a self,
+        columns: &[Column<'_>],
+        read: impl FnMut(Pos) -> Option<StateId>,
+        pending: impl FnMut(Kind, Pos) -> bool,
+        trace: &'a mut impl Trace,
+        overlay: Option<Overlay<'a>>,
+    ) -> Result<Transition, Error> {
         let mut pass = Pass {
             rules: self,
             read,
@@ -188,20 +206,8 @@ impl Rules {
             plan: Plan::default(),
             overlay,
         };
-        let mut left = 24_usize * 4096;
-        for (section, row) in (0..24).zip(marks) {
-            left = left.checked_sub(row.len()).ok_or(Error::Count)?;
-            for &offset in row {
-                if offset >= 4096 {
-                    return Err(Error::Offset(offset));
-                }
-                let v = i32::from(offset);
-                pass.visit([
-                    chunk[0] * 16 + (v & 15),
-                    (section - 4) * 16 + ((v >> 4) & 15),
-                    chunk[1] * 16 + (v >> 8),
-                ])?;
-            }
+        for &Column { chunk, marks } in columns {
+            pass.column(chunk, marks)?;
         }
         Ok(Transition {
             queues: pass.plan,
@@ -216,6 +222,28 @@ where
     P: FnMut(Kind, Pos) -> bool,
     T: Trace,
 {
+    fn column(&mut self, chunk: [i32; 2], marks: &[Vec<u16>; 24]) -> Result<(), Error> {
+        if !chunk.iter().all(|c| (-1_875_000..1_875_000).contains(c)) {
+            return Err(Error::Chunk(chunk));
+        }
+        let mut left = 24_usize * 4096;
+        for (section, row) in (0..24).zip(marks) {
+            left = left.checked_sub(row.len()).ok_or(Error::Count)?;
+            for &offset in row {
+                if offset >= 4096 {
+                    return Err(Error::Offset(offset));
+                }
+                let v = i32::from(offset);
+                self.visit([
+                    chunk[0] * 16 + (v & 15),
+                    (section - 4) * 16 + ((v >> 4) & 15),
+                    chunk[1] * 16 + (v >> 8),
+                ])?;
+            }
+        }
+        Ok(())
+    }
+
     fn lookup(&mut self, at: Pos) -> Result<(StateId, Cell), Error> {
         if let Some(overlay) = &self.overlay {
             if overlay.written.contains(&at) {
@@ -321,12 +349,13 @@ where
                 Cell::Gravel => self.schedule(Kind::Gravel, pos),
                 Cell::Sand => self.schedule(Kind::Sand, pos),
                 Cell::Dragging => {
-                    // Repeated visit to the base of a newly installed column.
+                    // A later mark can revisit the base or an upper segment.
                     // Water is scheduled first. On the downward face
                     // Java also schedules a block update after checking support.
                     self.schedule(Kind::Water, pos);
-                    if self.neighbor(add(pos, DOWN))? != Cell::Magma
-                        || (face == UP && neighbor != Cell::Dragging)
+                    if !matches!(self.neighbor(add(pos, DOWN))?, Cell::Magma | Cell::Dragging)
+                        || (face == UP
+                            && !matches!(neighbor, Cell::Dragging | Cell::Solid | Cell::Air))
                     {
                         return Err(Error::Deferred(pos));
                     }

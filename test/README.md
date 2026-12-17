@@ -7,6 +7,7 @@ and their evidence.
 | Location | Contents | In Git |
 |---|---|---|
 | [live263_activation.py](vanilla/live263_activation.py) | [Compare ordered mark processing](../docs/project/activation-26.3.md) across full and activated 26.3 chunks | Yes |
+| [live263_edge.py](vanilla/live263_edge.py) | [Trace water requests across a shared chunk edge](../docs/project/bubble-edge-26.3.md) on Java 26.3 | Yes |
 | [live263_bubble.py](vanilla/live263_bubble.py) and [live263_mushroom.py](vanilla/live263_mushroom.py) | Compare [bubble transitions](../docs/project/activation-bubble-26.3.md) and [mushroom survival](../docs/project/mushroom-26.3.md) in Java 26.3 | Yes |
 | [live263_tree_edges.py](vanilla/live263_tree_edges.py) | Verify [tree face callbacks and generation ticks](../docs/project/tree-edges-26.3.md) on stock Java 26.3 | Yes |
 | [live263_supports.py](vanilla/live263_supports.py) | Check [solid supports and confined lava](../docs/project/supports-26.3.md) with stock Java 26.3 | Yes |
