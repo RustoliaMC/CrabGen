@@ -22,6 +22,7 @@ pub mod magma;
 pub mod mansions;
 pub mod material;
 pub mod mineshaft;
+pub mod mineshaft_blocks;
 pub mod neighborhood;
 pub mod ores;
 pub mod pieces;

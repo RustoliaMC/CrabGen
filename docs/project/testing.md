@@ -23,7 +23,8 @@ squares without using saved geometry as generation input. A candidate position d
 structure will start there. Check [weighted retries and generation points](starts.md)
 against stock structure decisions over both pilot squares and their neighbors.
 Compare [mineshaft child tags and packed references](mineshafts.md) before
-interpreting spawner changes in stopped saves.
+interpreting spawner changes in stopped saves. Replay the
+[mineshaft writes and effects](mineshaft-blocks.md) on clipped targets.
 Check the [saved structure input replay](structure-inputs.md) for the
 frozen pilot neighbors. Check [template geometry](templates.md) against the
 stock block state and structure transforms. [Decoration scheduling](decoration.md)
