@@ -5,6 +5,7 @@
 //! cell joins the strongest layer it reaches, including concave corners.
 
 use super::{Cancellation, ChunkPlan, Error, Grid, LIMIT, Phase, check};
+use crabgen_java_26_4::light::Status;
 
 const RANGE: i32 = 11;
 const _: () = assert!(LIMIT + RANGE * 2 <= 64);
@@ -74,6 +75,19 @@ impl Footprint {
 }
 
 impl Grid {
+    pub(super) fn light_window(&self, [x, z]: Position) -> [Status; 9] {
+        [0, 1, 2, 3, 4, 5, 6, 7, 8].map(|index| {
+            let pos = [x + index % 3 - 1, z + index / 3 - 1];
+            if self.is_target(pos) {
+                Status::Full
+            } else if self.footprint.centers.binary_search(&pos).is_ok() {
+                Status::InitializeLight
+            } else {
+                Status::Terrain
+            }
+        })
+    }
+
     pub(super) fn support(&self) -> &[(Position, Dependency)] {
         &self.footprint.support
     }

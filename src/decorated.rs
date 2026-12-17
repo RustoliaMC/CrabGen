@@ -715,7 +715,10 @@ impl Encoding<'_> {
             |worker, pos| {
                 let at = [pos.x, pos.z];
                 let window = self.grid.neighbors(self.chunks, at)?;
-                let lit = worker.compute(window.map(|chunk| chunk.terrain().blocks.as_slice()))?;
+                let lit = worker.overworld_at(
+                    window.map(|chunk| chunk.terrain().blocks.as_slice()),
+                    self.grid.light_window(at),
+                )?;
                 let population = self
                     .population
                     .as_ref()
@@ -749,15 +752,29 @@ impl Encoding<'_> {
             support.iter().copied(),
             support.len(),
             8 << 20,
-            |_| (),
-            |(), (at, dependency)| self.neighbor(at, dependency),
+            |_| None,
+            |lights, (at, dependency)| self.neighbor(at, dependency, lights),
         )
     }
 
-    fn neighbor(&self, at: [i32; 2], dependency: Dependency) -> Result<Record, Error> {
+    fn neighbor<'a>(
+        &'a self,
+        at: [i32; 2],
+        dependency: Dependency,
+        lights: &mut Option<light::Worker<'a>>,
+    ) -> Result<Record, Error> {
         use crate::{profile::Dimension::Overworld, save::proto};
+        let light;
         let stage = match dependency {
-            Dependency::InitializeLight => record::Stage::InitializeLight,
+            Dependency::InitializeLight => {
+                let window = self.grid.neighbors(self.chunks, at)?;
+                let worker = lights.get_or_insert_with(|| self.lights.worker());
+                light = worker.overworld_at(
+                    window.map(|chunk| chunk.terrain().blocks.as_slice()),
+                    self.grid.light_window(at),
+                )?;
+                record::Stage::InitializeLight(&light)
+            }
             Dependency::Terrain => record::Stage::Terrain(self.flat),
             Dependency::NoiseBiomes => {
                 let mut sampler = self.source.biomes().sampler();

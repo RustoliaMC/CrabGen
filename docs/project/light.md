@@ -34,6 +34,50 @@ has light data. It contains its signed byte `Y` and the applicable light
 fields without a block or biome palette. The worker does no file I/O and
 does not set `isLightOn` or generation status.
 
+## Direct requests and edges
+
+For a [direct FULL request](chunk-dependencies.md), pass the nine
+generation roles alongside the states to `overworld_at`, `nether_at` or
+`end_at`. The convenience calls `compute`, `nether` and `end` remain
+available for relighting a fully lit neighborhood.
+
+| Role | Contributes occupied sections | Seeds light | Saves light |
+| --- | --- | --- | --- |
+| `Full` | Yes | Yes | Finished layers and `isLightOn` |
+| `InitializeLight` | Yes | No | Spill layers without `isLightOn` |
+| `Terrain` | No | No | None |
+
+In the stock 26.4 server, `ThreadedLevelLightEngine.initializeLight`
+registers occupied sections. A separate `lightChunk` task propagates
+sources. A lamp in an initialized neighbor stays dark unless reached by
+light from a target. That neighbor's sky source map still determines
+which faces are eligible for the first sideways step. A direct sky
+source can enter the adjoining column where the cell is below that
+column's direct sky. Subsequent steps can reach open air above it.
+Seeding level 15 throughout an initialized neighbor would add light to
+the target and could even create an extra saved boundary section.
+
+The [single-target save comparison](chunk-dependencies.md#direct-save-comparison)
+for seed 12345 matched the stock server's 85 stored light arrays byte
+for byte. Every omitted layer also agreed, including the absence of a
+light-only Y = −1 section at the End target. The table counts arrays,
+including those in the eight initialized neighbors taken together. The
+16 terrain neighbors per dimension contained no light data.
+
+| Dimension | Target sky | Target block | Neighbor sky | Neighbor block |
+| --- | ---: | ---: | ---: | ---: |
+| Overworld | 3 | 2 | 16 | 15 |
+| Nether | 0 | 8 | 0 | 24 |
+| End | 8 | 0 | 9 | 0 |
+
+For the Rust Nether and End regressions, set `CRABGEN_DATA` to the
+verified 26.4 cache and `CRABGEN_DIRECT_FULL` to the direct probe's
+`full/probe` directory. Run
+`cargo test --locked -p crabgen --lib decorated::secondary::tests -- --ignored --test-threads=1`.
+These tests compare section coordinates and light arrays at each
+coordinate. The three-dimension checker also reports remaining nonlight
+differences in block entity order and resident data.
+
 ## Propagation
 
 [State rules](../../versions/java-26-4/src/light/rules.rs) combine block

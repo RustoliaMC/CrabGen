@@ -22,6 +22,17 @@ pub const SECTIONS_256: usize = 18;
 /// A packed vanilla light array with two four-bit light values per byte.
 pub type Layer = Box<[u8; 2048]>;
 
+/// Lighting role of one chunk in a fresh generation window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Status {
+    /// Outside the initialized halo. No section storage contribution.
+    Terrain,
+    /// Allocate layers and accept spill from lit neighbors.
+    InitializeLight,
+    /// Contribute block emitters and direct sky sources.
+    Full,
+}
+
 /// Nonempty packed arrays for a single center section. An absent layer
 /// has no NBT field. Above the stored sky sections direct sky is implicit.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -130,7 +141,7 @@ impl Worker<'_> {
     /// Rejects wrong chunk lengths and unregistered state IDs. Only use a
     /// neighborhood after every feature that can write into it has finished.
     pub fn compute(&mut self, chunks: [&[StateId]; 9]) -> Result<[Section; SECTIONS], Error> {
-        self.compute_layers(chunks, true)
+        self.overworld_at(chunks, [Status::Full; 9])
     }
 
     /// Compute Nether block lighting. No skylight layers are stored.
@@ -140,7 +151,7 @@ impl Worker<'_> {
     ///
     /// Rejects incorrect chunk lengths and unknown state IDs.
     pub fn nether(&mut self, chunks: [&[StateId]; 9]) -> Result<[Section; SECTIONS_256], Error> {
-        self.compute_layers(chunks, false)
+        self.nether_at(chunks, [Status::Full; 9])
     }
 
     /// Compute End sky and block lighting with Y from 0 to 255.
@@ -150,18 +161,62 @@ impl Worker<'_> {
     ///
     /// Rejects incorrect chunk lengths and unknown state IDs.
     pub fn end(&mut self, chunks: [&[StateId]; 9]) -> Result<[Section; SECTIONS_256], Error> {
-        self.compute_layers(chunks, true)
+        self.end_at(chunks, [Status::Full; 9])
+    }
+
+    /// Return Overworld light at the center, including partial edge lighting.
+    /// The nine statuses follow the same order as the chunks in [`Self::compute`].
+    ///
+    /// # Errors
+    ///
+    /// Rejects invalid inputs as in [`Self::compute`].
+    pub fn overworld_at(
+        &mut self,
+        chunks: [&[StateId]; 9],
+        status: [Status; 9],
+    ) -> Result<[Section; SECTIONS], Error> {
+        self.compute_layers(chunks, status, true)
+    }
+
+    /// Return Nether block light with the roles described in [`Self::overworld_at`].
+    ///
+    /// # Errors
+    ///
+    /// Rejects invalid inputs as in [`Self::nether`].
+    pub fn nether_at(
+        &mut self,
+        chunks: [&[StateId]; 9],
+        status: [Status; 9],
+    ) -> Result<[Section; SECTIONS_256], Error> {
+        self.compute_layers(chunks, status, false)
+    }
+
+    /// Return End sky and block light with the roles described in [`Self::overworld_at`].
+    ///
+    /// # Errors
+    ///
+    /// Rejects invalid inputs as in [`Self::end`].
+    pub fn end_at(
+        &mut self,
+        chunks: [&[StateId]; 9],
+        status: [Status; 9],
+    ) -> Result<[Section; SECTIONS_256], Error> {
+        self.compute_layers(chunks, status, true)
     }
 
     fn compute_layers<const N: usize>(
         &mut self,
         chunks: [&[StateId]; 9],
+        status: [Status; 9],
         skylight: bool,
     ) -> Result<[Section; N], Error> {
-        let active = self.prepare::<N>(chunks)?;
-        let mut sections = std::array::from_fn(|_| Section::default());
+        let mut sources = Queue::default();
         self.values.fill(0);
-        let sources = self.emitters();
+        let active = self.prepare::<N>(chunks, status, &mut sources)?;
+        let mut sections = std::array::from_fn(|_| Section::default());
+        if status[4] == Status::Terrain || !status.contains(&Status::Full) {
+            return Ok(sections);
+        }
         self.propagate(sources);
         for (i, section) in sections.iter_mut().enumerate() {
             if active[i] {
@@ -172,7 +227,7 @@ impl Worker<'_> {
             return Ok(sections);
         }
         self.values.fill(0);
-        let sources = self.direct_sky(N * 16);
+        let sources = self.direct_sky(N * 16, status);
         self.propagate(sources);
         for (i, section) in sections.iter_mut().enumerate() {
             if active[i] {
@@ -186,7 +241,12 @@ impl Worker<'_> {
         &self.rules.states[usize::from(self.states[index].get())]
     }
 
-    fn prepare<const N: usize>(&mut self, chunks: [&[StateId]; 9]) -> Result<[bool; N], Error> {
+    fn prepare<const N: usize>(
+        &mut self,
+        chunks: [&[StateId]; 9],
+        status: [Status; 9],
+        sources: &mut Queue,
+    ) -> Result<[bool; N], Error> {
         let height = N * 16;
         let size = (height + 2) * AREA;
         if self.states.len() != size {
@@ -217,15 +277,22 @@ impl Worker<'_> {
                 let start = origin + (y + BORDER) * AREA + row % 16 * SIDE;
                 self.states[start..start + 16].copy_from_slice(ids);
                 let mut occupied = false;
-                for &id in ids {
+                for (x, &id) in ids.iter().enumerate() {
                     let properties = self
                         .rules
                         .states
                         .get(usize::from(id.get()))
                         .ok_or(Error::UnknownState(id))?;
                     occupied |= !properties.air;
+                    let emission = properties.emission;
+                    if emission > 0 && status[index] == Status::Full {
+                        self.values[start + x] = emission;
+                        if emission > 1 {
+                            sources[usize::from(emission)].push(start + x);
+                        }
+                    }
                 }
-                if occupied {
+                if occupied && status[index] != Status::Terrain {
                     active[y / 16..y / 16 + 3].fill(true);
                 }
             }
@@ -233,27 +300,15 @@ impl Worker<'_> {
         Ok(active)
     }
 
-    fn emitters(&mut self) -> Queue {
-        let mut queue = Queue::default();
-        for (index, &id) in self.states.iter().enumerate() {
-            let emission = self.rules.states[usize::from(id.get())].emission;
-            if emission > 0 {
-                self.values[index] = emission;
-                if emission > 1 {
-                    queue[usize::from(emission)].push(index);
-                }
-            }
-        }
-        queue
-    }
-
-    fn direct_sky(&mut self, height: usize) -> Queue {
+    fn direct_sky(&mut self, height: usize, status: [Status; 9]) -> Queue {
         // Level 15 travels straight down until the first dampening block
         // or closed vertical face pair. Only exposed source edges need work.
         let mut lowest = vec![0_usize; AREA];
+        let source = |x: usize, z: usize| status[(x - 1) / 16 + 3 * ((z - 1) / 16)] == Status::Full;
         for z in 1..SIDE - 1 {
             for x in 1..SIDE - 1 {
                 let column = x + z * SIDE;
+                let level = if source(x, z) { 15 } else { 0 };
                 let mut previous = 0;
                 for y in (1..=height).rev() {
                     let index = y * AREA + column;
@@ -263,22 +318,29 @@ impl Worker<'_> {
                     }
                     previous = here.faces[faces::DOWN];
                     lowest[column] = y;
-                    self.values[index] = 15;
+                    self.values[index] = level;
                 }
             }
         }
         let mut queue = Queue::default();
         for z in 1..SIDE - 1 {
             for x in 1..SIDE - 1 {
+                if !source(x, z) {
+                    continue;
+                }
                 let column = x + z * SIDE;
                 let base = lowest[column];
-                let end = (base + 1)
-                    .max(lowest[column - SIDE])
-                    .max(lowest[column + SIDE])
-                    .max(lowest[column - 1])
-                    .max(lowest[column + 1]);
-                for y in base..end {
-                    queue[15].push(y * AREA + column);
+                let start = base * AREA + column;
+                self.brighten(&mut queue, 14, start, start - AREA, faces::DOWN);
+                // A neighbor at INITIALIZE_LIGHT still has a sky source map.
+                // Its open sky is dark, but only shaded sides can receive a
+                // first step directly from the adjoining level-15 source.
+                let neighbors = [column - SIDE, column + SIDE, column - 1, column + 1];
+                for (side, other) in neighbors.into_iter().enumerate() {
+                    for y in base..lowest[other] {
+                        let row = y * AREA;
+                        self.brighten(&mut queue, 14, row + column, row + other, side + 2);
+                    }
                 }
             }
         }
@@ -303,23 +365,27 @@ impl Worker<'_> {
                     index + 1,
                 ];
                 for (dir, dest) in neighbors.into_iter().enumerate() {
-                    if self.values[dest] >= next {
-                        continue;
-                    }
-                    let target = self.state(dest);
-                    if target.dampening == 15
-                        || self
-                            .rules
-                            .blocks(self.state(index).faces[dir], target.faces[dir ^ 1])
-                    {
-                        continue;
-                    }
-                    self.values[dest] = next;
-                    if next > 1 {
-                        queue[usize::from(next)].push(dest);
-                    }
+                    self.brighten(&mut queue, next, index, dest, dir);
                 }
             }
+        }
+    }
+
+    fn brighten(&mut self, queue: &mut Queue, next: u8, index: usize, dest: usize, dir: usize) {
+        if self.values[dest] >= next {
+            return;
+        }
+        let target = self.state(dest);
+        if target.dampening == 15
+            || self
+                .rules
+                .blocks(self.state(index).faces[dir], target.faces[dir ^ 1])
+        {
+            return;
+        }
+        self.values[dest] = next;
+        if next > 1 {
+            queue[usize::from(next)].push(dest);
         }
     }
 

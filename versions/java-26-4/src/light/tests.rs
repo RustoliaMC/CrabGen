@@ -83,6 +83,57 @@ fn crosses_both_chunk_boundaries_and_overrides_dim_sources() {
 }
 
 #[test]
+fn initialized_neighbors_receive_light_but_do_not_emit_it() {
+    let rules = fixture();
+    let mut worker = rules.worker();
+    let empty = vec![AIR; 65_536];
+    let mut west = empty.clone();
+    let mut center = empty.clone();
+    west[cell(15, 0, 1)] = LAMP;
+    center[cell(15, 0, 1)] = LAMP;
+    let mut inputs = [empty.as_slice(); 9];
+    inputs[3] = &west;
+    inputs[4] = &center;
+    let mut status = [Status::InitializeLight; 9];
+    status[3] = Status::Full;
+    let spill = worker.nether_at(inputs, status).unwrap();
+    assert_eq!(spill[0].block.as_ref().unwrap()[15 * 128 + 8], 0xcd);
+    let bottom = spill[1].block.as_ref().unwrap();
+    assert_eq!(bottom[8], 0xde);
+    assert_eq!(bottom[15], 0);
+    status[4] = Status::Full;
+    status[3] = Status::InitializeLight;
+    let lit = worker.nether_at(inputs, status).unwrap();
+    let bottom = lit[1].block.as_ref().unwrap();
+    assert_eq!(bottom[8], 0x10);
+    assert_eq!(bottom[15], 0xfe);
+}
+
+#[test]
+fn direct_sky_spills_only_towards_shaded_neighbor_faces() {
+    let rules = fixture();
+    let mut worker = rules.worker();
+    let empty = vec![AIR; VOLUME];
+    let mut neighbor = empty.clone();
+    neighbor[cell(0, 32, 8)] = WATER;
+    let mut inputs = [empty.as_slice(); 9];
+    inputs[4] = &neighbor;
+    let mut status = [Status::InitializeLight; 9];
+    status[3] = Status::Full;
+    let spill = worker.overworld_at(inputs, status).unwrap();
+    let first = spill[3].sky.as_ref().unwrap();
+    // Only the water surface receives a direct step. Open air around
+    // it receives a second, dimmer step via that column.
+    assert_eq!(first[cell(0, 0, 8) / 2], 0xde);
+    assert_eq!(first[cell(0, 1, 8) / 2], 0xcd);
+    assert_eq!(first[cell(0, 0, 9) / 2], 0xcd);
+    assert!(spill[4].sky.is_none());
+    status[4] = Status::Terrain;
+    let dark = worker.overworld_at(inputs, status).unwrap();
+    assert!(dark.iter().all(|s| s == &Section::default()));
+}
+
+#[test]
 fn vertical_light_and_shadow_across_both_section_edges() {
     let rules = fixture();
     let mut worker = rules.worker();

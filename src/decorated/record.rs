@@ -127,7 +127,7 @@ pub(super) fn early(position: [i32; 2], doc: &Document) -> Result<Record, Error>
 #[derive(Debug, Clone, Copy)]
 pub(super) enum Stage<'a> {
     Full(&'a [light::Section; light::SECTIONS], &'a [Resident]),
-    InitializeLight,
+    InitializeLight(&'a [light::Section; light::SECTIONS]),
     Terrain(Option<flat::Flat>),
 }
 
@@ -228,7 +228,7 @@ pub(super) fn encode(
             complete::finish(crate::profile::Dimension::Overworld, &mut doc, light)?;
             residents.as_ref().map(bytes).transpose()?
         }
-        Stage::InitializeLight | Stage::Terrain(_) => {
+        Stage::InitializeLight(_) | Stage::Terrain(_) => {
             let [x, z] = position;
             let noise = if let Stage::Terrain(flat) = stage {
                 let mut biomes = source.biomes().sampler();
@@ -251,6 +251,9 @@ pub(super) fn encode(
                 |kind| chunk.heightmap(kind).packed(),
                 noise,
             )?;
+            if let Stage::InitializeLight(light) = stage {
+                complete::attach_light(Dimension::Overworld, &mut doc.root, light)?;
+            }
             None
         }
     };

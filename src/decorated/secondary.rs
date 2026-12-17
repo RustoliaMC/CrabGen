@@ -28,7 +28,7 @@ type Result<T> = std::result::Result<T, Error>;
 #[derive(Clone, Copy)]
 enum Stage<'a> {
     Full(&'a [light::Section]),
-    InitializeLight,
+    InitializeLight(&'a [light::Section]),
     Terrain,
 }
 
@@ -148,16 +148,7 @@ impl Run<'_, '_> {
             count,
             8 << 20,
             |_| (provider.worker(), context.lights.worker()),
-            |(worker, lights), at| {
-                let window = grid.neighbors(&chunks, at)?;
-                let states = window.map(P::blocks);
-                let light = match P::DIMENSION {
-                    Dimension::End => lights.end(states)?,
-                    Dimension::Nether => lights.nether(states)?,
-                    Dimension::Overworld => return Err(Error::Incomplete("wrong light height")),
-                };
-                context.encode(worker, window[4], Stage::Full(&light))
-            },
+            |(worker, lights), at| context.illuminated(worker, lights, &chunks, at),
         )?;
         notify(Phase::Neighbors);
         let support = parallel(
@@ -166,8 +157,10 @@ impl Run<'_, '_> {
             grid.support().iter().copied(),
             grid.support().len(),
             8 << 20,
-            |_| provider.worker(),
-            |worker, (position, stage)| context.support(worker, &chunks, position, stage),
+            |_| (provider.worker(), None),
+            |(worker, lights), (position, stage)| {
+                context.support(worker, lights, &chunks, position, stage)
+            },
         )?;
         Ok(Report {
             records,
@@ -187,9 +180,33 @@ struct Encoding<'a, P: Provider> {
 }
 
 impl<P: Provider> Encoding<'_, P> {
-    fn support(
+    fn illuminated(
         &self,
         worker: &mut P::Worker,
+        lights: &mut light::Worker<'_>,
+        chunks: &[P::Chunk],
+        at: Pos,
+    ) -> Result<Record> {
+        let window = self.grid.neighbors(chunks, at)?;
+        let states = window.map(P::blocks);
+        let roles = self.grid.light_window(at);
+        let layers = match P::DIMENSION {
+            Dimension::End => lights.end_at(states, roles)?,
+            Dimension::Nether => lights.nether_at(states, roles)?,
+            Dimension::Overworld => return Err(Error::Incomplete("wrong light height")),
+        };
+        let stage = if roles[4] == light::Status::Full {
+            Stage::Full(&layers)
+        } else {
+            Stage::InitializeLight(&layers)
+        };
+        self.encode(worker, window[4], stage)
+    }
+
+    fn support<'a>(
+        &'a self,
+        worker: &mut P::Worker,
+        lights: &mut Option<light::Worker<'a>>,
         chunks: &[P::Chunk],
         at @ [x, z]: Pos,
         stage: Dependency,
@@ -209,7 +226,8 @@ impl<P: Provider> Encoding<'_, P> {
                 })?
             }
             Dependency::InitializeLight => {
-                return self.encode(worker, self.grid.chunk(chunks, at)?, Stage::InitializeLight);
+                let lights = lights.get_or_insert_with(|| self.lights.worker());
+                return self.illuminated(worker, lights, chunks, at);
             }
             Dependency::Terrain => {
                 return self.encode(worker, self.grid.chunk(chunks, at)?, Stage::Terrain);
@@ -254,6 +272,9 @@ impl<P: Provider> Encoding<'_, P> {
                 None
             };
             record::partial(&mut doc, entities, |kind| P::height(chunk, kind), noise)?;
+            if let Stage::InitializeLight(light) = stage {
+                complete::attach_light(P::DIMENSION, &mut doc.root, light)?;
+            }
             None
         };
         Ok(Record {

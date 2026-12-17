@@ -259,7 +259,8 @@ pub(crate) fn body<'a, B: Copy + Ord, M: Copy + Ord, L>(
     })
 }
 
-fn attach_light(
+/// Attach initialized spill or finished layers without changing the chunk status.
+pub(crate) fn attach_light(
     dimension: Dimension,
     root: &mut Compound,
     light: &[light::Section],
