@@ -1,6 +1,6 @@
 //! Rule descriptors and independent setup selection within each candidate.
 use super::{
-    BiomeId, Biomes, Choices, Compound, DataPack, Error, Random, RandomSource, SET, Tag, placement,
+    BiomeId, Biomes, Choices, Compound, DataPack, Error, Random, RandomSource, SET, Tag, starts,
 };
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -34,11 +34,12 @@ pub(super) struct Climate {
     pub frozen: bool,
 }
 
-#[derive(Debug)]
-pub(crate) struct Setup {
+/// Placement and block properties from one stock setup.
+#[derive(Debug, Clone)]
+pub struct Setup {
     pub(super) placement: Vertical,
-    pub can_be_cold: bool,
-    pub properties: Compound,
+    pub(super) can_be_cold: bool,
+    pub(super) properties: Compound,
     weight: f32,
 }
 
@@ -52,7 +53,12 @@ fn float(row: &Value, field: &'static str) -> Result<f32, Error> {
 }
 
 impl Setup {
-    pub(crate) fn load(row: &Value) -> Result<Self, Error> {
+    /// Decode a single portal setup, retaining its weight.
+    ///
+    /// # Errors
+    /// Rejects unknown placement types, nonpositive weights and unsupported
+    /// air-pocket probabilities other than zero or one.
+    pub fn load(row: &Value) -> Result<Self, Error> {
         let flag = |k: &'static str| row[k].as_bool().ok_or(Error::Field(k));
         let placement = match row["placement"].as_str() {
             Some("on_land_surface") => Vertical::Surface,
@@ -111,13 +117,17 @@ impl Rule {
                 .and_then(|v| i32::try_from(v).ok())
                 .ok_or(Error::Field("weight"))?;
             let rule = data.worldgen("structure", name)?;
+            if rule["type"] != "minecraft:ruined_portal" || rule.get("terrain_adaptation").is_some()
+            {
+                return Err(Error::Field("structure"));
+            }
             let mut climate = BTreeMap::new();
             let mut setups = Vec::new();
             // Retain the Nether choice and its weight during retries. Its
             // biome set cannot match in the normal Overworld.
             if name != "minecraft:ruined_portal_nether" {
                 let tag = rule["biomes"].as_str().ok_or(Error::Field("biomes"))?;
-                for biome in placement::biomes(data, tag)? {
+                for biome in starts::biomes(data, tag)? {
                     let id = biomes.id(&biome).ok_or(Error::Field("biome"))?;
                     let config = data.worldgen("biome", &biome)?;
                     let base = float(&config, "temperature")?;

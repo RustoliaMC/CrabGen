@@ -1,5 +1,5 @@
 use super::*;
-use crabgen_nbt::{Limits, decode};
+use crabgen_nbt::{Limits, Tag, decode};
 use std::{env, fs};
 
 #[test]

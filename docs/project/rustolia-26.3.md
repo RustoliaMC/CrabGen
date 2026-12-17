@@ -223,10 +223,46 @@ state, quart biome, the 768 client height values and 16,384 sky and
 12,288 block light values common to both formats. Areas without stock
 light arrays remain unverified.
 
-**Pending work differs.** The mounted chunk retained 30 requests at
+**Before activation support** the mounted chunk retained 30 requests at
 29 positions and one immediate water tick. Stock had cleared the requests
 and additionally scheduled a delay-five water tick at (16385, 22, 16397)
 and eight delay-two gravel ticks. The waterlogged glow lichen was marked
-twice. This is an [open activation discrepancy](https://github.com/RustoliaMC/CrabGen/issues/194).
+twice. [Issue 194](https://github.com/RustoliaMC/CrabGen/issues/194) tracks the broader comparison.
 The comparison cannot establish full save parity or matching execution of
 scheduled ticks.
+
+## Frozen player activation
+
+The [host revision](https://github.com/RustoliaMC/Rustolia/blob/82e6d96a468148d8057eee80a338577676fedb70/CRABGEN.md)
+pins the [queue planner](activation-26.3.md#in-memory-rust-plan).
+It prepares replacements off the owner and validates all nine snapshot
+identities for each eligible target before installing any result. Changes
+stay within the inner 3 × 3 of an entirely new player or forced window.
+The owner keeps the original snapshot and its marks if a required input
+was already live, came from a previous save or has a pending writer.
+Incomplete movement strips, ordinary plugin loads, columns needing block
+changes and unknown callbacks remain outside this first path.
+
+The frozen test creates a region handle using the weakest ticket, pauses
+game elements and waits for a confirmed paused turn. The target must still
+be inaccessible and generator counters unchanged. A real loopback player
+then requests the window, receives the packet, edits the chunk, crosses
+the west boundary and returns. The test saves, restarts and rejoins with
+the region paused again. Set `CRABGEN_CAPTURE_263` as above. Run the same
+audit three times with `--trials` set to `test/runs/live263/mounted-pilot`,
+`test/runs/live263/full-one` and `test/runs/live263/full-pilot`.
+
+All six stock comparisons at (1024, 1024) now agree on the empty marks
+and both ordered queues. The original immediate water tick precedes the
+delay-five water tick. The eight gravel ticks have delay two. Each tick
+has normal priority. The packet, owner and file checks above also passed.
+The one deliberate marker edit remains the only changed block on rejoin.
+
+An ordinary player test retains the live clock. In a diagnostic run the
+eight gravel entries were already absent when the player inspected the
+chunk. A mounted Rustolia world can consume saved tick entries before
+network delivery. Matching frozen queues does not verify execution of
+the scheduled effects. This measurement is limited to one player target
+in a normal Overworld with structures disabled.
+See [the nine-chunk comparison](window-26.3.md) for the first wider
+measurement with the same provider and control worlds.

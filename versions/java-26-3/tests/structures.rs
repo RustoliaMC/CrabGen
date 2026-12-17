@@ -32,6 +32,7 @@ fn affecting(id: &str) -> bool {
 
 fn supported(id: &str) -> bool {
     affecting(id)
+        || id.starts_with("minecraft:ruined_portal")
         || matches!(
             id,
             "minecraft:mineshaft"
@@ -205,8 +206,8 @@ fn fresh_structure_halos_and_terrain() {
     }
 }
 
-// Extended halos may include monuments and ruined portals. They have
-// no terrain adjustment. Check all density samples and terrain fields.
+// Extended halos may include more than one family. Check all density
+// samples and terrain fields in addition to all supported links.
 #[test]
 #[ignore = "requires CRABGEN_DATA_263 and CRABGEN_EXTRA_STRUCTURES_263 with six extended controls"]
 fn extended_halos() {
@@ -277,6 +278,24 @@ fn jigsaw_halos() {
         &pack,
         0,
         &[("forest_camp", [11, -11]), ("savanna_camp", [19, 11])],
+    );
+}
+
+#[test]
+#[ignore = "requires CRABGEN_DATA_263 and CRABGEN_FAMILIES_263 with all six portals"]
+fn portal_halos() {
+    let pack = DataPack::open_for(input("CRABGEN_DATA_263"), "26.3").unwrap();
+    family_cases(
+        &pack,
+        12345,
+        &[
+            ("portal", [1001, 1043]),
+            ("ocean_portal", [1047, 1022]),
+            ("mountain_portal", [-588_915, -1_071_018]),
+            ("jungle_portal", [581_421, 463_401]),
+            ("swamp_portal", [-1_619_698, -288_098]),
+            ("desert_portal", [1_590_334, -767_543]),
+        ],
     );
 }
 

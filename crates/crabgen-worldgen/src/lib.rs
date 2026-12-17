@@ -21,6 +21,7 @@ pub mod mineshaft;
 pub mod monument;
 pub mod ocean_ruin;
 pub mod placement;
+pub mod portals;
 pub mod starts;
 pub mod stronghold;
 pub mod surface;
