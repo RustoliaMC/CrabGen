@@ -6,6 +6,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import numpy as np
+
 import live263_order as order
 
 
@@ -98,6 +100,29 @@ class OrderTests(unittest.TestCase):
                     order.inspect(source, study / "new", None)
                 self.assertFalse((study / "new").exists())
                 extract.assert_not_called()
+
+
+class RockTransitions(unittest.TestCase):
+    def setUp(self):
+        self.ids = {"minecraft:stone": 1, "minecraft:diorite": 4,
+                    "minecraft:andesite": 6, "minecraft:granite": 2}
+        self.before = np.ones(256 * 129, dtype=np.uint32)
+
+    def test_absolute_positions_negative_z_order_and_upper_cutoff(self):
+        first, second = self.before.copy(), self.before.copy()
+        first[[0, 273, 32767, 32768]] = [4, 6, 4, 7]
+        second[[0, 273, 32767]] = 2
+        self.assertEqual(order.rock_rows(self.before, first, second, self.ids),
+                         b"48\t-64\t-192\t1\t4\t2\n49\t-63\t-191\t1\t6\t2\n63\t63\t-177\t1\t4\t2\n")
+
+    def test_missing_or_unrelated_changes_cannot_enter_the_control(self):
+        first, second = self.before.copy(), self.before.copy()
+        for before, a, b in [(1, 4, 4), (1, 7, 2), (2, 4, 2)]:
+            self.before[0], first[0], second[0] = before, a, b
+            with self.assertRaises(ValueError):
+                order.rock_rows(self.before, first, second, self.ids)
+        with self.assertRaises(ValueError):
+            order.rock_rows(self.before[:-512], first, second, self.ids)
 
 
 if __name__ == "__main__":

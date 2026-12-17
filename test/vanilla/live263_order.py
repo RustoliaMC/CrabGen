@@ -23,7 +23,7 @@ import live263_forest as forest
 from check_live263 import cells, registry
 from live263 import BASE, tool
 from live263_activation import marks, queues
-from live263_check import digest, require
+from live263_check import digest, files, require
 from prepare_data import CACHE_ROOT, JAVA_26_3, ROOT
 
 STUDY = BASE / "forest-order"
@@ -331,6 +331,43 @@ def inspect(source, output, data, verify=False):
                 target=report["saves"]["totals"]["target"])
 
 
+def rock_rows(before, south_first, north_first, ids):
+    """All changes below Y 64, with X advancing fastest inside each Z row."""
+    size = 128 * 256
+    require(all(len(v) >= size for v in (before, south_first, north_first)), "Incomplete rock columns")
+    changed = np.flatnonzero(south_first[:size] != north_first[:size]).tolist()
+    pairs = Counter((int(south_first[i]), int(north_first[i])) for i in changed)
+    require(changed and all(before[i] == ids["minecraft:stone"] for i in changed),
+            "Expected differing positions on original stone")
+    expected = {(ids[f"minecraft:{kind}"], ids["minecraft:granite"]) for kind in ("andesite", "diorite")}
+    require(pairs.keys() <= expected, "Additional underground differences outside the rock control")
+    x, z = (16 * axis for axis in TARGET)
+    return "".join(f"{x + (i & 15)}\t{i // 256 - 64}\t{z + ((i >> 4) & 15)}\t"
+                   f"{before[i]}\t{south_first[i]}\t{north_first[i]}\n" for i in changed).encode("ascii")
+
+
+def rocks(source, evidence, data, terrain, output):
+    """Require one observation of each order, regardless of trial name."""
+    require(output.resolve().parent == STUDY.resolve() and not output.is_symlink(),
+            "Keep the rock table directly in the forest-order directory")
+    tables = registry(data)
+    columns = {}
+    for trial in TRIALS:
+        order = (evidence / trial / "order.txt").read_text(encoding="ascii").splitlines()
+        south_first = order.index("3 -11") < order.index("3 -12")
+        require(south_first not in columns, "The two sources need to reverse order between trials")
+        columns[south_first] = read_column(region_folder(source / trial), TARGET, tables)["blocks"]
+    before = next((values[0] for key, values in files(terrain, "zero") if key == (0, *TARGET)), None)
+    require(before is not None, "Missing seed-zero terrain control")
+    rows = rock_rows(before, columns[True], columns[False], tables[0])
+    if output.exists():
+        require(limited_read(output, len(rows)) == rows, "The existing rock table differs")
+    else:
+        with output.open("xb") as stream:
+            stream.write(rows)
+    return dict(transitions=len(rows.splitlines()), sha256=hashlib.sha256(rows).hexdigest())
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, default=STUDY / "one")
@@ -338,14 +375,17 @@ def main():
     parser.add_argument("--data", type=Path, default=CACHE_ROOT / JAVA_26_3.version)
     parser.add_argument("--verify", action="store_true", help="recheck the retained observations without Java")
     parser.add_argument("--forest", type=Path, help="also compare an existing isolated forest control during verification")
-    parser.add_argument("--terrain", type=Path, default=BASE / "terrain", help="terrain baseline for --forest")
+    parser.add_argument("--rocks", type=Path, help="write or verify a table of underground changes with --verify")
+    parser.add_argument("--terrain", type=Path, default=BASE / "terrain", help="terrain baseline for --forest or --rocks")
     args = parser.parse_args()
-    if args.forest and not args.verify:
-        parser.error("--forest requires --verify")
+    if (args.forest or args.rocks) and not args.verify:
+        parser.error("--forest and --rocks require --verify")
     try:
         result = inspect(args.source, args.out, args.data, args.verify)
         if args.forest:
             result["northern_tick_runs"] = forest_runs(args.source.resolve(), args.forest, args.terrain)
+        if args.rocks:
+            result["rocks"] = rocks(args.source, args.out, args.data, args.terrain, args.rocks)
         print(json.dumps(result, sort_keys=True))
     except (ValueError, KeyError, IndexError, TypeError, OSError, subprocess.SubprocessError) as error:
         parser.exit(1, f"26.3 feature order check failed: {error}\n")

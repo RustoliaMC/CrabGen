@@ -238,3 +238,48 @@ These comparisons isolate a large order effect on one seed. They give no
 universal traversal and no live scheduling guarantee. Continue tracking
 [shared feature history](https://github.com/RustoliaMC/CrabGen/issues/215)
 and [placement](https://github.com/RustoliaMC/CrabGen/issues/219).
+
+## Lower rock control
+
+The two captures also differed below Y 64. A
+[two-source control](https://github.com/RustoliaMC/Rustolia/blob/1924a04202db6701c33ef645b3ad50746af70e16/src/generation/crabgen/shadow/history.rs)
+isolates a cause independently of trees. It uses the same 12 pristine
+carved columns for each run, X 2 through 4 and Z −13 through −10.
+Run step 6 slots 3, 5 and 7 for the lower granite, diorite and andesite
+placements. Visit (3, −12) and (3, −11) in each order, then each alone.
+Compare all 32,768 center cells from Y −64 through 63.
+
+All 61 changing cells agreed with both recorded states, with no extra
+changes in the isolated comparison. All began as stone. The first save
+had 50 diorite and 11 andesite at these positions. The second had
+61 granite. In each case the later source produced the observed state
+when run alone. The control establishes the effect of reversing these
+two sources. It cannot attribute the rest of the forest to this pair.
+
+To reproduce, use the [terrain baseline](terrain-26.3.md) in
+`test/runs/live263/terrain` or pass its directory with `--terrain`.
+After verifying the two order captures, run this from CrabGen.
+
+```powershell
+.\.venv\Scripts\python.exe -B test/vanilla/live263_order.py --verify --rocks test/runs/live263/forest-order/rocks.tsv
+$env:CRABGEN_ROCK_263 = (Resolve-Path test/runs/live263/forest-order/rocks.tsv).Path
+```
+
+The optional output must be directly under the forest study directory.
+It verifies an existing file byte for byte or creates a new one.
+The control requires opposite relative orders and refuses a pair with
+other kinds of underground differences. A new pair may have different
+orders or additional changes. Keep those as separate observations.
+The table uses ascending Y, Z, X. Its six tab-separated columns contain
+absolute X, Y, Z, terrain ID, south-first ID and north-first ID.
+The measured table's SHA-256 was
+`2141a9415aa485208653d57da6c48651176e51646115d3d71f90fa1b759b874f`.
+
+Run the [host test](https://github.com/RustoliaMC/Rustolia/blob/1924a04202db6701c33ef645b3ad50746af70e16/CRABGEN.md#isolated-lower-rock-placement)
+with the same terrain inputs. The first run used CrabGen
+`9c319b1d02d116aed787e9d1947768b86523c454`, Rustolia
+`be68e2f1ed0ff674594e19ef5fbb2ca6fe62a477` and local changes subsequently
+committed through `1924a04202db6701c33ef645b3ad50746af70e16`. These
+included the cache adapter, queue instrumentation, mounted tick guard,
+activation publication and rock tests. Only the last test uses this
+table.
