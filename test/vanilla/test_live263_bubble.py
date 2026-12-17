@@ -5,6 +5,7 @@ from pathlib import Path
 import tempfile
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 from nbtlib import Short
 
@@ -95,6 +96,45 @@ class BubbleTests(unittest.TestCase):
         self.assertEqual(len(self.replay.queue["fluid_ticks"]), 1)
         with self.assertRaisesRegex(ValueError, "first-wins"):
             self.replay.schedule(self.origin, ("minecraft:water", "5", "2", "1", "0"))
+
+    def test_revisited_bubble_and_sand_use_separate_block_queue(self):
+        self.change()
+        for i in range(6):
+            self.replay.schedule(self.origin, ("minecraft:water", "5", str(i), str(int(i == 0)), "0"))
+        self.replay.schedule(self.origin, ("minecraft:bubble_column", "5", "6", "1", "0"))
+        self.replay.schedule((-2, -62, 0), ("minecraft:sand", "2", "7", "1", "0"))
+        self.assertEqual(self.replay.queue["block_ticks"],
+                         [["minecraft:bubble_column", *self.origin, 5, 0],
+                          ["minecraft:sand", -2, -62, 0, 2, 0]])
+        self.assertEqual(self.replay.queue["fluid_ticks"], [["minecraft:water", *self.origin, 5, 0]])
+        with self.assertRaisesRegex(ValueError, "Unexpected tick"):
+            self.replay.schedule(self.origin, ("minecraft:bubble_column", "2", "8", "0", "0"))
+
+    def test_window_uses_distance_two_pending_and_pilot_for_all_outcomes(self):
+        def trial(x, seed=12345):
+            return bubble.Trial(Path("test"), (x, 1024), seed, 1, "easy")
+
+        pilot, east, offset, west = (trial(x) for x in (1024, 1025, 1026, 1023))
+        cases = bubble.window_cases(pilot, east, offset, west)
+        self.assertEqual(len(cases), 9)
+        for (x, z), (before, finals) in cases.items():
+            self.assertEqual(before, {1023: east, 1024: offset, 1025: west}[x])
+            self.assertEqual(before.distance((x, z)), 2)
+            self.assertEqual(finals, [pilot])
+        with self.assertRaises(ValueError):
+            bubble.window_cases(pilot, west, offset, east)
+        with self.assertRaises(ValueError):
+            bubble.window_cases(pilot, east, offset, trial(1023, seed=9))
+
+    def test_sand_control_uses_only_the_pilot_and_requested_square(self):
+        args = SimpleNamespace(pilot=Path("pilot"), sand=True, window=False, square=[Path("square")])
+        pending = bubble.Trial(Path("p"), (1024, 1024), 12345, 1, "easy")
+        final = bubble.Trial(Path("s"), (1024, 1024), 12345, 1, "easy")
+        with patch.object(bubble, "trial", return_value=pending) as source, \
+                patch.object(bubble, "square", return_value=final) as square:
+            self.assertEqual(bubble.select_cases(args), {(1023, 1026): (pending, [final])})
+            source.assert_called_once_with(args.pilot.resolve())
+            square.assert_called_once_with(args.square[0].resolve(), (1023, 1026))
 
 
 if __name__ == "__main__":

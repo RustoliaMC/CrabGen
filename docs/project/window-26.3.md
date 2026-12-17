@@ -108,3 +108,34 @@ ticks, plus 104 water ticks. Sand and gravel had delay 2. Bubble columns
 and water had delay 5. All missing entries had priority 0. The stock
 saves had no remaining marks. Compare the [activation probe](activation-26.3.md)
 for why full chunks can still carry pending updates.
+
+## Preserving generation heights and magma marks
+
+In [Rustolia 80ac182e](https://github.com/RustoliaMC/Rustolia/commit/80ac182ec0aa5dc2355504e4ec9ada2b6548021e)
+the generation ocean floor travels with each immutable input. Replaying
+ore placement against a live column after an iceberg raised the surface
+used to pass two height checks and consume random draws that the stock
+path skipped. For gravel at (16387, 62, 16404) the check needed a height
+of at least 57. The pre-decoration maximum was 51 and the later one 69.
+For copper at (16387, 68, 16403) the minimum was 64, against 47 and 69.
+Using the earlier floor for these features and the disk pass removed all
+281 block differences in (1024, 1025).
+
+Each magma placement now marks the block above. The [confined bubble
+transition](activation-bubble-26.3.md) can install interior columns
+on a private snapshot. The second frozen player at (1026, 1023) now
+receives five downward bubbles, with the 19 water ticks preserved in
+order through owner edit and restart. To save this capture choose
+a fresh path in `CRABGEN_BUBBLE_CAPTURE_263`, then pass its
+`cold/window` directory to the checker with `--center 1026 1023`.
+
+| Center | Differing blocks out of 884,736 | Pending marks | Block ticks, host / stock | Fluid ticks, host / stock |
+| --- | ---: | ---: | ---: | ---: |
+| 1024, 1024 | 29 | 465 | 13 / 46 | 21 / 107 |
+| 1026, 1023 | 3 | 348 | 0 / 5 | 39 / 39 |
+
+The windows overlap. Each matched all 13,824 quart biomes against all
+four frozen squares. Each of the 29 differences in the first window
+was water awaiting a bubble update, apart from the single mushroom.
+The higher count of pending marks includes newly recorded magma events
+and whole deferred columns. A queue count alone cannot prove ordering.

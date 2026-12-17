@@ -16,6 +16,8 @@ fn rules() -> Rules {
                 wet: true,
             },
             Cell::Magma,
+            Cell::Other,
+            Cell::Sand,
         ],
     }
 }
@@ -248,12 +250,12 @@ fn check_case(rules: &Rules, chunk: [i32; 2], case: &Value) -> Option<Plan> {
     assert_eq!(case["reads"], Value::Array(events.reads));
     assert_eq!(case["writes"], Value::Array(events.writes));
     assert_eq!(case["attempts"], Value::Array(events.attempts));
-    for (queue, kind) in [("block_ticks", Kind::Gravel), ("fluid_ticks", Kind::Water)] {
+    for (queue, fluid) in [("block_ticks", false), ("fluid_ticks", true)] {
         let mut saved_ticks = case[queue].as_array().unwrap().clone();
         saved_ticks.extend(
             plan.ticks
                 .iter()
-                .filter(|t| t.kind == kind)
+                .filter(|t| (t.kind == Kind::Water) == fluid)
                 .copied()
                 .map(saved),
         );
@@ -296,6 +298,29 @@ fn stock_activation() {
 #[ignore = "requires stock CRABGEN_DATA_263 and CRABGEN_BUBBLE_263 captures"]
 fn stock_bubbles() {
     check_folder("CRABGEN_BUBBLE_263", true);
+}
+
+#[test]
+#[ignore = "requires stock CRABGEN_DATA_263 and CRABGEN_BUBBLE_WINDOW_263 captures"]
+fn stock_window() {
+    let pack = DataPack::open_for(env::var_os("CRABGEN_DATA_263").unwrap(), "26.3").unwrap();
+    let rules = Rules::load(&BlockRegistry::load(&pack).unwrap()).unwrap();
+    let folder = PathBuf::from(env::var_os("CRABGEN_BUBBLE_WINDOW_263").unwrap());
+    let mut changes = 0;
+    for x in 1023..=1025 {
+        for z in 1023..=1025 {
+            let bytes = fs::read(folder.join(format!("{x}.{z}.json"))).unwrap();
+            let case: Value = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(case["version"], 2);
+            changes += case["changes"].as_array().unwrap().len();
+            let plan = check_case(&rules, [x, z], &case).unwrap();
+            assert_eq!(
+                plan.attempts as usize,
+                case["attempts"].as_array().unwrap().len()
+            );
+        }
+    }
+    assert_eq!(changes, 32);
 }
 
 fn check_folder(variable: &str, mutable: bool) {
@@ -404,8 +429,52 @@ fn bubble_refuses_an_edge_and_discards_partial_writes() {
         assert!(matches!(error, Error::Missing(_) | Error::Deferred(_)));
     }
     let duplicate = input(&[0x222, 0x222]);
+    let result = rules
+        .transition(chunk, &duplicate, column, no_ticks)
+        .unwrap();
+    assert_eq!(result.changes.len(), 2);
+    assert_eq!(result.queues.attempts, 10);
+    assert_eq!(result.queues.ticks.last().unwrap().kind, Kind::BubbleColumn);
+}
+
+#[test]
+fn sand_uses_a_separate_block_key() {
+    let rules = rules();
+    let pos = [1, -63, 1];
+    let read = |at| Some(StateId::new(if at == pos { 7 } else { 1 }));
+    let marks = input(&[0x111, 0x111]);
+    let plan = rules
+        .plan([0, 0], &marks, read, |kind, _| kind == Kind::Gravel)
+        .unwrap();
+    assert_eq!(plan.attempts, 12);
     assert_eq!(
-        rules.transition(chunk, &duplicate, column, no_ticks),
-        Err(Error::Deferred([-14, -62, -14]))
+        plan.ticks,
+        [Tick {
+            kind: Kind::Sand,
+            position: pos,
+            order: 0
+        }]
+    );
+    let existing = rules
+        .plan([0, 0], &marks, read, |kind, at| {
+            kind == Kind::Sand && at == pos
+        })
+        .unwrap();
+    assert_eq!(existing.ticks, []);
+}
+
+#[test]
+#[ignore = "requires stock CRABGEN_DATA_263 and CRABGEN_BUBBLE_SAND_263 captures"]
+fn stock_sand() {
+    let pack = DataPack::open_for(env::var_os("CRABGEN_DATA_263").unwrap(), "26.3").unwrap();
+    let rules = Rules::load(&BlockRegistry::load(&pack).unwrap()).unwrap();
+    let folder = PathBuf::from(env::var_os("CRABGEN_BUBBLE_SAND_263").unwrap());
+    let case: Value =
+        serde_json::from_slice(&fs::read(folder.join("1023.1026.json")).unwrap()).unwrap();
+    assert_eq!(case["version"], 2);
+    let plan = check_case(&rules, [1023, 1026], &case).unwrap();
+    assert_eq!(
+        plan.ticks.iter().filter(|t| t.kind == Kind::Sand).count(),
+        21
     );
 }

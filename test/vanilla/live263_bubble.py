@@ -105,7 +105,8 @@ class Replay:
         name, delay, order, added, priority = fields
         fluid = name == "minecraft:water"
         require((name, int(delay), int(priority)) in
-                {("minecraft:water", 5, 0), ("minecraft:gravel", 2, 0)}, "Unexpected tick")
+                {("minecraft:water", 5, 0), ("minecraft:gravel", 2, 0),
+                 ("minecraft:sand", 2, 0), ("minecraft:bubble_column", 5, 0)}, "Unexpected tick")
         queue = "fluid_ticks" if fluid else "block_ticks"
         key = (name, *pos)
         first = key not in self.keys[queue]
@@ -183,37 +184,68 @@ def run_probe(work, cases, jar):
                     "-Djava.io.tmpdir=.", "-cp", cp, "LiveBubble", *cases], cwd=work, check=True)
 
 
+def window_cases(pilot, east, offset, west):
+    require([t.center for t in (pilot, east, offset, west)] ==
+            [(1024, 1024), (1025, 1024), (1026, 1024), (1023, 1024)],
+            "Expected the pilot, east, offset and west single-chunk trials")
+    cases = {}
+    for x, pending in zip(range(1023, 1026), (east, offset, west)):
+        for z in range(1023, 1026):
+            chunk = x, z
+            before, after = orient(pending, pilot, chunk)
+            cases[chunk] = before, [after]
+    return cases
+
+
+def select_cases(args):
+    pilot = trial(args.pilot.resolve())
+    offset = None if args.sand else trial(args.offset.resolve())
+    if args.window:
+        require(not args.square, "Window activation uses the pilot as its final observation")
+        return window_cases(pilot, trial(args.east.resolve()), offset, trial(args.west.resolve()))
+    folders = [p.resolve() for p in args.square] if args.square else [BASE / "full-one/01-frozen"]
+    require(1 <= len(folders) <= 8 and len(folders) == len(set(folders)), "Duplicate or too many squares")
+    if args.sand:
+        chunk = (1023, 1026)
+        require(pilot.center == (1024, 1024), "Expected the pending sand control in the center pilot")
+        return {chunk: (pilot, [square(path, chunk) for path in folders])}
+    return {chunk: (orient(pilot, offset, chunk)[0], [square(path, chunk) for path in folders])
+            for chunk in DEFAULT_CASES}
+
+
 def generate(args):
-    folder = args.out.resolve()
+    default = "bubble-window" if args.window else "bubble-sand" if args.sand else "bubble"
+    folder = (args.out or BASE / default).resolve()
     require(BASE.resolve() in folder.parents and not folder.exists(),
             "Use a new output directory under test/runs/live263")
-    a, b = trial(args.pilot.resolve()), trial(args.offset.resolve())
-    squares = [p.resolve() for p in args.square] if args.square else [BASE / "full-one/01-frozen"]
-    require(1 <= len(squares) <= 8 and len(squares) == len(set(squares)), "Duplicate or too many squares")
+    cases = select_cases(args)
     ids = registry(args.data)
     folder.parent.mkdir(parents=True, exist_ok=True)
     results = {}
     with tempfile.TemporaryDirectory(dir=folder.parent) as tmp:
         work = Path(tmp)
         inputs = {}
-        for chunk in DEFAULT_CASES:
+        for chunk, (pending, finals) in cases.items():
             name = f"{chunk[0]}.{chunk[1]}"
-            before = Grid(orient(a, b, chunk)[0], chunk, ids)
+            before = Grid(pending, chunk, ids)
             data = prepare(before)
-            inputs[name] = before, data
+            inputs[name] = before, data, finals
             (work / (name + ".json")).write_text(json.dumps(data), encoding="utf-8")
         run_probe(work, inputs, args.jar)
-        for name, (before, data) in inputs.items():
+        for name, (before, data, finals) in inputs.items():
             replay = Replay(before, data)
             replay.replay(work / (name + ".tsv"), data)
-            for path in squares:
-                final = square(path, before.chunk)
+            for final in finals:
                 start = before.source
                 require((start.seed, start.time, start.difficulty) ==
-                        (final.seed, final.time, final.difficulty), f"Square settings differ at {path}")
+                        (final.seed, final.time, final.difficulty), f"Settings differ at {final.region}")
                 replay.check(Grid(final, before.chunk, ids))
             results[name] = replay.result(before)
-    require(any(case["changes"] for case in results.values()), "No real bubble transitions exercised")
+    if args.sand:
+        require(any(tick[0] == "minecraft:sand" for tick in results["1023.1026"]["final_block_ticks"]),
+                "No sand ticks exercised")
+    else:
+        require(any(case["changes"] for case in results.values()), "No real bubble transitions exercised")
     folder.mkdir()
     for name, case in results.items():
         with (folder / (name + ".json")).open("x", encoding="utf-8") as stream:
@@ -228,7 +260,14 @@ def main():
     parser.add_argument("--offset", type=Path, default=BASE / "activation-dev/offset/01-frozen")
     parser.add_argument("--square", type=Path, action="append",
                         help="activated frozen 512-block trial, repeat for additional checks")
-    parser.add_argument("--out", type=Path, default=BASE / "bubble")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--window", action="store_true",
+                      help="use side trials as input and check nine final pilot chunks")
+    mode.add_argument("--sand", action="store_true",
+                      help="check sand at 1023,1026 from the pending pilot into a square")
+    parser.add_argument("--east", type=Path, default=BASE / "activation-dev/east/01-frozen")
+    parser.add_argument("--west", type=Path, default=BASE / "activation-dev/west/01-frozen")
+    parser.add_argument("--out", type=Path, help="new directory under test/runs/live263")
     parser.add_argument("--data", type=Path, default=CACHE_ROOT / JAVA_26_3.version)
     parser.add_argument("--jar", type=Path, default=ROOT / "vanilla26.3server.jar")
     try:

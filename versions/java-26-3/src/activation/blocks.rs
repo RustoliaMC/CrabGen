@@ -39,9 +39,10 @@ impl Cell {
             | "minecraft:clay"
             | "minecraft:coal_ore"
             | "minecraft:iron_ore"
+            | "minecraft:packed_ice"
+            | "minecraft:blue_ice"
+            | "minecraft:lapis_ore"
             | "minecraft:copper_ore" => Self::Solid,
-            // Sand can block fluid or support lichen. A marked sand block
-            // requires its own falling-block tick, outside the verified set.
             "minecraft:sand" => Self::Sand,
             _ => Self::Other,
         }

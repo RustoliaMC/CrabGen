@@ -22,7 +22,7 @@ be new. Keep all reference data local.
 .\.venv\Scripts\python.exe -m unittest discover -s test/vanilla -p test_live263_bubble.py -v
 ```
 
-The [driver](../../test/vanilla/live263_bubble.py) uses the pre-activation
+By default the [driver](../../test/vanilla/live263_bubble.py) uses the pre-activation
 side of each of the six single-chunk comparisons. `--pilot` and `--offset`
 override those frozen trial directories. It obtains each final observation
 from an independent activated square. Repeat `--square` to require equality
@@ -63,7 +63,7 @@ concurrent edits and later simulation still need host handling. The
 diagnostic assumes no other queued neighbor work. It does not invoke
 the complete `ServerLevel.setBlock` path.
 
-## Measured results
+## Six comparisons with activated squares
 
 All trials used the normal Overworld, seed 12345, easy difficulty,
 structures disabled and game time 1. Two one-processor and two
@@ -106,6 +106,82 @@ marks at these gravel positions. None of the four square outcomes had
 the extra sand or gravel ticks. The eastern observation remains a
 separate negative control. The replay cannot attribute these differences
 to the bubble transition or establish the precise decoration history.
+
+## Nine comparisons with the activated pilot
+
+The optional `--window` mode uses two extra single-chunk frozen trials.
+Keep the same pilot and offset trial directories as above. After accepting
+the Minecraft EULA, run the two additional controller requests in separate
+directories. The comparison itself uses only the stopped saves.
+
+```powershell
+.\.venv\Scripts\python.exe test/vanilla/vanilla.py --version 26.3 --no-structures --difficulty easy --seed 12345 --center 16408 16392 --side 16 --processors 1 --modes frozen --compare --out test/runs/live263/activation-dev/east --accept-eula
+.\.venv\Scripts\python.exe test/vanilla/vanilla.py --version 26.3 --no-structures --difficulty easy --seed 12345 --center 16376 16392 --side 16 --processors 1 --modes frozen --compare --out test/runs/live263/activation-dev/west --accept-eula
+.\.venv\Scripts\python.exe test/vanilla/live263_bubble.py --window
+```
+
+The directory defaults to `test/runs/live263/bubble-window`. Override
+the two pending trial directories with `--east` and `--west`. Each row
+of three cases starts two chunks from its respective request. Pending
+X 1023 comes from the east trial centered on chunk (1025, 1024), X 1024
+from the original offset trial centered on (1026, 1024), and X 1025
+from the west trial centered on (1023, 1024). Use `--pilot` to choose
+the final trial centered on (1024, 1024). The checker requires that
+trial's activated records for all nine coordinates. It rejects
+`--square` in this mode to keep different request histories separate.
+
+| Chunk | Mark visits | Changed cells | Tick requests | Final block / fluid ticks |
+| --- | ---: | ---: | ---: | ---: |
+| 1023, 1023 | 116 | 0 | 54 | 8 / 1 |
+| 1023, 1024 | 40 | 2 | 3 | 0 / 3 |
+| 1023, 1025 | 124 | 16 | 95 | 2 / 58 |
+| 1024, 1023 | 19 | 0 | 0 | 0 / 0 |
+| 1024, 1024 | 30 | 0 | 60 | 8 / 2 |
+| 1024, 1025 | 35 | 0 | 30 | 5 / 0 |
+| 1025, 1023 | 15 | 4 | 20 | 0 / 18 |
+| 1025, 1024 | 26 | 2 | 30 | 5 / 1 |
+| 1025, 1025 | 141 | 8 | 74 | 5 / 24 |
+
+The nine replays covered 546 visits, 32 actual changes, 192 shape
+callbacks and 366 scheduling attempts. They matched the sparse cells,
+empty mark lists and complete ordered queues of both frozen pilot saves.
+The two original fluid ticks stayed first in their respective queues.
+
+Packed ice and blue ice kept their shape. At (1025, 1025), four bottom
+sources changed into bubbles and were then visited again. In section
+1, the stored run `2098, 2337, 2353, 2354, 2594, 2610` revisited the
+four water coordinates interleaved with two magma blocks. Those visits
+use the newly written state. Each bubble's shape updates request water
+and one bubble-column block tick on the downward face. Four distinct
+bubble block ticks survived at delay 5 and priority 0. Removing repeated
+marks loses them.
+
+The final pilot queues differ from the frozen 512-block squares at two
+coordinates. The square saves include eight additional sand block ticks
+at (1023, 1023) and five more gravel block ticks at (1023, 1025).
+The eastern trial's pending inputs lack these marks. This comparison
+cannot establish a single activation sequence valid for all request
+orders. The [owner window comparison](window-26.3.md) measures the host
+separately against the frozen squares.
+
+## Independent sand control
+
+The pending center pilot also contains a full chunk at (1023, 1026),
+outside the nine activated chunks. It has 21 marked sand blocks. To
+compare those with the activated squares, run
+
+```powershell
+.\.venv\Scripts\python.exe test/vanilla/live263_bubble.py --sand --square test/runs/live263/full-one/01-frozen --square test/runs/live263/full-one/02-frozen
+```
+
+This mode reads the center pilot and selected squares only. Its default
+output is `test/runs/live263/bubble-sand/1023.1026.json`. The 157 visits
+comprised 136 water blocks and 21 sand blocks. All six shape calls per
+sand block requested a tick, giving 126 attempts. The final queue held
+21 sand ticks at delay 2 and priority 0. A preexisting fluid tick stayed
+in place. Both one-processor and both two-processor squares agreed on
+the outcome. This tests sand independently of the differing mark lists
+in the nine-chunk comparison.
 
 ## Fixture schema 2
 
@@ -153,3 +229,18 @@ matched the sparse final states, reads, writes, changes, callback
 directions, attempted ticks and both final queues, including all five
 changes at (1026, 1023). Synthetic cases also cover negative coordinates,
 existing pending keys, edge rejection and rollback after a later failure.
+
+Run the wider Rust checks after creating the window and sand fixtures.
+
+```powershell
+$env:CRABGEN_BUBBLE_WINDOW_263 = (Resolve-Path test/runs/live263/bubble-window).Path
+$env:CRABGEN_BUBBLE_SAND_263 = (Resolve-Path test/runs/live263/bubble-sand).Path
+cargo test --locked --release -p crabgen-java-26-3 --lib -- activation::tests::stock_window activation::tests::stock_sand --ignored
+```
+
+The Rust checks reproduced all nine cases, including the 32 replacements,
+the effect of revisiting four bubbles, both tick lists and all scheduling
+attempts. The separate sand run matched 21 sand ticks. Water and bubble
+column requests at the same position have separate queue keys. Unknown
+neighbor callbacks, unverified existing bubble columns and writes at
+horizontal chunk edges still defer activation.
