@@ -1,4 +1,4 @@
-//! Initial sky and block lighting for fresh 26.4 Overworld chunks.
+//! Initial sky and block lighting for fresh 26.4 chunks.
 //!
 //! Use the final decorated states of the target and its eight neighbors.
 //! Propagation uses a bounded workspace, including one extra vertical
@@ -9,7 +9,7 @@ mod rules;
 #[cfg(test)]
 mod tests;
 
-use crate::heightmaps::{self, VOLUME};
+use crate::heightmaps;
 use crabgen_data::blocks::StateId;
 use rules::Optics;
 
@@ -17,6 +17,8 @@ use rules::Optics;
 pub const MIN_SECTION: i8 = -5;
 /// Count including the two light-only boundary sections.
 pub const SECTIONS: usize = 26;
+/// Light sections for the Nether or End including Y −1 and 16.
+pub const SECTIONS_256: usize = 18;
 /// A packed vanilla light array with two four-bit light values per byte.
 pub type Layer = Box<[u8; 2048]>;
 
@@ -44,10 +46,12 @@ pub enum Error {
     #[error("unknown light state {0:?}")]
     UnknownState(StateId),
     /// Each chunk in the neighborhood must be fully populated.
-    #[error("expected {VOLUME} cells at neighborhood index {index}, got {actual}")]
+    #[error("expected {expected} cells at neighborhood index {index}, got {actual}")]
     Volume {
         /// X-fastest index in the 3×3 chunk neighborhood.
         index: usize,
+        /// Number of cells in one chunk of this dimension.
+        expected: usize,
         /// Number of supplied state IDs.
         actual: usize,
     },
@@ -126,7 +130,35 @@ impl Worker<'_> {
     /// Rejects wrong chunk lengths and unregistered state IDs. Only use a
     /// neighborhood after every feature that can write into it has finished.
     pub fn compute(&mut self, chunks: [&[StateId]; 9]) -> Result<[Section; SECTIONS], Error> {
-        let active = self.prepare(chunks)?;
+        self.compute_layers(chunks, true)
+    }
+
+    /// Compute Nether block lighting. No skylight layers are stored.
+    /// Supply nine chunks in the order used by [`Self::compute`], Y 0 to 255.
+    ///
+    /// # Errors
+    ///
+    /// Rejects incorrect chunk lengths and unknown state IDs.
+    pub fn nether(&mut self, chunks: [&[StateId]; 9]) -> Result<[Section; SECTIONS_256], Error> {
+        self.compute_layers(chunks, false)
+    }
+
+    /// Compute End sky and block lighting with Y from 0 to 255.
+    /// The 26.4 End stores skylight even though its sky light factor is zero.
+    ///
+    /// # Errors
+    ///
+    /// Rejects incorrect chunk lengths and unknown state IDs.
+    pub fn end(&mut self, chunks: [&[StateId]; 9]) -> Result<[Section; SECTIONS_256], Error> {
+        self.compute_layers(chunks, true)
+    }
+
+    fn compute_layers<const N: usize>(
+        &mut self,
+        chunks: [&[StateId]; 9],
+        skylight: bool,
+    ) -> Result<[Section; N], Error> {
+        let active = self.prepare::<N>(chunks)?;
         let mut sections = std::array::from_fn(|_| Section::default());
         self.values.fill(0);
         let sources = self.emitters();
@@ -136,8 +168,11 @@ impl Worker<'_> {
                 section.block = self.pack(i);
             }
         }
+        if !skylight {
+            return Ok(sections);
+        }
         self.values.fill(0);
-        let sources = self.direct_sky();
+        let sources = self.direct_sky(N * 16);
         self.propagate(sources);
         for (i, section) in sections.iter_mut().enumerate() {
             if active[i] {
@@ -151,17 +186,27 @@ impl Worker<'_> {
         &self.rules.states[usize::from(self.states[index].get())]
     }
 
-    fn prepare(&mut self, chunks: [&[StateId]; 9]) -> Result<[bool; SECTIONS], Error> {
-        let mut active = [false; SECTIONS];
-        for y in (1..BORDER).chain((HEIGHT - 15)..=HEIGHT) {
+    fn prepare<const N: usize>(&mut self, chunks: [&[StateId]; 9]) -> Result<[bool; N], Error> {
+        let height = N * 16;
+        let size = (height + 2) * AREA;
+        if self.states.len() != size {
+            // Moving the upper boundary must restore its opaque sentinel.
+            self.states.resize(size, self.rules.stone);
+            self.states[size - AREA..].fill(self.rules.stone);
+            self.values.resize(size, 0);
+        }
+        let mut active = [false; N];
+        for y in (1..BORDER).chain((height - 15)..=height) {
             for z in 1..SIDE - 1 {
                 let start = y * AREA + z * SIDE + 1;
                 self.states[start..start + 48].fill(self.rules.air);
             }
         }
         for (index, chunk) in chunks.into_iter().enumerate() {
-            if chunk.len() != VOLUME {
+            let expected = (N - 2) * 4096;
+            if chunk.len() != expected {
                 return Err(Error::Volume {
+                    expected,
                     index,
                     actual: chunk.len(),
                 });
@@ -202,7 +247,7 @@ impl Worker<'_> {
         queue
     }
 
-    fn direct_sky(&mut self) -> Queue {
+    fn direct_sky(&mut self, height: usize) -> Queue {
         // Level 15 travels straight down until the first dampening block
         // or closed vertical face pair. Only exposed source edges need work.
         let mut lowest = vec![0_usize; AREA];
@@ -210,7 +255,7 @@ impl Worker<'_> {
             for x in 1..SIDE - 1 {
                 let column = x + z * SIDE;
                 let mut previous = 0;
-                for y in (1..=HEIGHT).rev() {
+                for y in (1..=height).rev() {
                     let index = y * AREA + column;
                     let here = self.state(index);
                     if here.dampening != 0 || self.rules.blocks(previous, here.faces[faces::UP]) {

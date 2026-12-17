@@ -153,3 +153,20 @@ run `cargo test --locked -p crabgen-java-26-4 --lib light::tests` without
 the opt-in flag. They exercise diagonal neighbors, attenuation, competing
 sources, closed vertical faces, light-only sections, reuse and malformed
 inputs.
+
+## Nether and End
+
+Call `worker.nether` or `worker.end` with nine 65,536-cell slices in
+the same order, Y 0 to 255. Both return sections −1 through 16. The
+Nether has no skylight. The End still stores skylight even though the
+stock presentation uses a zero sky light factor. Workers can switch
+profiles and restore the upper opaque boundary before processing.
+The game saves only nonempty light layers.
+
+The [rebuild checker](complete-records.md#nether-and-end-reference-saves)
+accepts `--relight` for up to 1,024 chunks and compares only interior
+centers with nine saved neighbors. It reports array differences separately
+from the round-trip result. The 36 Nether centers matched all layers,
+as did 36 centers in the Overworld regression. All block light arrays
+matched in the End, with two differing sky arrays across 36 centers.
+Treat the End sky result as an open difference.

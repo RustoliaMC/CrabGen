@@ -14,7 +14,7 @@ import nbtlib
 import numpy as np
 
 import compare
-from vanilla import ROOT, SHA256, Console, batches, bounds
+from vanilla import DIMENSIONS, ROOT, SHA256, Console, batches, bounds
 from check_proto import GENERATION, require
 
 
@@ -106,7 +106,8 @@ def planned_area(plan, seed, preset="normal"):
     return area
 
 
-def difference(world, reference, first, report, area=None):
+def difference(world, reference, first, report, area=None, dimension="overworld"):
+    layout = DIMENSIONS[dimension]
     if area is None:
         area = [[first, first + 31], [first, first + 31]]
     (west, east), (north, south) = area
@@ -119,8 +120,8 @@ def difference(world, reference, first, report, area=None):
     for z in range(north, south + 1):
         for x in range(west, east + 1):
             ids = {}
-            left, a = compare.chunk(world, (x, z), 5136, ids)
-            right, b = compare.chunk(reference, (x, z), 5136, ids)
+            left, a = compare.chunk(world, (x, z), 5136, ids, dimension)
+            right, b = compare.chunk(reference, (x, z), 5136, ids, dimension)
             compare_entities(entities, a["block_entities"], b["block_entities"])
             changed = [k for k in a.keys() | b.keys() if a.get(k) != b.get(k)]
             for name, values, target in zip(("blocks", "biomes"), left, right, strict=True):
@@ -134,11 +135,12 @@ def difference(world, reference, first, report, area=None):
                         transitions[f"{name} {before} -> {after}"] += 1
                         if len(examples) < 24:
                             y, h = divmod(int(i), 256)
-                            examples.append([16 * x + h % 16, y - 64, 16 * z + h // 16, before, after])
+                            examples.append([16 * x + h % 16, y + 16 * layout.sections.start, 16 * z + h // 16, before, after])
             if changed:
                 fields.update(changed)
                 coordinates[f"{x},{z}"] = sorted(changed)
-    result = dict(first=first, area=area, chunks=count, cells=count * 98304, blocks=totals["blocks"],
+    result = dict(first=first, area=area, dimension=dimension, chunks=count,
+                  cells=count * layout.volume, blocks=totals["blocks"],
                   biomes=totals["biomes"], different_chunks=fields, transitions=transitions,
                   examples=examples, coordinates=coordinates, block_entities=entities)
     with report.open("x", encoding="utf8") as out:
@@ -273,6 +275,7 @@ def main():
     if args.witness and not args.accept_eula:
         parser.error("--witness requires --accept-eula")
     world = args.world.absolute()
+    dimension = "overworld"
     if args.offline_plan or args.reload_plan:
         if args.offline_plan and (args.accept_eula or args.witness):
             parser.error("--offline-plan cannot run stock or change a witness copy")
@@ -287,6 +290,10 @@ def main():
                     and level["LastPlayed"] == 0 and level["initialized"] == 1,
                     "Expected a fresh unplayed 26.4 trial")
         plan = json.loads((args.offline_plan or args.reload_plan).read_text(encoding="utf8"))
+        dimension = plan.get("dimension", "overworld")
+        require(dimension in DIMENSIONS, "Unknown dimension")
+        if args.reload_plan and dimension != "overworld":
+            parser.error("Reload requires an Overworld plan")
         seed, _, preset = profile(world)
         area = planned_area(plan, seed, preset)
         first = None
@@ -294,7 +301,7 @@ def main():
     else:
         first, area = audit(world), None
     folder = Path(tempfile.mkdtemp(prefix="comparison-", dir=BASE))
-    result = difference(world, args.reference, first, folder / "offline.json", area)
+    result = difference(world, args.reference, first, folder / "offline.json", area, dimension)
     if args.exact:
         require(not result["different_chunks"], "Unexpected repeatability differences")
     if args.accept_eula:

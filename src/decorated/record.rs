@@ -200,7 +200,7 @@ pub(super) fn encode(
     let residents = inhabitants(source.seed(), chunk, population)?;
     let entities = match stage {
         Stage::Full(light, _) => {
-            complete::finish(&mut doc, light)?;
+            complete::finish(crate::profile::Dimension::Overworld, &mut doc, light)?;
             residents.as_ref().map(bytes).transpose()?
         }
         Stage::InitializeLight | Stage::Terrain(_) => {
@@ -279,6 +279,7 @@ fn fields(
         inhabited_time: 0,
     };
     let doc = complete::body(
+        crate::profile::Dimension::Overworld,
         input,
         |id| {
             let state = source.blocks().state(id)?;

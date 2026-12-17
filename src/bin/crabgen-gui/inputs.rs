@@ -61,18 +61,22 @@ fn plan(ui: &mut Ui, form: &mut Form) {
     }
     seed_field(ui, &mut form.seed);
     ui.columns(2, |cols| {
-        cols[0].label("Dimension");
-        ComboBox::from_id_salt("dimension")
-            .width(cols[0].available_width())
-            .selected_text(form.dimension.to_string())
-            .show_ui(&mut cols[0], |ui| {
-                for dim in [Dimension::Overworld, Dimension::Nether, Dimension::End] {
-                    ui.selectable_value(&mut form.dimension, dim, dim.to_string());
-                }
-            });
+        dimension(&mut cols[0], &mut form.dimension);
         preset(&mut cols[1], &mut form.preset);
     });
     ui.checkbox(&mut form.structures, "Generate structures");
+}
+
+fn dimension(ui: &mut Ui, selection: &mut Dimension) {
+    ui.label("Dimension");
+    ComboBox::from_id_salt("dimension")
+        .width(ui.available_width())
+        .selected_text(selection.to_string())
+        .show_ui(ui, |ui| {
+            for dim in [Dimension::Overworld, Dimension::Nether, Dimension::End] {
+                ui.selectable_value(selection, dim, dim.to_string());
+            }
+        });
 }
 
 fn preset(ui: &mut Ui, selection: &mut Preset) {
@@ -208,7 +212,10 @@ fn world(ui: &mut Ui, form: &mut Form) {
                 .desired_width(f32::INFINITY)
                 .hint_text("Signed number from Inspect"),
         );
-        preset(ui, &mut form.expected_preset);
+        ui.columns(2, |cols| {
+            dimension(&mut cols[0], &mut form.verify_dimension);
+            preset(&mut cols[1], &mut form.expected_preset);
+        });
         ui.checkbox(&mut form.expected_structures, "Expect structures");
     }
     ui.label(

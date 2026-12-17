@@ -5,7 +5,7 @@ fn pending_entities_must_not_duplicate_the_packing_flag() {
     let mut entity = block_entity(Packing::Pending);
     entity.fields.insert("keepPacked".into(), Tag::Byte(1));
     assert!(matches!(
-        block_entities([-1, 0], vec![entity]),
+        block_entities(Dimension::Overworld, [-1, 0], vec![entity]),
         Err(Error::Entry { .. })
     ));
 }
@@ -103,6 +103,7 @@ fn preserves_boundaries_marks_ticks_and_both_entity_modes() {
         &bytes,
         crabgen_anvil::ChunkPos { x: -1, z: 0 },
         crate::save::Store::Terrain,
+        crate::profile::Dimension::Overworld,
     )
     .unwrap();
     let root = saved.root;
@@ -179,11 +180,11 @@ fn missing_or_inconsistent_fields_fail_before_returning_a_full_record() {
         Err(Error::Entry { .. })
     ));
     let loaded = || block_entity(Packing::Loaded);
-    assert!(block_entities(POSITION, vec![loaded(), loaded()]).is_err());
+    assert!(block_entities(Dimension::Overworld, POSITION, vec![loaded(), loaded()]).is_err());
     let mut entity = loaded();
     entity.fields.insert("y".into(), Tag::Int(-65));
-    assert!(block_entities(POSITION, vec![entity]).is_err());
-    assert!(block_entities([0, 0], vec![loaded()]).is_err());
+    assert!(block_entities(Dimension::Overworld, POSITION, vec![entity]).is_err());
+    assert!(block_entities(Dimension::Overworld, [0, 0], vec![loaded()]).is_err());
     assert!(updates(POSITION, &[[-16, 320, 2]]).is_err());
     assert!(updates(POSITION, &[[0, 5, 2]]).is_err());
 }
@@ -254,4 +255,80 @@ fn structure_owners_must_be_local_and_references_unique_within_radius() {
         valid.insert("References".into(), entries(Tag::LongArray(refs)));
         assert!(structures::validate(POSITION, &valid).is_err());
     }
+}
+
+fn shorter(
+    dimension: Dimension,
+    skylight: bool,
+    max: i64,
+    marks: &[[i32; 3]],
+) -> Result<Document, Error> {
+    let cells = vec![0_u8; 65_536];
+    let mut surface = [0; 37];
+    surface[0] = max;
+    let maps = terrain::Heightmaps {
+        world_surface: surface,
+        ocean_floor: [0; 37],
+        motion_blocking: [0; 37],
+        motion_blocking_no_leaves: [0; 37],
+    };
+    let mut light: [_; light::SECTIONS_256] = std::array::from_fn(|_| light::Section::default());
+    light[0].block = Some(Box::new([0xab; 2048]));
+    if skylight {
+        light[17].sky = Some(Box::new([0xff; 2048]));
+    }
+    let marks = updates_for(dimension, POSITION, marks)?;
+    encode_dimension(
+        dimension,
+        Input {
+            terrain: terrain::Input {
+                position: POSITION,
+                blocks: &cells,
+                biomes: &cells,
+                heightmaps: &maps,
+                updates: &marks,
+            },
+            structures: structures(),
+            light: &light,
+            last_update: 1,
+            inhabited_time: 0,
+            block_entities: vec![],
+            block_ticks: &[],
+            fluid_ticks: &[],
+        },
+        |_| Some(State::new("minecraft:air")),
+        |_| Some("minecraft:the_end"),
+    )
+}
+
+#[test]
+fn short_dimensions_use_native_marks_heights_and_boundary_light() {
+    let marks = [[-1, 0, 0], [-16, 255, 15], [-1, 0, 0]];
+    for dimension in [Dimension::Nether, Dimension::End] {
+        let sky = dimension == Dimension::End;
+        let saved = shorter(dimension, sky, 256, &marks).unwrap();
+        assert_eq!(saved.root["yPos"], Tag::Int(0));
+        let lists = saved.root["PostProcessing"].as_list().unwrap();
+        assert_eq!(lists.len(), 16);
+        assert_eq!(
+            lists[0].as_list().unwrap(),
+            [Tag::Short(15), Tag::Short(15)]
+        );
+        assert_eq!(lists[15].as_list().unwrap(), [Tag::Short(4080)]);
+        let sections = saved.root["sections"].as_list().unwrap();
+        assert_eq!(sections.len(), 17 + usize::from(sky));
+        assert_eq!(sections[0].as_compound().unwrap()["Y"], Tag::Byte(-1));
+        if sky {
+            assert_eq!(sections[17].as_compound().unwrap()["Y"], Tag::Byte(16));
+        }
+        for y in [-1, 256] {
+            assert!(shorter(dimension, sky, 0, &[[-1, y, 0]]).is_err());
+        }
+        assert!(shorter(dimension, sky, 257, &marks).is_err());
+    }
+    assert!(matches!(
+        shorter(Dimension::Nether, true, 0, &[]),
+        Err(Error::Field("SkyLight"))
+    ));
+    assert!(shorter(Dimension::Overworld, true, 0, &[]).is_err());
 }

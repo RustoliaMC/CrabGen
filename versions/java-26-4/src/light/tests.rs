@@ -1,4 +1,5 @@
 use super::*;
+use crate::heightmaps::VOLUME;
 use crate::light::rules::Block;
 use crabgen_data::{DataPack, blocks::BlockRegistry};
 use std::{fs, path::Path};
@@ -117,6 +118,7 @@ fn invalid_input_is_recoverable() {
         worker.compute([&[]; 9]),
         Err(Error::Volume {
             index: 0,
+            expected: VOLUME,
             actual: 0
         })
     ));
@@ -175,4 +177,28 @@ fn stock_state_optics() {
         }
     }
     assert_eq!(input, b"");
+}
+
+#[test]
+fn switching_dimensions_restores_boundaries_and_clears_sky() {
+    let rules = fixture();
+    let mut worker = rules.worker();
+    let mut chunk = vec![AIR; 65_536];
+    chunk[0] = LAMP;
+    chunk[65_535] = LAMP;
+    let end = worker.end([&chunk; 9]).unwrap();
+    assert!(end[0].block.is_some());
+    assert!(end[17].block.is_some());
+    assert!(end[17].sky.is_some());
+    let nether = worker.nether([&chunk; 9]).unwrap();
+    for (a, b) in end.iter().zip(nether) {
+        assert_eq!(a.block, b.block);
+        assert!(b.sky.is_none());
+    }
+    let tall = vec![ROCK; VOLUME];
+    assert!(worker.nether([&tall; 9]).is_err());
+    assert!(worker.compute([&chunk; 9]).is_err());
+    let land = worker.compute([&tall; 9]).unwrap();
+    assert_eq!(land, rules.worker().compute([&tall; 9]).unwrap());
+    assert_eq!(worker.end([&chunk; 9]).unwrap(), end);
 }

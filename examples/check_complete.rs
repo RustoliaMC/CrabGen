@@ -1,11 +1,11 @@
-//! Rebuild full terrain records from a stopped normal 26.4 save. This
+//! Rebuild full terrain records from a stopped 26.4 save. This
 //! read-only check exercises the NBT codec and counts any palette drift.
 
 use clap::Parser;
 use crabgen::{
     ChunkPlan,
     palette::{CELLS, Kind, Palette, State},
-    profile::WorldSettings,
+    profile::{Dimension, JAVA_26_4, Preset, WorldSettings},
     save::{
         self, Store,
         complete::{self, BlockEntity, Packing, Tick},
@@ -16,13 +16,9 @@ use crabgen_data::{
     DataPack,
     blocks::{BlockRegistry, StateId},
 };
-use crabgen_java_26_4::{
-    biomes::{BiomeId, Biomes},
-    heightmaps::{Rules, VOLUME},
-    light,
-};
+use crabgen_java_26_4::{heightmaps::Rules, light};
 use crabgen_nbt::{Compound, Document, Limits, Tag};
-use std::{error::Error, path::PathBuf};
+use std::{collections::BTreeMap, error::Error, path::PathBuf};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
@@ -30,11 +26,20 @@ type Result<T> = std::result::Result<T, Box<dyn Error>>;
 struct Args {
     /// Pinned 26.4 cache with registry reports.
     data: PathBuf,
-    /// Stopped 26.4 normal Overworld.
+    /// Stopped 26.4 world.
     world: PathBuf,
+    /// Use dimension-local coordinates.
+    #[arg(long, default_value_t = Dimension::default())]
+    dimension: Dimension,
+    /// Expected Overworld generator.
+    #[arg(long, default_value_t = Preset::default())]
+    preset: Preset,
     /// Expected signed world seed.
     #[arg(long, allow_negative_numbers = true, default_value_t = 12345)]
     seed: i64,
+    /// Recompute interior lighting from saved blocks. At most 1024 chunks.
+    #[arg(long)]
+    relight: bool,
     /// Side in blocks.
     #[arg(long, default_value_t = 512)]
     side: u32,
@@ -45,7 +50,8 @@ struct Args {
 
 struct Registry {
     blocks: BlockRegistry,
-    biomes: Biomes,
+    biomes: Vec<String>,
+    dimension: Dimension,
     heights: Rules,
 }
 
@@ -68,8 +74,8 @@ struct Stats {
 
 struct Volume {
     blocks: Vec<StateId>,
-    biomes: Vec<BiomeId>,
-    light: [light::Section; light::SECTIONS],
+    biomes: Vec<usize>,
+    light: Vec<light::Section>,
 }
 
 fn list<'a>(fields: &'a Compound, key: &str) -> Result<&'a [Tag]> {
@@ -94,28 +100,29 @@ fn layer(tag: Option<&Tag>) -> Result<Option<light::Layer>> {
 }
 
 fn volume(root: &Compound, registry: &Registry, stats: &mut Stats) -> Result<Volume> {
+    let range = JAVA_26_4.sections(registry.dimension);
     let mut cells = Volume {
-        blocks: Vec::with_capacity(VOLUME),
-        biomes: Vec::with_capacity(VOLUME),
-        light: std::array::from_fn(|_| light::Section::default()),
+        blocks: Vec::with_capacity(range.len() * CELLS),
+        biomes: Vec::with_capacity(range.len() * CELLS),
+        light: vec![light::Section::default(); range.len() + 2],
     };
-    // visit_records has already verified unique sections, Y range and palettes.
+    // visit_dimension has already verified unique sections, Y range and palettes.
     for row in list(root, "sections")? {
         let fields = row.as_compound().ok_or("invalid section")?;
         let y = fields
             .get("Y")
             .and_then(Tag::as_byte)
             .ok_or("missing section Y")?;
-        let data = &mut cells.light[usize::try_from(y - light::MIN_SECTION)?];
+        let data = &mut cells.light[usize::try_from(y - range.start + 1)?];
         data.sky = layer(fields.get("SkyLight"))?;
         data.block = layer(fields.get("BlockLight"))?;
         stats.sky += usize::from(data.sky.is_some());
         stats.block += usize::from(data.block.is_some());
-        if !(-4..20).contains(&y) {
+        if !range.contains(&y) {
             stats.boundaries += 1;
             continue;
         }
-        if cells.blocks.len() != usize::try_from(y + 4)? * CELLS {
+        if cells.blocks.len() != usize::try_from(y - range.start)? * CELLS {
             return Err("sections out of save order".into());
         }
         let blocks = Palette::decode(&fields["block_states"], Kind::BlockStates)?;
@@ -128,7 +135,12 @@ fn volume(root: &Compound, registry: &Registry, stats: &mut Stats) -> Result<Vol
         let names = biomes
             .entries()
             .iter()
-            .map(|item| registry.biomes.id(&item.id).ok_or("unknown biome"))
+            .map(|item| {
+                registry
+                    .biomes
+                    .binary_search(&item.id)
+                    .map_err(|_| "unknown biome")
+            })
             .collect::<std::result::Result<Vec<_>, _>>()?;
         cells
             .blocks
@@ -185,14 +197,15 @@ fn entities(root: &Compound, stats: &mut Stats) -> Result<Vec<BlockEntity>> {
         .collect()
 }
 
-fn marks(root: &Compound) -> Result<Vec<terrain::Update>> {
+fn marks(root: &Compound, dimension: Dimension) -> Result<Vec<terrain::Update>> {
     let mut out = Vec::new();
     let sections = list(root, "PostProcessing")?;
-    if sections.len() != 24 {
+    let range = JAVA_26_4.sections(dimension);
+    if sections.len() != range.len() {
         return Err("invalid mark section count".into());
     }
     for (index, row) in sections.iter().enumerate() {
-        let base = (i16::try_from(index)? - 4) * 16;
+        let base = (i16::try_from(index)? + i16::from(range.start)) * 16;
         for tag in row.as_list().ok_or("invalid marks")? {
             let Tag::Short(value) = tag else {
                 return Err("invalid mark".into());
@@ -212,10 +225,14 @@ fn rebuild(
     position: [i32; 2],
     registry: &Registry,
     stats: &mut Stats,
+    cells: &Volume,
 ) -> Result<Document> {
-    let cells = volume(root, registry, stats)?;
-    let maps = complete::packed_heightmaps(&registry.heights.compute(&cells.blocks)?);
-    let updates = marks(root)?;
+    let heights = match registry.dimension {
+        Dimension::Overworld => registry.heights.compute(&cells.blocks)?,
+        Dimension::Nether | Dimension::End => registry.heights.compute_256(&cells.blocks)?,
+    };
+    let maps = complete::packed_heightmaps(&heights);
+    let updates = marks(root, registry.dimension)?;
     let block_ticks = ticks(root, "block_ticks")?;
     let fluid_ticks = ticks(root, "fluid_ticks")?;
     let structures = root
@@ -255,7 +272,8 @@ fn rebuild(
         last_update: time("LastUpdate")?,
         inhabited_time: time("InhabitedTime")?,
     };
-    let document = complete::encode(
+    let document = complete::encode_dimension(
+        registry.dimension,
         input,
         |id| {
             let block = registry.blocks.state(id)?;
@@ -267,7 +285,7 @@ fn rebuild(
                     .collect(),
             })
         },
-        |id| registry.biomes.name(id),
+        |id| registry.biomes.get(id).map(String::as_str),
     )?;
     let bytes = crabgen_nbt::encode(&document, Limits::default())?;
     Ok(crabgen_nbt::decode(&bytes, Limits::default())?)
@@ -328,6 +346,69 @@ fn compare(expected: &Document, actual: &Document, stats: &mut Stats) -> Result<
     Ok(())
 }
 
+struct Saved {
+    blocks: Vec<StateId>,
+    light: Vec<light::Section>,
+}
+
+fn relight(data: &DataPack, registry: &Registry, saved: &BTreeMap<[i32; 2], Saved>) -> Result<()> {
+    let rules = light::Rules::load(data, &registry.blocks)?;
+    let mut worker = rules.worker();
+    let mut checked = 0;
+    let mut mismatch = [0; 2];
+    for (&[x, z], target) in saved {
+        let mut neighborhood = Vec::with_capacity(9);
+        for nz in z - 1..=z + 1 {
+            for nx in x - 1..=x + 1 {
+                if let Some(cells) = saved.get(&[nx, nz]) {
+                    neighborhood.push(cells.blocks.as_slice());
+                }
+            }
+        }
+        let Ok(chunks) = neighborhood.try_into() else {
+            continue;
+        };
+        let actual = match registry.dimension {
+            Dimension::Overworld => worker.compute(chunks)?.to_vec(),
+            Dimension::Nether => worker.nether(chunks)?.to_vec(),
+            Dimension::End => worker.end(chunks)?.to_vec(),
+        };
+        checked += 1;
+        for (computed, original) in actual.iter().zip(&target.light) {
+            mismatch[0] += usize::from(computed.block != original.block);
+            mismatch[1] += usize::from(computed.sky != original.sky);
+        }
+    }
+    if checked == 0 {
+        return Err("relighting needs at least a 3 by 3 selection".into());
+    }
+    println!(
+        "{checked} relit, {} block and {} sky arrays differ",
+        mismatch[0], mismatch[1]
+    );
+    Ok(())
+}
+
+fn registry(data: &DataPack, dimension: Dimension) -> Result<Registry> {
+    let blocks = BlockRegistry::load(data)?;
+    let mut biomes: Vec<_> = data
+        .paths()
+        .filter_map(|path| {
+            let id = path
+                .strip_prefix("data/minecraft/worldgen/biome/")?
+                .strip_suffix(".json")?;
+            Some(format!("minecraft:{id}"))
+        })
+        .collect();
+    biomes.sort_unstable();
+    Ok(Registry {
+        heights: Rules::load(data, &blocks)?,
+        blocks,
+        biomes,
+        dimension,
+    })
+}
+
 fn main() -> Result<()> {
     let args = Args::try_parse()?;
     let [x, z] = *args.center.as_slice() else {
@@ -335,27 +416,49 @@ fn main() -> Result<()> {
     };
     let plan = ChunkPlan::square(args.side, x, z)?;
     let data = DataPack::open(args.data)?;
-    let blocks = BlockRegistry::load(&data)?;
-    let registry = Registry {
-        heights: Rules::load(&data, &blocks)?,
-        blocks,
-        biomes: Biomes::overworld(&data, args.seed)?,
-    };
+    let registry = registry(&data, args.dimension)?;
+    if args.relight && plan.chunk_count() > 1024 {
+        return Err("too many chunks for relighting".into());
+    }
+    let mut saved = BTreeMap::new();
     let mut stats = Stats::default();
-    let coverage = save::visit_records(
+    let coverage = save::visit_dimension(
         &args.world,
-        WorldSettings::normal(args.seed),
+        WorldSettings {
+            preset: args.preset,
+            ..WorldSettings::normal(args.seed)
+        },
+        args.dimension,
         &plan,
         |record| -> Result<()> {
             if record.store == Store::Terrain {
                 let position = [record.entry.pos.x, record.entry.pos.z];
-                rebuild(&record.document.root, position, &registry, &mut stats)
-                    .and_then(|rebuilt| compare(&record.document, &rebuilt, &mut stats))
-                    .map_err(|e| format!("chunk {position:?}: {e}"))?;
+                let cells = volume(&record.document.root, &registry, &mut stats)?;
+                rebuild(
+                    &record.document.root,
+                    position,
+                    &registry,
+                    &mut stats,
+                    &cells,
+                )
+                .and_then(|rebuilt| compare(&record.document, &rebuilt, &mut stats))
+                .map_err(|e| format!("chunk {position:?}: {e}"))?;
+                if args.relight {
+                    saved.insert(
+                        position,
+                        Saved {
+                            blocks: cells.blocks,
+                            light: cells.light,
+                        },
+                    );
+                }
             }
             Ok(())
         },
     )?;
+    if args.relight {
+        relight(&data, &registry, &saved)?;
+    }
     println!(
         "{} matched, {} exact NBT, {} block and {} biome palette encodings differed",
         coverage.terrain, stats.exact, stats.reordered_blocks, stats.reordered_biomes

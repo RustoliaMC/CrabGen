@@ -57,7 +57,7 @@ pub enum Request {
     },
     /// Inspect metadata in a stopped world.
     Inspect(PathBuf),
-    /// Validate selected records against a 26.4 Overworld profile.
+    /// Validate selected records against a 26.4 dimension profile.
     Verify {
         /// Requested block area.
         area: Square,
@@ -65,6 +65,8 @@ pub enum Request {
         world: PathBuf,
         /// Expected signed seed.
         seed: i64,
+        /// Dimension to read in its native block coordinates.
+        dimension: Dimension,
         /// Expected Overworld generator.
         preset: Preset,
         /// Whether the world was created with structures enabled.
@@ -109,7 +111,7 @@ pub enum Report {
     /// Metadata of the stopped world.
     Inspect(WorldSettings),
     /// Counts of successfully validated records.
-    Verify(save::Coverage),
+    Verify(Dimension, save::Coverage),
     /// Supported game profiles in this build.
     Versions,
 }
@@ -195,6 +197,7 @@ impl Request {
                 area,
                 world,
                 seed,
+                dimension,
                 preset,
                 structures,
             } => {
@@ -206,7 +209,7 @@ impl Request {
                 let plan = area.plan()?;
                 let total = plan.chunk_count();
                 let mut terrain = 0;
-                let counts = save::visit_records(&world, settings, &plan, |record| {
+                let counts = save::visit_dimension(&world, settings, dimension, &plan, |record| {
                     if stop.cancelled() {
                         return Err(Error::Cancelled);
                     }
@@ -216,7 +219,7 @@ impl Request {
                     }
                     Ok(())
                 })?;
-                Report::Verify(counts)
+                Report::Verify(dimension, counts)
             }
             Self::Versions => Report::Versions,
         };
@@ -272,11 +275,14 @@ impl fmt::Display for Report {
                     settings.seed, settings.preset, settings.structures
                 )?;
             }
-            Self::Verify(counts) => {
+            Self::Verify(dimension, counts) => {
                 write!(
                     f,
-                    "Verified {} full Overworld chunks, {} entity records and {} POI records",
-                    counts.terrain, counts.entities, counts.poi
+                    "Verified {} full {} chunks, {} entity records and {} POI records",
+                    counts.terrain,
+                    dimension.label(),
+                    counts.entities,
+                    counts.poi
                 )?;
             }
             Self::Versions => {
@@ -286,7 +292,7 @@ impl fmt::Display for Report {
                     }
                     write!(
                         f,
-                        "Java {version} (DataVersion {})    plan all dimensions, create experimental Overworld squares, benchmark normal Overworld terrain, inspect and verify Overworld saves",
+                        "Java {version} (DataVersion {})    plan all dimensions, create experimental Overworld squares, benchmark normal Overworld terrain, inspect saves and verify all three dimensions",
                         version.data_version()
                     )?;
                 }

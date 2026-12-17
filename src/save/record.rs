@@ -1,9 +1,9 @@
-//! Structural validation for 26.4 Overworld records.
+//! Structural validation for 26.4 dimension records.
 
 use super::Store;
 use crate::{
     palette::{self, Kind, Palette},
-    profile::{JAVA_26_4, ProfileError},
+    profile::{Dimension, JAVA_26_4, ProfileError},
 };
 use crabgen_anvil::ChunkPos;
 use crabgen_nbt::{Compound, Document, Limits, Tag};
@@ -44,7 +44,12 @@ pub enum RecordError {
     },
 }
 
-pub(super) fn decode(bytes: &[u8], pos: ChunkPos, store: Store) -> Result<Document, RecordError> {
+pub(super) fn decode(
+    bytes: &[u8],
+    pos: ChunkPos,
+    store: Store,
+    dimension: Dimension,
+) -> Result<Document, RecordError> {
     let doc = crabgen_nbt::decode(bytes, Limits::default())?;
     let root = &doc.root;
     let version = root
@@ -53,7 +58,7 @@ pub(super) fn decode(bytes: &[u8], pos: ChunkPos, store: Store) -> Result<Docume
         .ok_or(RecordError::Field("DataVersion"))?;
     JAVA_26_4.check_data_version(version)?;
     match store {
-        Store::Terrain => terrain(root, pos)?,
+        Store::Terrain => terrain(root, pos, dimension)?,
         Store::Entities => {
             if !matches!(root.get("Position"), Some(Tag::IntArray(coords)) if coords == &[pos.x,pos.z])
             {
@@ -72,8 +77,8 @@ pub(super) fn decode(bytes: &[u8], pos: ChunkPos, store: Store) -> Result<Docume
     Ok(doc)
 }
 
-fn terrain(root: &Compound, pos: ChunkPos) -> Result<(), RecordError> {
-    let range = JAVA_26_4.overworld_sections();
+fn terrain(root: &Compound, pos: ChunkPos, dimension: Dimension) -> Result<(), RecordError> {
+    let range = JAVA_26_4.sections(dimension);
     for (key, expected) in [
         ("xPos", pos.x),
         ("zPos", pos.z),

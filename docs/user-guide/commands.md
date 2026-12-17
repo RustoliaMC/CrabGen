@@ -21,7 +21,7 @@ that a folder name starting with a dash is treated as a path.
 | `crabgen create <world> <side> [<center-x> <center-z>] --data <path> --seed <value> [options]` | Write a new experimental 26.4 Overworld. |
 | `crabgen benchmark <side> [<center-x> <center-z>] --data <path> --seed <value> [--threads <n>]` | Measure normal 26.4 Overworld terrain in memory. Repeat `--seed` or replace it with `--random-seed`. |
 | `crabgen inspect <world>` | Read vanilla 26.4 metadata and print the version, seed, preset and structure setting. |
-| `crabgen verify <world> <side> [<center-x> <center-z>] --seed <number> [--preset <name>] [--no-structures]` | Check a selected square of full Overworld chunks and report record counts. |
+| `crabgen verify <world> <side> [<center-x> <center-z>] --seed <number> [--dimension <name>] [--preset <name>] [--no-structures]` | Check a selected square of full chunks and report record counts. |
 | `crabgen versions` | List recognized Minecraft versions, save data versions and supported operations. |
 | `crabgen`, `crabgen -h`, `crabgen --help` | Print usage and available commands. |
 | `crabgen <command> --help` | Print that command's arguments and options. |
@@ -188,7 +188,13 @@ crabgen verify flat-world 128 --seed 12345 --preset superflat
 The first two commands use the [local pilot](../project/testing.md#run-fresh-trials).
 The last checks the Superflat world from [create](#create).
 Substitute the path to your own save and its expected settings. `inspect`
-reads the level and generation metadata. For `verify`, enter the **numeric**
+reads the level and generation metadata. For `verify`, select `--dimension overworld` (default), `--dimension nether`
+or `--dimension end`. Use the selected dimension's block coordinates. There
+is no portal scaling. Verification requires the corresponding vanilla
+generator settings and saved region files. A new Overworld-only CrabGen
+save has no pre-generated Nether or End regions.
+
+Enter the **numeric**
 signed seed reported by `inspect`. Match the reported preset with
 `--preset`, which defaults to `normal`. Structures are expected to be enabled
 unless you pass `--no-structures`. Side and center use the same block units,

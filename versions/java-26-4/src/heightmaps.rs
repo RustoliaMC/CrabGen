@@ -1,4 +1,4 @@
-//! Saved heightmaps for full 26.4 Overworld chunks.
+//! Saved heightmaps for full Java 26.4 chunks.
 //!
 //! Load predicates once per block registry, then share them across workers.
 //! A height is the first available Y above the highest matching block.
@@ -89,10 +89,13 @@ pub enum Error {
     /// The input must include every block, even empty sections.
     #[error("expected {VOLUME} Overworld states, got {0}")]
     Volume(usize),
+    /// The Nether and End store sixteen sections.
+    #[error("expected 65536 Nether or End states, got {0}")]
+    Volume256(usize),
     /// Wrong number of non-straddling packed longs.
     #[error("expected {WORDS} packed heightmap longs, got {0}")]
     WordCount(usize),
-    /// A saved column exceeded the Overworld build height.
+    /// A saved column exceeded the selected build height.
     #[error("heightmap column {column} has invalid relative height {height}")]
     Height {
         /// Local column index, X + 16 × Z.
@@ -105,6 +108,7 @@ pub enum Error {
 /// One 16 × 16 map of first available block heights.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Heightmap {
+    bottom: i32,
     relative: [u16; COLUMNS],
 }
 
@@ -115,6 +119,19 @@ impl Heightmap {
     ///
     /// Rejects incorrect array length and heights outside `0..=384`.
     pub fn decode(words: &[i64]) -> Result<Self, Error> {
+        Self::read(words, BOTTOM, HEIGHT)
+    }
+
+    /// Decode a saved Nether or End map with Y from 0 through 256 inclusive.
+    ///
+    /// # Errors
+    ///
+    /// Rejects incorrect array length and heights outside `0..=256`.
+    pub fn decode_256(words: &[i64]) -> Result<Self, Error> {
+        Self::read(words, 0, 256)
+    }
+
+    fn read(words: &[i64], bottom: i32, limit: u16) -> Result<Self, Error> {
         if words.len() != WORDS {
             return Err(Error::WordCount(words.len()));
         }
@@ -123,12 +140,12 @@ impl Heightmap {
             let word = words[column / PER_WORD].cast_unsigned();
             let shift = (column % PER_WORD) * BITS;
             let height = ((word >> shift) & 0x1ff) as u16;
-            if height > HEIGHT {
+            if height > limit {
                 return Err(Error::Height { column, height });
             }
             *slot = height;
         }
-        Ok(Self { relative })
+        Ok(Self { bottom, relative })
     }
 
     /// Encode 256 nine-bit heights, seven per long, with zero padding.
@@ -141,15 +158,15 @@ impl Heightmap {
         words
     }
 
-    /// Return absolute Y in `-64..=320` for local X and Z in `0..16`.
-    /// An empty column returns −64. Coordinates outside the chunk return `None`.
+    /// Return absolute first free Y for local X and Z in `0..16`.
+    /// An empty column returns the build floor. Coordinates outside the chunk return `None`.
     #[must_use]
     pub fn first_available(&self, x: u8, z: u8) -> Option<i32> {
         if x >= 16 || z >= 16 {
             return None;
         }
         let column = usize::from(x) + 16 * usize::from(z);
-        Some(BOTTOM + i32::from(self.relative[column]))
+        Some(self.bottom + i32::from(self.relative[column]))
     }
 }
 
@@ -232,6 +249,23 @@ impl Rules {
         if states.len() != VOLUME {
             return Err(Error::Volume(states.len()));
         }
+        self.scan(states, BOTTOM, HEIGHT)
+    }
+
+    /// Compute all four heightmaps for a complete Nether or End chunk.
+    /// Use X fastest, then Z, then Y ascending from 0 through 255.
+    ///
+    /// # Errors
+    ///
+    /// Rejects lengths other than 65,536 or unknown block registry IDs.
+    pub fn compute_256(&self, states: &[StateId]) -> Result<Heightmaps, Error> {
+        if states.len() != 256 * COLUMNS {
+            return Err(Error::Volume256(states.len()));
+        }
+        self.scan(states, 0, 256)
+    }
+
+    fn scan(&self, states: &[StateId], bottom: i32, limit: u16) -> Result<Heightmaps, Error> {
         // Validate the dense ID range once, even if every column finishes early.
         if let Some(&largest) = states.iter().max()
             && self.predicates(largest).is_none()
@@ -239,13 +273,14 @@ impl Rules {
             return Err(Error::UnknownState(largest));
         }
         let mut maps = Heightmaps(std::array::from_fn(|_| Heightmap {
+            bottom,
             relative: [0; COLUMNS],
         }));
         let all = (1 << Kind::ALL.len()) - 1;
         let mut pending = [all; COLUMNS];
         let mut unfinished = COLUMNS;
         // Relative first available height is the current layer's index plus one.
-        for (height, layer) in (1..=HEIGHT).rev().zip(states.rchunks_exact(COLUMNS)) {
+        for (height, layer) in (1..=limit).rev().zip(states.rchunks_exact(COLUMNS)) {
             for (column, id) in layer.iter().enumerate() {
                 let flags = self.entries[usize::from(id.get())];
                 let matched = pending[column] & flags.mask();

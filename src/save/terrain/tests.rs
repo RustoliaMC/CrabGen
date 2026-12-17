@@ -179,7 +179,7 @@ fn validates_volume_shape_positions_and_heights_before_resolution() {
         let mut heights = empty_maps();
         heights.motion_blocking_no_leaves[word] = value;
         assert!(
-            matches!(heightmaps(&heights), Err(Error::Heightmap { key:"MOTION_BLOCKING_NO_LEAVES", word: found }) if word == found)
+            matches!(heightmaps(Dimension::Overworld, &heights), Err(Error::Heightmap { key:"MOTION_BLOCKING_NO_LEAVES", word: found }) if word == found)
         );
     }
 }

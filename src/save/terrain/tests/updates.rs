@@ -69,12 +69,12 @@ fn refuses_invalid_offsets_and_excessive_counts() {
         Update { y: 320, ..origin },
     ] {
         assert!(
-            matches!(ordered_offsets(&[origin, bad]), Err(Error::Update { index: 1, update }) if update == bad)
+            matches!(ordered_offsets(crate::profile::Dimension::Overworld, &[origin, bad]), Err(Error::Update { index: 1, update }) if update == bad)
         );
     }
     let count = crabgen_nbt::Limits::default().max_tags + 1;
     assert!(
-        matches!(ordered_offsets(&vec![origin; count]), Err(Error::UpdateCount(n)) if n == count)
+        matches!(ordered_offsets(crate::profile::Dimension::Overworld, &vec![origin; count]), Err(Error::UpdateCount(n)) if n == count)
     );
 }
 
@@ -146,7 +146,10 @@ fn check_saved(saved: &[Tag], probe: &[Vec<Tag>], count: &mut Counts) {
             count.non_prefix += 1;
         }
     }
-    assert_eq!(ordered_offsets(&updates).unwrap(), saved);
+    assert_eq!(
+        ordered_offsets(crate::profile::Dimension::Overworld, &updates).unwrap(),
+        saved
+    );
 }
 
 fn check_probe(section: &str) -> Vec<Tag> {
