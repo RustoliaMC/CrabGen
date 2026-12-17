@@ -38,6 +38,73 @@ Use the executable directly on Windows in PowerShell
 
 On Linux, use `./target/release/crabgen plan 10000`.
 
+## Desktop app
+
+Start the native egui interface from the repository root.
+
+```sh
+cargo run --release --locked --features gui --bin crabgen-gui
+```
+
+After the first build, open `target/release/crabgen-gui.exe` on Windows or
+`target/release/crabgen-gui` on Linux. The desktop needs a display with
+OpenGL support. On Linux it supports X11 and Wayland. If the system folder
+picker is unavailable, enter the path directly. You can keep using the
+headless CLI without the `gui` feature.
+
+### Plan a square
+
+1. Select **Plan**. Enter **Side (blocks)** and the **Center X** and
+   **Center Z** block coordinates. The default is 512 blocks at (0, 0).
+   **Coverage** shows inclusive chunk ranges and the total as you type.
+2. For the pilot, set both center coordinates to `16384`, check
+   **Include world settings** and enter `12345` in **Seed**. Leave the
+   dimension at `overworld`, the preset at `normal` and structures enabled.
+   A text seed shows its numeric value. A blank seed or **Random** picks
+   a number once and keeps it until you change the seed.
+3. Choose **Calculate plan**. The result should show 1,024 chunks.
+   **Copy command** copies the displayed CLI command with resolved seeds.
+
+```sh
+crabgen plan 512 16384 16384 --seed 12345 --game-version 26.4 --dimension overworld --preset normal
+```
+
+Copied commands assume `crabgen` is on PATH. Run them in PowerShell on
+Windows or a POSIX shell on Linux, with the same working directory for
+relative paths. The command box wraps long lines for display. Paths must
+be Unicode. Copying is disabled for control characters and for typographic
+single quotes in PowerShell paths.
+
+### Run a benchmark
+
+Select **Benchmark**, enter the square and **Browse** to the
+[prepared cache with reports](../project/version-data.md#prepare-a-cache).
+**CPU workers** defaults to the available logical CPUs. Use **Add seed** or
+**Remove** to adjust the list of worlds. They share that worker limit.
+Select **Run benchmark** for progress and per-seed checksums.
+**Cancel** stops after work already in progress finishes. Closing the app
+also cancels active work. There is no resume or background service yet.
+
+![Desktop benchmark with two resolved seeds and a shared limit of four workers](benchmark.png)
+
+The screenshot corresponds to the command below. It measures terrain in
+memory and leaves no world on disk.
+
+```sh
+crabgen benchmark 512 0 0 --data=test/runs/data-dev/26.4 --threads 4 --seed 12345 --seed -1605467072
+```
+
+### Check a world or list versions
+
+Stop the game or server. In **Inspect**, use **Browse** to choose the
+directory containing `level.dat`, then **Inspect world**. Choose
+**Use settings in Verify** to fill the world path, expected seed and
+structures flag. Set the square and click **Verify chunks**. You can also
+enter the expected settings directly on the **Verify** tab. Both actions
+are read-only. See [inspect and verify](commands.md#inspect-and-verify)
+for their scope. **Versions** → **List versions** runs the equivalent of
+`crabgen versions`.
+
 ## Measure terrain generation
 
 After [preparing a local cache with reports](../project/version-data.md#prepare-a-cache),
@@ -55,9 +122,8 @@ normal Overworld only.
 ## Command reference
 
 See the [CLI command reference](commands.md) for all commands, positional
-arguments, coordinate limits, examples and exit codes. The CLI is available
-today. The [egui desktop interface](../project/README.md#user-interfaces)
-is planned.
+arguments, coordinate limits, examples and exit codes. The desktop and
+CLI use the same [application requests](../project/README.md#user-interfaces).
 
 ## How to read a plan
 

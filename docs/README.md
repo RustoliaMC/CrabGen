@@ -2,7 +2,7 @@
 
 ## Using CrabGen
 
-- [User guide](user-guide/README.md) — build the CLI and interpret a square plan.
+- [User guide](user-guide/README.md) — run the CLI or [desktop app](user-guide/README.md#desktop-app) and interpret a square plan.
 - [CLI command reference](user-guide/commands.md) — look up commands, arguments,
   defaults, output and exit codes.
 

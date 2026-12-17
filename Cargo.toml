@@ -1,5 +1,6 @@
 [package]
 name = "crabgen"
+default-run = "crabgen"
 version = "0.1.0"
 edition = "2024"
 license.workspace = true
@@ -14,6 +15,15 @@ members = ["crates/*", "versions/java-26-4"]
 [workspace.package]
 license = "GPL-3.0-only"
 
+[[bin]]
+name = "crabgen-gui"
+path = "src/bin/crabgen-gui/main.rs"
+required-features = ["gui"]
+
+[features]
+default = []
+gui = ["dep:eframe", "dep:rfd"]
+
 [dependencies]
 clap = { version = "4.6", features = ["derive"] }
 crabgen-anvil = { path = "crates/crabgen-anvil" }
@@ -22,7 +32,9 @@ crabgen-java-26-4 = { path = "versions/java-26-4" }
 crabgen-nbt = { path = "crates/crabgen-nbt" }
 crabgen-scheduler = { path = "crates/crabgen-scheduler" }
 crabgen-worldgen = { path = "crates/crabgen-worldgen" }
+eframe = { version = "0.38.1", optional = true, default-features = false, features = ["clipboard", "default_fonts", "glow", "wayland", "x11"] }
 getrandom = { version = "0.4", features = ["std"] }
+rfd = { version = "0.18", optional = true }
 sha2 = "0.11"
 thiserror = "2"
 

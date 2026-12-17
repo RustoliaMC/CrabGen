@@ -57,6 +57,10 @@ If a shared type causes a cycle, move that type into the smallest neutral module
 The Anvil package must compile for a third-party consumer without CrabGen's
 application crates. Test this with a separate consumer of the packaged crate.
 
+The [shared action API](../../src/action.rs) currently lives in the root library.
+The [CLI parser](../../src/cli.rs) and [desktop](../../src/bin/crabgen-gui/main.rs)
+are thin clients. Each accepts one foreground action at a time.
+
 The [Anvil](../../crates/crabgen-anvil/README.md), [NBT](../../crates/crabgen-nbt/README.md)
 and [generation primitives](../../crates/crabgen-worldgen/README.md) packages
 now exist. The remaining boundaries are proposed.
@@ -127,8 +131,13 @@ files. [Performance](performance.md) defines the evidence required for changes.
 Ship a headless CLI and a desktop build containing the same CLI and optional
 egui interface for Windows x86-64 and Linux x86-64. Build both without
 requiring a Minecraft installation or Java. Validate the headless dependency
-graph excludes GUI crates. Proposed Cargo features are `java-26-4` enabled by
-default and `gui` opt-in. Exercise explicit feature sets in CI as they land.
+graph excludes GUI crates. The 26.4 profile is compiled in. The opt-in
+`gui` feature adds `crabgen-gui` alongside `crabgen`. It uses eframe's glow
+renderer, built-in fonts and clipboard integration, plus native folder
+dialogs through rfd. The Linux build enables X11 and Wayland. Native window,
+graphics, clipboard and dialog dependencies contain platform-specific unsafe
+code. The application uses only their safe interfaces. No additional GUI
+dependencies are required by the headless build.
 
 Use [GPL-3.0-only](../../LICENSE) across all first-party packages, including
 the [independently distributed Anvil library](anvil-library.md#independent-distribution).

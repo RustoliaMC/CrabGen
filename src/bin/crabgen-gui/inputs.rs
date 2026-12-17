@@ -1,0 +1,175 @@
+//! Data entry for each action.
+
+use crate::{
+    form::{Form, Mode, Seed},
+    theme::{self, CORAL, MUTED},
+};
+use crabgen::profile::{Dimension, Preset};
+use eframe::egui::{ComboBox, RichText, TextEdit, Ui};
+
+pub(super) fn fields(ui: &mut Ui, form: &mut Form) {
+    if form.mode.has_square() {
+        theme::title(ui, "Square selection");
+        ui.columns(3, |cols| {
+            for (col, (label, value)) in cols.iter_mut().zip([
+                ("Side (blocks)", &mut form.side),
+                ("Center X", &mut form.x),
+                ("Center Z", &mut form.z),
+            ]) {
+                col.label(label);
+                col.add(TextEdit::singleline(value).desired_width(f32::INFINITY));
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            theme::note(ui, "Side");
+            for length in ["256", "512", "1024", "2048"] {
+                if ui.selectable_label(form.side == length, length).clicked() {
+                    length.clone_into(&mut form.side);
+                }
+            }
+        });
+        ui.separator();
+    }
+    match form.mode {
+        Mode::Plan => plan(ui, form),
+        Mode::Benchmark => benchmark(ui, form),
+        Mode::Inspect | Mode::Verify => world(ui, form),
+        Mode::Versions => {
+            theme::title(ui, "Available profiles");
+            theme::note(
+                ui,
+                "Check which game versions and operations this build supports.",
+            );
+        }
+    }
+}
+
+fn plan(ui: &mut Ui, form: &mut Form) {
+    ui.checkbox(&mut form.seeded, "Include world settings");
+    if !form.seeded {
+        theme::note(
+            ui,
+            "Count every chunk the square touches. Add a seed to include world settings in your plan.",
+        );
+        return;
+    }
+    seed_field(ui, &mut form.seed);
+    ui.columns(2, |cols| {
+        cols[0].label("Dimension");
+        ComboBox::from_id_salt("dimension")
+            .width(cols[0].available_width())
+            .selected_text(form.dimension.to_string())
+            .show_ui(&mut cols[0], |ui| {
+                for dim in [Dimension::Overworld, Dimension::Nether, Dimension::End] {
+                    ui.selectable_value(&mut form.dimension, dim, dim.to_string());
+                }
+            });
+        cols[1].label("Overworld preset");
+        ComboBox::from_id_salt("preset")
+            .width(cols[1].available_width())
+            .selected_text(form.preset.to_string())
+            .show_ui(&mut cols[1], |ui| {
+                for preset in [
+                    Preset::Normal,
+                    Preset::LargeBiomes,
+                    Preset::Amplified,
+                    Preset::Superflat,
+                ] {
+                    ui.selectable_value(&mut form.preset, preset, preset.to_string());
+                }
+            });
+    });
+    ui.checkbox(&mut form.structures, "Generate structures");
+}
+
+fn seed_field(ui: &mut Ui, seed: &mut Seed) {
+    ui.horizontal(|ui| {
+        ui.label("Seed");
+        ui.add(
+            TextEdit::singleline(&mut seed.text)
+                .hint_text("Number, text or random")
+                .desired_width((ui.available_width() - 104.0).max(60.0)),
+        );
+        if ui.button("Random").clicked() {
+            seed.reroll();
+        }
+    });
+    match seed.resolve() {
+        Ok(value) if seed.text != value.to_string() => {
+            theme::note(ui, format!("Resolved seed   {value}"));
+        }
+        Ok(_) => {}
+        Err(message) => {
+            ui.colored_label(CORAL, message);
+        }
+    }
+}
+
+fn folder(ui: &mut Ui, label: &str, value: &mut String) {
+    ui.label(label);
+    ui.horizontal(|ui| {
+        ui.add(
+            TextEdit::singleline(value)
+                .desired_width((ui.available_width() - 96.0).max(60.0))
+                .hint_text("Path to folder"),
+        );
+        if ui.button("Browse").clicked()
+            && let Some(path) = rfd::FileDialog::new().set_title(label).pick_folder()
+        {
+            if let Some(path) = path.to_str() {
+                path.clone_into(value);
+            } else {
+                let _ = rfd::MessageDialog::new()
+                    .set_title("Unsupported folder name")
+                    .set_description("Choose a folder with a Unicode path.")
+                    .show();
+            }
+        }
+    });
+}
+
+fn benchmark(ui: &mut Ui, form: &mut Form) {
+    folder(ui, "26.4 data cache", &mut form.cache);
+    ui.horizontal(|ui| {
+        ui.label("CPU workers");
+        ui.add(TextEdit::singleline(&mut form.threads).desired_width(56.0));
+        theme::note(ui, "Shared across seeds");
+    });
+    seed_field(ui, &mut form.seed);
+    let mut remove = None;
+    for (i, seed) in form.extra.iter_mut().enumerate() {
+        ui.push_id(i, |ui| {
+            ui.horizontal(|ui| {
+                if ui.button("Remove").clicked() {
+                    remove = Some(i);
+                }
+                ui.vertical(|ui| seed_field(ui, seed));
+            });
+        });
+    }
+    if let Some(i) = remove {
+        form.extra.remove(i);
+    }
+    if ui.button("+  Add seed").clicked() {
+        form.extra.push(Seed::new(""));
+    }
+    theme::note(
+        ui,
+        "Carved terrain in memory. No structures, decoration, lighting, entities or save files.",
+    );
+}
+
+fn world(ui: &mut Ui, form: &mut Form) {
+    theme::title(ui, "Stopped world");
+    folder(ui, "Folder containing level.dat", &mut form.world);
+    if form.mode == Mode::Verify {
+        ui.label("Expected seed");
+        ui.add(
+            TextEdit::singleline(&mut form.expected_seed)
+                .desired_width(f32::INFINITY)
+                .hint_text("Signed number from Inspect"),
+        );
+        ui.checkbox(&mut form.expected_structures, "Expect structures");
+    }
+    ui.label(RichText::new("Close Minecraft before reading the world. Only normal vanilla 26.4 Overworld saves are supported.").size(14.0).color(MUTED));
+}

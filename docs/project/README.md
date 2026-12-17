@@ -1,7 +1,7 @@
 # CrabGen development guide
 
-Today, the [Rust CLI](../user-guide/README.md) plans and verifies squares
-and [measures in-memory terrain](scheduler.md#terrain-benchmark).
+The [CLI and desktop](../user-guide/README.md) plan and verify squares
+and [measure in-memory terrain](scheduler.md#terrain-benchmark).
 The [Python tools](../../test/README.md) compare stock saves and Rust copies.
 The goal for 1.0.0 is to generate **vanilla Minecraft Java Edition 26.4** saves
 offline on **Windows and Linux x86-64**. Server-specific exports are
@@ -48,7 +48,7 @@ offline on **Windows and Linux x86-64**. Server-specific exports are
 |---|---|
 | [Rust library](../../src/lib.rs) | Validate square bounds, convert blocks to inclusive chunk ranges and count intersecting chunks. |
 | [Game profiles](../../src/profile.rs) | Bind coverage to a dimension, version and resolved vanilla seed and settings. |
-| [CLI](../user-guide/commands.md) | Plan squares, list game versions, benchmark terrain, inspect metadata and verify records. |
+| [CLI](../user-guide/commands.md) and [egui](../../src/bin/crabgen-gui/main.rs) | Plan squares, list game versions, benchmark terrain, inspect metadata and verify records. |
 | [Save reader](../../src/save.rs) | Read normal Overworld metadata, check sections and [decode palettes](../../src/palette.rs). |
 | [NBT](../../crates/crabgen-nbt/README.md) | Read and write bounded binary data and compressed world metadata. |
 | [Anvil](../../crates/crabgen-anvil/README.md) | Validate region files, read chunk payloads and create fresh regions. |
@@ -62,19 +62,19 @@ offline on **Windows and Linux x86-64**. Server-specific exports are
 
 ## User interfaces
 
-CrabGen will support a **CLI** for scripts, terminals and headless machines
-and an **egui desktop application** for point-and-click use. The CLI works
-today. The HTML prototype illustrates the proposed workflow. The egui
-application has yet to be implemented.
+The headless CLI and [optional desktop](../user-guide/README.md#desktop-app)
+call the same [application actions](../../src/action.rs). Plans, benchmarks,
+inspection, verification and version listing use shared typed requests and
+reports. The desktop resolves a random seed once per field. Its
+[command formatter](../../src/bin/crabgen-gui/command.rs) emits the numeric
+value and quotes paths for the local shell. It never executes shell commands.
 
-Both interfaces will construct the same typed requests and call the Rust
-library directly. For example, entering a side of 512 and a center of
-(16,384, 16,384) in the GUI should produce the same 1,024-chunk plan as
-`crabgen plan 512 16384 16384`. A **Copy command** action should reproduce
-the selected settings in the CLI.
-
-Keep egui dependencies out of headless builds. Run long jobs outside the UI
-thread and share progress events, validation and defaults between interfaces.
+The desktop runs one action at a time on a coordinator thread. The benchmark
+can run several seeds concurrently in one worker pool. A single shared
+progress snapshot bounds pending UI work. Cancellation is cooperative.
+Verification reports full terrain records read, then finishes checks on the
+optional stores. A cancelled action returns no completion report.
+There is no persistent job owner or IPC yet. The HTML prototype is historical.
 
 The first release focuses on forms, job controls, status and diagnostics.
 Maps, graphical previews and alternative traversal patterns are out of scope.

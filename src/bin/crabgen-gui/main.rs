@@ -1,0 +1,326 @@
+//! Native desktop for `CrabGen`.
+
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
+#[cfg(test)]
+#[path = "../../cli.rs"]
+mod cli;
+mod command;
+mod form;
+mod inputs;
+#[cfg(test)]
+mod tests;
+mod theme;
+mod worker;
+
+use command::Shell;
+use crabgen::action::{Progress, Report, Request};
+use eframe::egui::{self, Button, RichText, Ui};
+use form::{Form, Mode};
+use std::time::{Duration, Instant};
+use theme::{BASE, CORAL, MINT, MUTED, TEXT};
+use worker::{Outcome, Worker};
+
+fn main() -> eframe::Result {
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size([1030.0, 740.0])
+            .with_min_inner_size([640.0, 520.0]),
+        ..Default::default()
+    };
+    eframe::run_native(
+        "CrabGen",
+        options,
+        Box::new(|cc| {
+            theme::configure(&cc.egui_ctx);
+            Ok(Box::new(Desktop::default()))
+        }),
+    )
+}
+
+#[derive(Default)]
+struct Desktop {
+    form: Form,
+    worker: Option<Worker>,
+    result: Option<Outcome>,
+    last: Option<Request>,
+    copied: Option<Instant>,
+}
+
+impl eframe::App for Desktop {
+    fn logic(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
+        self.poll(ctx);
+    }
+
+    fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {
+        self.draw(ui);
+    }
+}
+
+impl Desktop {
+    fn poll(&mut self, ctx: &egui::Context) {
+        if let Some(work) = &mut self.worker {
+            if let Some(outcome) = work.poll() {
+                self.result = Some(outcome);
+                self.worker = None;
+            } else {
+                ctx.request_repaint_after(Duration::from_millis(80));
+            }
+        }
+        if let Some(time) = self.copied {
+            let left = Duration::from_secs(2).saturating_sub(time.elapsed());
+            if left.is_zero() {
+                self.copied = None;
+            } else {
+                ctx.request_repaint_after(left);
+            }
+        }
+    }
+
+    fn draw(&mut self, ui: &mut Ui) {
+        egui::CentralPanel::default()
+            .frame(egui::Frame::new().fill(BASE).inner_margin(24))
+            .show(ui, |ui| {
+                theme::header(ui);
+                ui.add_space(6.0);
+                ui.add_enabled_ui(self.worker.is_none(), |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        for mode in Mode::ALL {
+                            let active = self.form.mode == mode;
+                            let text = RichText::new(mode.title())
+                                .color(if active { MINT } else { MUTED })
+                                .strong();
+                            let button = Button::new(text)
+                                .selected(active)
+                                .frame_when_inactive(active)
+                                .corner_radius(6);
+                            if ui.add_sized([98.0, 36.0], button).clicked() {
+                                self.form.mode = mode;
+                                self.copied = None;
+                                self.result = None;
+                                ui.ctx().request_repaint();
+                            }
+                        }
+                    });
+                });
+                ui.separator();
+                ui.add_space(4.0);
+                egui::ScrollArea::vertical()
+                    .id_salt(self.form.mode.title())
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        if ui.available_width() >= 880.0 {
+                            ui.columns(2, |cols| {
+                                self.editor(&mut cols[0]);
+                                self.details(&mut cols[1]);
+                            });
+                        } else {
+                            self.editor(ui);
+                            self.details(ui);
+                        }
+                    });
+            });
+    }
+
+    fn editor(&mut self, ui: &mut Ui) {
+        theme::card(ui, |ui| {
+            ui.add_enabled_ui(self.worker.is_none(), |ui| {
+                inputs::fields(ui, &mut self.form);
+            });
+            let request = self.form.request();
+            if self.last.as_ref() != request.as_ref().ok() {
+                self.result = None;
+                self.copied = None;
+                self.last = request.as_ref().ok().cloned();
+            }
+            if let Err(message) = &request {
+                ui.colored_label(CORAL, message);
+            }
+            ui.add_space(4.0);
+            let size = [ui.available_width(), 40.0];
+            if let Some(worker) = &self.worker {
+                if worker.stopping() {
+                    theme::note(ui, "Stopping after current work finishes…");
+                } else if ui
+                    .add_sized(size, Button::new(RichText::new("Cancel").color(CORAL)))
+                    .clicked()
+                {
+                    worker.cancel();
+                }
+            } else {
+                ui.add_enabled_ui(request.is_ok(), |ui| {
+                    if ui
+                        .add_sized(size, theme::primary(self.form.mode.submit()))
+                        .clicked()
+                        && let Ok(request) = request
+                    {
+                        self.result = None;
+                        match Worker::launch(request) {
+                            Ok(worker) => {
+                                self.worker = Some(worker);
+                            }
+                            Err(error) => {
+                                self.result = Some(Outcome::Failed(error.to_string()));
+                            }
+                        }
+                        ui.ctx().request_repaint();
+                    }
+                });
+            }
+        });
+    }
+
+    fn coverage(&self, ui: &mut Ui) {
+        if self.form.mode.has_square()
+            && let Ok(area) = self.form.area()
+            && let Ok(chunks) = area.plan()
+        {
+            theme::card(ui, |ui| {
+                theme::tag(ui, "COVERAGE");
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new(grouped(chunks.chunk_count()))
+                            .size(34.0)
+                            .strong()
+                            .color(TEXT),
+                    );
+                    theme::note(ui, "chunks per world");
+                });
+                ui.separator();
+                ui.columns(2, |cols| {
+                    for (col, (label, range)) in cols
+                        .iter_mut()
+                        .zip([("Chunk X", chunks.x()), ("Chunk Z", chunks.z())])
+                    {
+                        theme::note(col, label);
+                        col.monospace(format!("{}  to  {}", range.start(), range.end()));
+                    }
+                });
+            });
+        }
+    }
+
+    fn details(&mut self, ui: &mut Ui) {
+        self.coverage(ui);
+        if let Some(worker) = &self.worker {
+            theme::card(ui, |ui| status(ui, worker));
+        }
+        if let Some(result) = &self.result {
+            theme::card(ui, |ui| {
+                theme::tag(ui, "RESULT");
+                match result {
+                    Outcome::Cancelled => theme::note(ui, "Operation cancelled."),
+                    Outcome::Failed(message) => {
+                        ui.colored_label(CORAL, message);
+                    }
+                    Outcome::Finished(report) => {
+                        ui.add(
+                            egui::Label::new(RichText::new(report.to_string()).monospace())
+                                .wrap()
+                                .selectable(true),
+                        );
+                        if let Report::Inspect(settings) = report
+                            && ui.button("Use settings in Verify").clicked()
+                        {
+                            self.form.expected_seed = settings.seed.to_string();
+                            self.form.expected_structures = settings.structures;
+                            self.form.mode = Mode::Verify;
+                            ui.ctx().request_repaint();
+                        }
+                    }
+                }
+            });
+        }
+        if let Some(request) = &self.last {
+            theme::card(ui, |ui| {
+                let shell = Shell::local();
+                theme::tag(ui, "CLI COMMAND");
+                match shell.render(request) {
+                    Ok(command) => {
+                        egui::Frame::new()
+                            .fill(BASE)
+                            .inner_margin(12)
+                            .corner_radius(6)
+                            .show(ui, |ui| {
+                                ui.set_min_width(ui.available_width());
+                                ui.add(
+                                    egui::Label::new(
+                                        RichText::new(&command).monospace().color(TEXT),
+                                    )
+                                    .wrap()
+                                    .selectable(true),
+                                );
+                            });
+                        ui.horizontal(|ui| {
+                            let label = if self.copied.is_some() {
+                                "Copied"
+                            } else {
+                                "Copy command"
+                            };
+                            if ui.button(label).clicked() {
+                                ui.ctx().copy_text(command);
+                                self.copied = Some(Instant::now());
+                                ui.ctx().request_repaint();
+                            }
+                            theme::note(ui, shell.name());
+                        });
+                    }
+                    Err(message) => {
+                        ui.colored_label(CORAL, message);
+                    }
+                }
+            });
+        }
+        if !self.form.mode.has_square() && self.result.is_none() && self.worker.is_none() {
+            theme::note(ui, "Read-only operation. No world files will be changed.");
+        }
+    }
+}
+
+fn grouped(value: u64) -> String {
+    let digits = value.to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
+fn status(ui: &mut Ui, worker: &Worker) {
+    theme::tag(ui, "PROGRESS");
+    let (completed, total) = match worker.latest() {
+        Some(Progress::Benchmark(p)) => {
+            ui.label(format!(
+                "{:.2} chunks/s   ·   {:.1} s",
+                p.rate(),
+                p.elapsed.as_secs_f64()
+            ));
+            (p.completed, p.total)
+        }
+        Some(Progress::Verify { terrain, total }) => (terrain, total),
+        None => {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                theme::note(ui, "Preparing inputs…");
+            });
+            return;
+        }
+    };
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "Fraction used only for drawing progress, exact counts are shown separately"
+    )]
+    let fraction = completed as f32 / total as f32;
+    ui.add(egui::ProgressBar::new(fraction).fill(MINT));
+    theme::note(
+        ui,
+        format!(
+            "{} of {} terrain chunks",
+            grouped(completed),
+            grouped(total)
+        ),
+    );
+}
