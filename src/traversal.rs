@@ -155,7 +155,7 @@ pub struct RegionMask {
 }
 
 impl RegionMask {
-    fn from_rows(position: RegionPos, rows: [u32; 32]) -> Option<Self> {
+    pub(crate) fn from_rows(position: RegionPos, rows: [u32; 32]) -> Option<Self> {
         let total = rows.iter().map(|row| row.count_ones()).sum::<u32>();
         let count = u16::try_from(total).ok()?;
         (count != 0).then_some(Self {

@@ -73,6 +73,32 @@ fn actual_widgets_drive_coverage_and_clipboard() {
 }
 
 #[test]
+fn inspect_options_drive_copied_commands() {
+    let ctx = Context::default();
+    theme::configure(&ctx);
+    let mut app = Desktop::default();
+    app.form.world = "-A test world".into();
+    frame(&ctx, &mut app, vec![], 1030.0);
+    click(&ctx, &mut app, "Inspect");
+    for (label, expected) in [
+        ("Inventory", "--inventory"),
+        ("Region", "--region 0 0"),
+        ("Selection", "--shape square"),
+        ("Metadata", "inspect --"),
+    ] {
+        click(&ctx, &mut app, label);
+        let output = click(&ctx, &mut app, "Copy command");
+        assert!(
+            output.platform_output.commands.iter().any(|c| {
+                matches!(c, egui::OutputCommand::CopyText(s)
+                    if s.contains(expected) && s.ends_with("-- '-A test world'"))
+            }),
+            "{label}"
+        );
+    }
+}
+
+#[test]
 fn all_screens_fit_supported_widths() {
     for width in [640.0, 929.0, 1030.0] {
         let ctx = Context::default();

@@ -8,6 +8,7 @@ mod cli;
 mod command;
 mod form;
 mod inputs;
+mod inspection;
 mod planning;
 mod queue;
 mod settings;
@@ -379,6 +380,10 @@ fn verify_action(ui: &mut Ui, form: &mut Form, report: &Report) {
             form.verify_dimension = dimension;
             created.settings
         }
+        Report::Inspection(summary) if ui.button("Use settings in Verify").clicked() => {
+            inspection::verify(form, summary);
+            summary.world.settings
+        }
         Report::Inspect(settings) if ui.button("Use settings in Verify").clicked() => *settings,
         _ => return,
     };
@@ -422,6 +427,22 @@ fn status(ui: &mut Ui, worker: &Worker) {
                 p.elapsed.as_secs_f64()
             ));
             (p.completed, p.total)
+        }
+        Some(Progress::Inspection {
+            dimension,
+            regions,
+            full,
+            partial,
+        }) => {
+            ui.horizontal_wrapped(|ui| {
+                ui.spinner();
+                ui.label(format!("Inspecting {dimension}"));
+            });
+            theme::note(
+                ui,
+                format!("{regions} files · {full} full · {partial} partial"),
+            );
+            return;
         }
         Some(Progress::Verify { terrain, total }) => (terrain, total),
         None => {

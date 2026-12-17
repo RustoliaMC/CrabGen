@@ -23,6 +23,9 @@ that a folder name starting with a dash is treated as a path.
 | `crabgen batch [limits] -- create … [--next create …]` | Generate fresh worlds together in one worker pool. |
 | `crabgen benchmark <side> [<center-x> <center-z>] --data <path> --seed <value> [--threads <n>]` | Measure normal 26.4 Overworld terrain in memory. Repeat `--seed` or replace it with `--random-seed`. |
 | `crabgen inspect <world>` | Read vanilla 26.4 metadata and print the version, seed, preset and structure setting. |
+| `crabgen inspect <world> --inventory [--dimension <name>] [--limit <n>]` | Inventory saved terrain, entity and POI records in all dimensions or just one. |
+| `crabgen inspect <world> --scan --region <x> <z> [options]` | Check the 1,024 chunk slots in one region. |
+| `crabgen inspect <world> --scan <selection-options> [options]` | Inspect a shaped selection and report missing terrain. |
 | `crabgen verify <world> <side> [<center-x> <center-z>] --seed <number> [--dimension <name>] [--preset <name>] [--no-structures]` | Check a selected square of full chunks and report record counts. |
 | `crabgen versions` | List recognized Minecraft versions, save data versions and supported operations. |
 | `crabgen`, `crabgen -h`, `crabgen --help` | Print usage and available commands. |
@@ -293,7 +296,51 @@ crabgen verify flat-world 128 --seed 12345 --preset superflat
 The first two commands use the [local pilot](../project/testing.md#run-fresh-trials).
 The last checks the Superflat world from [create](#create).
 Substitute the path to your own save and its expected settings. `inspect`
-reads the level and generation metadata. For `verify`, select `--dimension overworld` (default), `--dimension nether`
+alone reads just the level and generation metadata.
+
+### Inventory and selected scans
+
+Add `--inventory` to check allocated records or `--scan` to measure a specific
+area. Both inspect terrain, entities and points of interest (POI) and show
+the corresponding store folders. They use the stricter
+[native world profile](../project/session.md#writer-contract) and reject
+custom packs, mixed versions in the world history, conflicting layouts and
+linked input paths. A local record problem produces a diagnostic and the
+scan continues. Keep the world stopped through the entire operation.
+
+| Option | Meaning |
+|---|---|
+| `--inventory` | All saved records in all dimensions by default. No area is assumed, so there is no missing count. |
+| `--scan --region <x> <z>` | One complete 32 × 32 chunk region. Use the signed numbers from `r.X.Z.mca`. The entire region must fit the supported bounds. |
+| `--scan` with [named selection options](#shapes-and-saved-worlds) | Choose a size, corners or border. Use `--side` for a full side and `--center` for block coordinates. `--spawn` and `--border` use the positional world directory. Omit `--world`. |
+| `--dimension <name>` | Restrict an inventory or choose the scan dimension. Scans default to `overworld`. Other choices are `nether` and `end`. |
+| `--limit <n>` | Display up to this many examples per dimension for each of issues, partial records and missing ranges. Defaults to 8. Use 0 for totals only. Maximum 64. |
+
+```sh
+crabgen inspect my-world --inventory --limit 0
+crabgen inspect my-world --scan --region -1 0 --dimension nether
+crabgen inspect my-world --scan --side 512 --center 16384 16384
+crabgen inspect my-world --scan --shape ellipse --radii 8c 5c --spawn --limit 4
+```
+
+**Partial** means an earlier recognized generation stage, often saved just
+outside a fully generated area. **Missing** means no terrain allocation.
+Examples group consecutive missing X coordinates at a fixed chunk Z.
+**Unresolved** includes unreadable occupied records and every selected
+slot under an unreadable terrain header. The four terrain counts add up
+to the number requested. Absence of optional entity and POI records is
+normal. **Orphaned** identifies ancillary records without terrain or an
+external payload without a matching reference.
+
+The diagnostic totals count findings, so one location may have several
+problems. Narrow a scan to a reported region for more detail. If an input
+is damaged or unsupported, preserve the original files and check your
+backups. No scan repairs, generates or removes chunks. See
+[inspection scope](../project/inspection.md) for validation limits.
+
+### Verify a full square
+
+For `verify`, select `--dimension overworld` (default), `--dimension nether`
 or `--dimension end`. Use the selected dimension's block coordinates. There
 is no portal scaling. Verification requires the corresponding vanilla
 generator settings and saved region files. A new Overworld-only CrabGen
@@ -322,8 +369,8 @@ It never regenerates or repairs missing chunks.
 
 | Exit code | Meaning | Stream |
 |---|---|---|
-| `0` | Requested report, help or version information printed successfully. | Standard output |
-| `1` | Save read or validation failure, seed mismatch, cache error, creation failure, incomplete batch or benchmark failure. | Standard error for preflight failures. A dispatched batch prints all outcomes on standard output. |
+| `0` | Requested report, help or version information printed successfully. Missing and partial terrain are normal `inspect` findings. | Standard output |
+| `1` | Save read or validation failure, corrupt, unsupported or orphaned scan records, seed mismatch, cache error, creation failure, incomplete batch or benchmark failure. | Standard error for preflight failures. Completed inspection reports and dispatched batch outcomes appear on standard output. |
 | `2` | Unknown command, missing or invalid arguments, or out-of-bounds planning selection. | Standard error |
 
 For example, `crabgen plan 0` exits with code 2 and prints

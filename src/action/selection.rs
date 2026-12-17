@@ -3,6 +3,7 @@
 //! Existing terrain counts describe the requested dimension only. The
 //! planner opens one region at a time and retains no chunk payloads.
 mod stopped;
+pub(super) use stopped::resolve;
 
 use super::{Cancellation, Error};
 use crate::{

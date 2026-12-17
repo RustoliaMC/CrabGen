@@ -14,7 +14,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub(super) fn resolve(
+pub(in crate::action) fn resolve(
     root: &Path,
     dimension: Dimension,
     anchor: Anchor,

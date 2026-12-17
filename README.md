@@ -6,7 +6,8 @@ the Rust CLI and [egui desktop](docs/user-guide/README.md#desktop-app)
 run without starting Minecraft or Java once the cache is ready.
 
 **Early development.** Use [inspect and verify](docs/user-guide/commands.md#inspect-and-verify)
-to check a stopped world. The [terrain benchmark](docs/user-guide/commands.md#benchmark)
+to check a stopped world. `inspect --inventory` counts existing stores and
+`inspect --scan` reports gaps and damaged records in a selection. The [terrain benchmark](docs/user-guide/commands.md#benchmark)
 generates carved terrain in memory using a prepared local cache.
 [Create](docs/user-guide/commands.md#create) and [Batch](docs/user-guide/commands.md#batch)
 are experimental. Batch generates multiple saves in one shared worker pool. Some

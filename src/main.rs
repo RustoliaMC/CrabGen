@@ -37,6 +37,7 @@ fn run(cli: Cli) -> Result<ExitCode, Box<dyn Error>> {
             );
         }
     }
+    let start = std::time::Instant::now();
     let mut next = Duration::from_secs(1);
     let report = request.run(&Cancellation::default(), |event| {
         if let Progress::Create(stage) = event {
@@ -44,6 +45,19 @@ fn run(cli: Cli) -> Result<ExitCode, Box<dyn Error>> {
         }
         if let Progress::Batch(index, state) = event {
             eprintln!("[{}] {state}", index + 1);
+        }
+        if let Progress::Inspection {
+            dimension,
+            regions,
+            full,
+            partial,
+        } = event
+            && start.elapsed() >= next
+        {
+            eprintln!(
+                "Inspecting {dimension}    {regions} files    {full} full    {partial} partial"
+            );
+            next = start.elapsed() + Duration::from_secs(1);
         }
         if let Progress::Benchmark(p) = event
             && p.elapsed >= next
@@ -59,6 +73,7 @@ fn run(cli: Cli) -> Result<ExitCode, Box<dyn Error>> {
     })?;
     println!("{report}");
     Ok(match report {
+        action::Report::Inspection(report) if report.has_errors() => ExitCode::FAILURE,
         action::Report::Batch(batch) if batch.saved() != batch.outcomes.len() => ExitCode::FAILURE,
         _ => ExitCode::SUCCESS,
     })

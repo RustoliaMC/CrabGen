@@ -133,7 +133,7 @@ fn batch_args(
     }
     Ok(())
 }
-fn arguments(request: &Request) -> Result<Vec<String>, &'static str> {
+pub(super) fn arguments(request: &Request) -> Result<Vec<String>, &'static str> {
     let mut args = vec!["crabgen".to_owned()];
     match request {
         Request::Selection(job) => crate::planning::arguments(job, &mut args)?,
@@ -171,6 +171,10 @@ fn arguments(request: &Request) -> Result<Vec<String>, &'static str> {
         }
         Request::Batch(batch) => batch_args(&mut args, batch)?,
         Request::Create(req) => create_args(&mut args, req)?,
+        Request::Inspection(job) => {
+            crate::inspection::arguments(job, &mut args);
+            args.extend(["--".into(), path(&job.world)?.to_owned()]);
+        }
         Request::Inspect(world) => {
             args.extend(["inspect".into(), "--".into(), path(world)?.to_owned()]);
         }

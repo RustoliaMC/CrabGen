@@ -158,6 +158,7 @@ pub(super) struct Form {
     pub mode: Mode,
     pub queue: crate::queue::Queue,
     pub planning: crate::planning::Planning,
+    pub inspection: crate::inspection::Inspection,
     pub side: String,
     pub x: String,
     pub z: String,
@@ -183,6 +184,7 @@ impl Default for Form {
             mode: Mode::Plan,
             queue: crate::queue::Queue::default(),
             planning: crate::planning::Planning::default(),
+            inspection: crate::inspection::Inspection::default(),
             side: "512".into(),
             x: "0".into(),
             z: "0".into(),
@@ -306,7 +308,7 @@ impl Form {
                     seeds,
                 }
             }
-            Mode::Inspect => Request::Inspect(self.world_path()?),
+            Mode::Inspect => self.inspection.request(self.world_path()?)?,
             Mode::Verify => Request::Verify {
                 world: self.world_path()?,
                 area: self.area()?,
