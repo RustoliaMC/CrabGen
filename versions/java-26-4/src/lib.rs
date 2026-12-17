@@ -21,6 +21,8 @@ pub mod placement;
 pub mod postprocess;
 pub mod spawn;
 pub mod starts;
+pub mod stronghold;
+pub mod structures;
 pub mod surface;
 pub mod templates;
 pub mod terrain;

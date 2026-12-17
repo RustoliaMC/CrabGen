@@ -30,9 +30,9 @@ offline on **Windows and Linux x86-64**. Server-specific exports are
 | Checking density values and saved biome IDs | [26.4 terrain tests](density-26.4.md) |
 | Comparing local fluid pockets and solid material rules | [Aquifers](aquifers.md) and [ore veins](veins.md) |
 | Generating in-memory terrain and computing heights | [Terrain pass](terrain-26.4.md) and [heightmaps](heightmaps.md) |
-| Choosing structure candidates and applying selected terrain adjustments | [Structure sets](placement.md), [start eligibility](starts.md), [stronghold rings](rings.md) and [density adjustments](beardifier.md) |
+| Choosing structure candidates and applying selected terrain adjustments | [Structure sets](placement.md), [start eligibility](starts.md), [stronghold rings](rings.md), [stronghold layout](stronghold.md) and [density adjustments](beardifier.md) |
 | Encoding partial section fields and postprocessing requests | [Terrain records](terrain-records.md) and [stock checkpoint continuation](proto.md) |
-| Diagnosing pieces and planning decoration steps | [Structure inputs](structure-inputs.md), [template transforms](templates.md), [pieces and references](pieces.md), [mineshaft networks](mineshafts.md), [jigsaw starts](jigsaw.md) and [decoration order and filters](decoration.md) |
+| Diagnosing pieces and planning decoration steps | [Fresh and saved structure inputs](structure-inputs.md), [template transforms](templates.md), [pieces and references](pieces.md), [mineshaft networks](mineshafts.md), [jigsaw starts](jigsaw.md) and [decoration order and filters](decoration.md) |
 | Computing initial sky and block light | [Overworld lighting](light.md) |
 | Applying configured features | [Ore placement](ores.md), [disks and springs](deposits.md), [ice and snow](freeze.md), [live neighborhoods](neighborhood.md) and [postprocessing](postprocess.md) |
 | Creating a new world's settings | [Fresh metadata](fresh-save.md) and [initial spawn](spawn.md) |

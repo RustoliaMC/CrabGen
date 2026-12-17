@@ -7,7 +7,7 @@ use crate::{
 };
 use crabgen_nbt::{Compound, Tag};
 
-/// Select the jigsaw terrain inputs for one absolute target chunk.
+/// Select the jigsaw and stronghold terrain inputs for one absolute target chunk.
 ///
 /// Supply the same halo as [`pieces::structures`]. Starts from other
 /// families are ignored. Visit structure names in deterministic key order,
@@ -33,7 +33,7 @@ pub fn beardifier(chunk: [i32; 2], neighboring: &[Generated]) -> Result<Beardifi
         let adjustment = match name.as_str() {
             "minecraft:trial_chambers" => Adjustment::Encapsulate,
             "minecraft:ancient_city" => Adjustment::BeardBox,
-            "minecraft:trail_ruins" => Adjustment::Bury,
+            "minecraft:trail_ruins" | "minecraft:stronghold" => Adjustment::Bury,
             "minecraft:pillager_outpost" => Adjustment::BeardThin,
             id if id.starts_with("minecraft:village_")
                 || id.starts_with("minecraft:abandoned_camp_") =>
@@ -56,7 +56,7 @@ pub fn beardifier(chunk: [i32; 2], neighboring: &[Generated]) -> Result<Beardifi
                 .find(|s| s.chunk() == pos && s.structure() == name)
                 .ok_or(Error::Field("start"))?;
             for child in source.children() {
-                inputs.add(child, adjustment)?;
+                inputs.add(child, adjustment, name == "minecraft:stronghold")?;
             }
         }
     }
@@ -71,7 +71,12 @@ struct Inputs {
 }
 
 impl Inputs {
-    fn add(&mut self, piece: &Compound, adjustment: Adjustment) -> Result<(), Error> {
+    fn add(
+        &mut self,
+        piece: &Compound,
+        adjustment: Adjustment,
+        stronghold: bool,
+    ) -> Result<(), Error> {
         let Some(Tag::IntArray(bb)) = piece.get("BB") else {
             return Err(Error::Field("BB"));
         };
@@ -79,6 +84,13 @@ impl Inputs {
             return Err(Error::Field("BB"));
         };
         if max_x < self.min[0] || x > self.max[0] || max_z < self.min[1] || z > self.max[1] {
+            return Ok(());
+        }
+        // Stronghold rooms use ordinary piece boxes, with the ground
+        // plane at the lower face and no connector junctions.
+        if stronghold {
+            self.pieces
+                .push(Rigid::new([x, y, z], [max_x, max_y, max_z], adjustment, 0)?);
             return Ok(());
         }
         let projection = piece
@@ -122,6 +134,22 @@ mod tests {
     use crabgen_nbt::TagType;
 
     #[test]
+    fn ordinary_buried_room_uses_its_floor_without_junctions() {
+        let mut inputs = Inputs {
+            min: [-12; 2],
+            max: [27; 2],
+            pieces: vec![],
+            junctions: vec![],
+        };
+        let piece = Compound::from([("BB".into(), Tag::IntArray(vec![-3, -15, -5, 4, 2, 5]))]);
+        inputs.add(&piece, Adjustment::Bury, true).unwrap();
+        assert_eq!(inputs.junctions, Vec::<[i32; 3]>::new());
+        let sampler = Beardifier::new(inputs.pieces, inputs.junctions);
+        assert_eq!(sampler.sample([0, -15, 0]).to_bits(), 1.0_f32.to_bits());
+        assert_eq!(sampler.sample([0, 2, 0]).to_bits(), 0.0_f32.to_bits());
+    }
+
+    #[test]
     fn inclusive_piece_window_but_strict_junction_edges() {
         let mut inputs = Inputs {
             min: [-12; 2],
@@ -151,7 +179,7 @@ mod tests {
                 Tag::List(TagType::Compound, Vec::from(junctions)),
             ),
         ]);
-        inputs.add(&piece, Adjustment::BeardThin).unwrap();
+        inputs.add(&piece, Adjustment::BeardThin, false).unwrap();
         assert_eq!(inputs.pieces.len(), 1);
         assert_eq!(inputs.junctions, [[-11, 10, 0], [26, 10, 0]]);
         piece.insert(
@@ -161,11 +189,11 @@ mod tests {
                 Tag::String("terrain_matching".into()),
             )])),
         );
-        inputs.add(&piece, Adjustment::BeardThin).unwrap();
+        inputs.add(&piece, Adjustment::BeardThin, false).unwrap();
         assert_eq!(inputs.pieces.len(), 1);
         assert_eq!(inputs.junctions.len(), 4);
         piece.insert("BB".into(), Tag::IntArray(vec![-13, 1, 0, -13, 33, 2]));
-        inputs.add(&piece, Adjustment::BeardThin).unwrap();
+        inputs.add(&piece, Adjustment::BeardThin, false).unwrap();
         assert_eq!(inputs.junctions.len(), 4);
     }
 }
