@@ -138,10 +138,10 @@ impl Rules {
                 0
             };
             cells.push(Cell {
-                partner_y,
                 info,
                 flags,
                 distance,
+                partner_y,
                 variants,
             });
         }
