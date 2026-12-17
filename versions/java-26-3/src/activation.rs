@@ -1,6 +1,6 @@
 //! Ordered postprocessing for fresh normal Overworld chunks.
 //!
-//! This planner handles confined source water and unchanged neighbor shapes.
+//! This planner handles confined water and lava sources and unchanged shapes.
 //! It never mutates its input. The owner either applies the entire plan once
 //! to the same revision or retains the original marks for later processing.
 //! [`Rules::transition`] can also plan bounded, interior bubble-column changes.
@@ -257,16 +257,23 @@ where
     fn visit(&mut self, pos: Pos) -> Result<(), Error> {
         let (id, state) = self.lookup(pos)?;
         self.trace.mark(pos);
-        if state.contains_source() {
+        if state.contains_water_source() || state == Cell::Lava {
             for face in SPREAD {
                 let neighbor = self.neighbor(add(pos, face))?;
-                if !(neighbor.sturdy() || neighbor.contains_source()) {
+                let same_source = if state == Cell::Lava {
+                    neighbor == Cell::Lava
+                } else {
+                    neighbor.contains_water_source()
+                };
+                if !neighbor.sturdy() && !same_source {
                     return Err(Error::Deferred(pos));
                 }
             }
         }
         match state {
             Cell::Source => self.bubble(pos, id),
+            // Confined default lava skips the water-only bubble check.
+            Cell::Lava => Ok(()),
             Cell::Mushroom => self.mushroom(pos, id),
             Cell::Other => Err(Error::Deferred(pos)),
             _ => self.shapes(pos, state),
@@ -287,7 +294,9 @@ where
         let above = add(pos, UP);
         match self.neighbor(above)? {
             Cell::Source => self.trace.write(above, water),
-            Cell::Other | Cell::Mushroom | Cell::Dragging => return Err(Error::Deferred(above)),
+            Cell::Other | Cell::Mushroom | Cell::Dragging | Cell::Lava => {
+                return Err(Error::Deferred(above));
+            }
             _ => {}
         }
         Ok(())

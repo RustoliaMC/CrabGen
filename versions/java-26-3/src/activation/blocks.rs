@@ -12,6 +12,7 @@ pub(super) enum Cell {
     Sand,
     Magma,
     Source,
+    Lava,
     Dragging,
     Mushroom,
     Grass { snowy: bool },
@@ -29,7 +30,7 @@ impl Cell {
         )
     }
 
-    pub(super) fn contains_source(self) -> bool {
+    pub(super) fn contains_water_source(self) -> bool {
         matches!(
             self,
             Self::Source | Self::Dragging | Self::Lichen { wet: true, .. }
@@ -43,6 +44,7 @@ impl Cell {
             "minecraft:brown_mushroom" | "minecraft:red_mushroom" => Self::Mushroom,
             "minecraft:magma_block" => Self::Magma,
             "minecraft:water" if state.is_default() => Self::Source,
+            "minecraft:lava" if state.is_default() => Self::Lava,
             "minecraft:glow_lichen" => lichen(state),
             "minecraft:ice" => Self::Ice,
             "minecraft:grass_block" => Self::Grass {
@@ -54,7 +56,6 @@ impl Cell {
             | "minecraft:deepslate"
             | "minecraft:tuff"
             | "minecraft:sandstone"
-            | "minecraft:deepslate_iron_ore"
             | "minecraft:diorite"
             | "minecraft:granite"
             | "minecraft:andesite"
@@ -65,7 +66,29 @@ impl Cell {
             | "minecraft:packed_ice"
             | "minecraft:blue_ice"
             | "minecraft:lapis_ore"
-            | "minecraft:copper_ore" => Self::Solid,
+            | "minecraft:copper_ore"
+            | "minecraft:diamond_ore"
+            | "minecraft:emerald_ore"
+            | "minecraft:gold_ore"
+            | "minecraft:redstone_ore"
+            | "minecraft:deepslate_coal_ore"
+            | "minecraft:deepslate_copper_ore"
+            | "minecraft:deepslate_diamond_ore"
+            | "minecraft:deepslate_emerald_ore"
+            | "minecraft:deepslate_gold_ore"
+            | "minecraft:deepslate_iron_ore"
+            | "minecraft:deepslate_lapis_ore"
+            | "minecraft:deepslate_redstone_ore"
+            | "minecraft:nether_gold_ore"
+            | "minecraft:nether_quartz_ore"
+            | "minecraft:moss_block"
+            | "minecraft:smooth_basalt"
+            | "minecraft:calcite"
+            | "minecraft:amethyst_block"
+            | "minecraft:budding_amethyst"
+            | "minecraft:sulfur"
+            | "minecraft:cinnabar"
+            | "minecraft:spruce_log" => Self::Solid,
             "minecraft:sand" => Self::Sand,
             _ => Self::Other,
         }

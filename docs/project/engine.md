@@ -138,7 +138,8 @@ snapshot. Commit the accepted additions and marker consumption together
 on the owner. Keep all requests intact if any transition is unsupported.
 This is separate from the fresh terrain worker and requires a stable
 one-block border around the target. Use `Rules::plan` for queue-only
-changes. [`Rules::transition`](activation-bubble-26.3.md#rust-transition)
+changes, including [wet lichen](wet-26.3.md) and
+[confined lava](supports-26.3.md). [`Rules::transition`](activation-bubble-26.3.md#rust-transition)
 also computes interior water-to-bubble replacements on a private copy.
 
 ## Verification

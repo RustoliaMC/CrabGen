@@ -174,8 +174,9 @@ Revalidate ownership and input revisions before applying the plan and
 clearing the original lists together. An error or stale snapshot leaves
 the lists and queues unchanged. Hosts must still arrange later simulation.
 
-The queue-only planner can resolve unchanged shapes and confined source water when
-all required conditions can be established. It defers unknown callbacks,
+The queue-only planner can resolve unchanged shapes, [wet lichen and
+snow](wet-26.3.md), confined source water and [confined source lava](supports-26.3.md).
+It checks each fluid against neighbors containing that same fluid. It defers unknown callbacks,
 unsupported attachments, possible flow and real bubble-column changes.
 A plan only describes these postprocessing events. It does not advance
 chunk status or run the scheduled ticks. The separate
@@ -185,7 +186,7 @@ cover an interior downward bubble column.
 ```powershell
 $env:CRABGEN_DATA_263 = (Resolve-Path test/runs/data-dev/26.3).Path
 $env:CRABGEN_ACTIVATION_263 = (Resolve-Path test/runs/live263/activation).Path
-cargo test --locked --release -p crabgen-java-26-3 --lib activation:: -- --include-ignored
+cargo test --locked --release -p crabgen-java-26-3 --lib activation::tests::stock_activation -- --ignored
 ```
 
 The [Rust replay](../../versions/java-26-3/src/activation/tests.rs)

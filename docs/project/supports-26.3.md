@@ -102,3 +102,20 @@ completed plan or final queue in this format.
 An open face requires further stock decisions. It does not prove a
 particular replacement. In all 27 cases the caller must preserve the
 original marks, states and queues until it can evaluate the full path.
+
+## Check the Rust planner
+
+Once the files exist, point the test at the verified registry and traces.
+
+```powershell
+$env:CRABGEN_DATA_263 = (Resolve-Path test/runs/data-dev/26.3).Path
+$env:CRABGEN_SUPPORTS_263 = (Resolve-Path test/runs/live263/supports).Path
+cargo test --locked --release -p crabgen-java-26-3 --lib stock_supports_and_lava -- --ignored
+```
+
+The [Rust replay](../../versions/java-26-3/src/activation/tests/supports.rs)
+matched both positive traces including the 180 water additions and empty
+lava queues. The 27 rejected cases stopped at the same read as the probe.
+A missing cell returns `Missing`, while an open face or flowing center
+returns `Deferred`. The planner keeps water and lava confinement separate.
+Use the [square comparison](square-26.3.md) for generated neighborhoods.
