@@ -19,6 +19,14 @@ class LiveStructureTest(unittest.TestCase):
         self.assertEqual(len(neighborhood(targets + [(1025, 1024)], 9)), 19 * 20)
         self.assertEqual(requests("trial"), [(12345, 1022, 1029), (12345, 1022, 1030)])
 
+    def test_mines_and_ocean_ruins_are_single_owner_queries(self):
+        self.assertEqual(requests("mine"), [(12345, 1029, 1017)])
+        self.assertEqual(requests("mesa"), [(12345, 1695175, -480231)])
+        self.assertEqual(requests("rejected"), [(0, -480707, -146474)])
+        self.assertEqual(requests("cold"), [(12345, 1021, 1020)])
+        self.assertEqual(requests("warm"), [(0, -797358, 645129)])
+        self.assertEqual(requests("cluster"), [(0, -142893, -646675)])
+
     def test_signed_packing_and_rehash(self):
         self.assertEqual(packed((-1, -1)), -1)
         self.assertEqual(packed((0, -1)), -(1 << 32))

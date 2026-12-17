@@ -1,4 +1,4 @@
-//! Initial 26.4 mineshaft child compounds. Postprocessing can change flags.
+//! Initial mineshaft child compounds. Postprocessing can change flags.
 
 use super::{
     Bounds, Kind, Network,
