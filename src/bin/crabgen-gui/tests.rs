@@ -86,11 +86,34 @@ fn all_screens_fit_supported_widths() {
         for mode in Mode::ALL {
             app.form.mode = mode;
             frame(&ctx, &mut app, vec![], width);
-            let out = frame(&ctx, &mut app, vec![], width);
+            let mut out = frame(&ctx, &mut app, vec![], width);
             for label in [mode.submit(), "Copy command"] {
+                // On a narrow screen the cards are stacked in a vertical
+                // scroll area. Verify the control can actually be reached.
+                for _ in 0..10 {
+                    if out.shapes.iter().any(|item| matches!(&item.shape,
+                        Shape::Text(t) if t.galley.text() == label && (190.0..1320.0).contains(&t.pos.y))) {
+                        break;
+                    }
+                    out = frame(
+                        &ctx,
+                        &mut app,
+                        vec![
+                            Event::PointerMoved(Pos2::new(width * 0.5, 700.0)),
+                            Event::MouseWheel {
+                                unit: egui::MouseWheelUnit::Point,
+                                phase: egui::TouchPhase::Move,
+                                source: egui::MouseWheelSource::Trackpad,
+                                delta: vec2(0.0, -180.0),
+                                modifiers: egui::Modifiers::NONE,
+                            },
+                        ],
+                        width,
+                    );
+                }
                 let pos = locate(&out, label);
                 assert!(
-                    pos.x > 0.0 && pos.x < width && pos.y > 0.0,
+                    pos.x > 0.0 && pos.x < width && (190.0..1330.0).contains(&pos.y),
                     "{mode:?}: {label} at {pos:?}"
                 );
             }
