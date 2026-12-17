@@ -9,6 +9,7 @@ pub mod density;
 pub mod extensions;
 pub mod heightmaps;
 pub mod material;
+pub mod pieces;
 pub mod placement;
 pub mod starts;
 pub mod surface;
