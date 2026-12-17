@@ -3,6 +3,7 @@
 //! The caller owns the coordinator thread and decides how to present results.
 //! A request contains only resolved seeds. Replaying it never draws new seeds.
 
+pub mod inspection;
 pub mod selection;
 
 use crate::{
@@ -63,6 +64,8 @@ pub enum Request {
     },
     /// Inspect metadata in a stopped world.
     Inspect(PathBuf),
+    /// Read-only inventory or selection scan of stopped world records.
+    Inspection(inspection::Request),
     /// Validate selected records against a 26.4 dimension profile.
     Verify {
         /// Requested block area.
@@ -91,6 +94,17 @@ pub enum Progress {
     Batch(usize, create::batch::State),
     /// Aggregate in-memory terrain progress.
     Benchmark(benchmark::Progress),
+    /// Read-only scan of a dimension in a stopped save.
+    Inspection {
+        /// Dimension currently being inspected.
+        dimension: Dimension,
+        /// Relevant files encountered so far.
+        regions: u64,
+        /// Structurally valid full terrain chunks.
+        full: u64,
+        /// Recognized earlier generation stages.
+        partial: u64,
+    },
     /// Read-only verification of required terrain slots.
     Verify {
         /// Full terrain records read and validated so far.
@@ -122,6 +136,8 @@ pub enum Report {
     Benchmark(Vec<i64>, benchmark::Report),
     /// Metadata of the stopped world.
     Inspect(WorldSettings),
+    /// Metadata, record totals and limited diagnostics.
+    Inspection(Box<inspection::Report>),
     /// Counts of successfully validated records.
     Verify(Dimension, save::Coverage),
     /// Supported game profiles in this build.
@@ -149,6 +165,9 @@ pub enum Error {
     /// Invalid or unreadable world.
     #[error(transparent)]
     Save(#[from] save::SaveError),
+    /// Detailed read-only inspection could not finish.
+    #[error(transparent)]
+    Inspection(#[from] save::inspect::Error),
     /// User stopped the operation.
     #[error("Operation cancelled")]
     Cancelled,
@@ -218,6 +237,12 @@ impl Request {
                 };
             }
             Self::Inspect(world) => Report::Inspect(save::inspect(&world)?.settings),
+            Self::Inspection(request) => match request.run(stop, publish) {
+                Err(Error::Inspection(save::inspect::Error::Cancelled)) => {
+                    return Err(Error::Cancelled);
+                }
+                result => Report::Inspection(Box::new(result?)),
+            },
             Self::Verify {
                 area,
                 world,
@@ -297,6 +322,7 @@ impl fmt::Display for Report {
                 }
             }
             Self::Selection(report) => report.fmt(f)?,
+            Self::Inspection(report) => report.fmt(f)?,
             Self::Benchmark(seeds, report) => format_benchmark(f, seeds, report)?,
             Self::Created(report) => report.fmt(f)?,
             Self::Batch(report) => report.fmt(f)?,

@@ -1,5 +1,6 @@
 //! Bounded compatibility scan. Traverse existing files to avoid walking
 //! millions of empty regions for a large selection.
+mod ancillary;
 use super::{ChunkPos, Coverage, Error, RecordError, Session, Status, lock};
 use crate::{
     action::Cancellation,
@@ -186,7 +187,7 @@ fn sidecar_name(pos: ChunkPos) -> String {
     format!("c.{}.{}.mcc", pos.x, pos.z)
 }
 
-fn sidecar(path: &Path, area: &Selection) -> Result<(), Error> {
+pub(crate) fn parse_sidecar(path: &Path) -> Result<ChunkPos, Error> {
     let invalid = || Error::unsupported(path, "Expected a canonical c.<x>.<z>.mcc sidecar");
     let (x, z) = path
         .file_stem()
@@ -201,6 +202,11 @@ fn sidecar(path: &Path, area: &Selection) -> Result<(), Error> {
     if path.file_name().and_then(|n| n.to_str()) != Some(sidecar_name(pos).as_str()) {
         return Err(invalid());
     }
+    Ok(pos)
+}
+
+fn sidecar(path: &Path, area: &Selection) -> Result<(), Error> {
+    let pos = parse_sidecar(path)?;
     if area.contains(pos) {
         let file = open(&path.with_file_name(pos.region().file_name()))?;
         validate_sidecar(path, file.as_ref(), pos)?;
@@ -249,8 +255,10 @@ pub(crate) fn read(
         Err(RecordError::Incomplete(status)) if known(&status) => Status::Partial(status),
         Err(source) => return Err(error(source)),
     };
-    if store == Store::Terrain {
-        compatible(path, pos, &document.root)?;
+    match store {
+        Store::Terrain => compatible(path, pos, &document.root)?,
+        Store::Entities => ancillary::entities(&document.root).map_err(error)?,
+        Store::Poi => ancillary::points(&document.root, pos, dimension).map_err(error)?,
     }
     Ok(status)
 }

@@ -22,11 +22,19 @@ pub(super) struct PlanArgs {
     #[arg(value_name = "SIDE")]
     length: Option<String>,
     /// Block X at the center. Supply both coordinates or neither.
-    #[arg(allow_negative_numbers = true, requires_all = ["length", "center_z"])]
+    #[arg(allow_negative_numbers = true, requires_all = ["length", "center_z"], conflicts_with_all=["center","spawn"])]
     center_x: Option<i32>,
     /// Block Z at the center. Defaults to the origin.
     #[arg(allow_negative_numbers = true, requires = "center_x")]
     center_z: Option<i32>,
+    #[command(flatten)]
+    area: AreaArgs,
+    #[command(flatten)]
+    profile: ProfileArgs,
+}
+
+#[derive(Debug, Args, Default, PartialEq, Eq)]
+pub(super) struct AreaArgs {
     /// Square (default), rectangle, circle, ellipse, triangle, diamond, pentagon, hexagon or star.
     #[arg(long)]
     shape: Option<Shape>,
@@ -51,14 +59,14 @@ pub(super) struct PlanArgs {
     /// Full Z extent of a rectangle or ellipse.
     #[arg(long, requires = "width", value_parser = parse_size)]
     depth: Option<u32>,
-    /// Explicit block center for a named size or positional side.
+    /// Explicit block center for the selected size.
     #[arg(
         long,
         num_args = 2,
         value_names = ["X", "Z"],
         allow_negative_numbers = true,
         action = clap::ArgAction::Set,
-        conflicts_with_all = ["center_x", "corners", "spawn", "border"]
+        conflicts_with_all = ["corners", "spawn", "border"]
     )]
     center: Option<Vec<i32>>,
     /// Opposite inclusive blocks in either order.
@@ -71,7 +79,7 @@ pub(super) struct PlanArgs {
     )]
     corners: Option<Vec<i32>>,
     /// Use the stopped world's saved spawn as the center.
-    #[arg(long, requires = "world", conflicts_with_all = ["center_x", "corners", "border"])]
+    #[arg(long, requires = "world", conflicts_with_all = ["corners", "border"])]
     spawn: bool,
     /// Use the selected dimension's stationary border as the framing box.
     #[arg(long, requires = "world")]
@@ -82,8 +90,6 @@ pub(super) struct PlanArgs {
     /// Shrink each edge by this distance.
     #[arg(long, value_parser = parse_size)]
     contract: Option<u32>,
-    #[command(flatten)]
-    profile: ProfileArgs,
 }
 
 #[derive(Debug, Args)]
@@ -137,8 +143,12 @@ impl ProfileArgs {
     }
 }
 
-impl PlanArgs {
-    fn anchor(&self) -> Result<Anchor, Box<dyn Error>> {
+impl AreaArgs {
+    pub(super) fn anchor(
+        &self,
+        length: Option<&str>,
+        default_center: [i32; 2],
+    ) -> Result<Anchor, Box<dyn Error>> {
         let shape = self.shape.unwrap_or_default();
         if self.border {
             return Ok(Anchor::Border(shape));
@@ -146,7 +156,7 @@ impl PlanArgs {
         if let Some(&[x, z, x1, z1]) = self.corners.as_deref() {
             return Ok(Anchor::Area(Selection::corners(shape, [x, z], [x1, z1])?));
         }
-        let size = if let Some(length) = &self.length {
+        let size = if let Some(length) = length {
             Size::Side(parse_size(length)?)
         } else if let Some(side) = self.side {
             Size::Side(side)
@@ -164,19 +174,28 @@ impl PlanArgs {
         }
         let center = match self.center.as_deref() {
             Some(&[x, z]) => [x, z],
-            None => [self.center_x.unwrap_or(0), self.center_z.unwrap_or(0)],
+            None => default_center,
             Some(_) => return Err("Expected center X and Z".into()),
         };
         Ok(Anchor::Area(Selection::centered(shape, center, size)?))
     }
 
-    pub(super) fn request(self) -> Result<Request, Box<dyn Error>> {
-        let anchor = self.anchor()?;
-        let adjustment = match (self.expand, self.contract) {
+    pub(super) fn adjustment(&self) -> Adjustment {
+        match (self.expand, self.contract) {
             (Some(n), _) => Adjustment::Expand(n),
             (_, Some(n)) => Adjustment::Contract(n),
             _ => Adjustment::None,
-        };
+        }
+    }
+}
+
+impl PlanArgs {
+    pub(super) fn request(self) -> Result<Request, Box<dyn Error>> {
+        let anchor = self.area.anchor(
+            self.length.as_deref(),
+            [self.center_x.unwrap_or(0), self.center_z.unwrap_or(0)],
+        )?;
+        let adjustment = self.area.adjustment();
         if let Some(path) = self.profile.world {
             return Ok(Request::Selection(SelectionRequest::Existing {
                 path,
@@ -192,8 +211,8 @@ impl PlanArgs {
         let world = self.profile.settings()?;
         // Preserve existing square output for scripts using positional
         // numeric arguments, including the seeded plan replay.
-        if self.shape.is_none()
-            && self.center.is_none()
+        if self.area.shape.is_none()
+            && self.area.center.is_none()
             && adjustment == Adjustment::None
             && self
                 .length

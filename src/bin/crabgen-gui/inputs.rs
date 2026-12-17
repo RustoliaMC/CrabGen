@@ -234,6 +234,9 @@ fn benchmark(ui: &mut Ui, form: &mut Form) {
 fn world(ui: &mut Ui, form: &mut Form) {
     theme::title(ui, "Stopped world");
     folder(ui, "Folder containing level.dat", &mut form.world);
+    if form.mode == Mode::Inspect {
+        form.inspection.fields(ui);
+    }
     if form.mode == Mode::Verify {
         ui.label("Expected seed");
         ui.add(

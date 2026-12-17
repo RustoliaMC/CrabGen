@@ -197,14 +197,26 @@ crabgen benchmark 512 0 0 --data=test/runs/data-dev/26.4 --threads 4 --seed 1234
 
 ### Check a world or list versions
 
-Stop the game or server. In **Inspect**, use **Browse** to choose the
-directory containing `level.dat`, then **Inspect world**. Choose
-**Use settings in Verify** to fill the world path, expected seed, preset and
-structures flag. Choose **Dimension**, set the square in that dimension's blocks and click **Verify chunks**. You can also
-enter the expected settings directly on the **Verify** tab. Both actions
-are read-only. See [inspect and verify](commands.md#inspect-and-verify)
-for their scope. **Versions** → **List versions** runs the equivalent of
-`crabgen versions`.
+Stop the game or server. On **Inspect**, use **Browse** to choose the
+folder containing `level.dat`. Pick the kind of check and click **Inspect world**.
+
+| Check | What to choose |
+|---|---|
+| **Metadata** | The default. Read only the version, seed, preset and structure setting. |
+| **Inventory** | Scan all saved records in all dimensions or clear **All dimensions** and pick one. |
+| **Region** | Read a 32 × 32 chunk region. For `r.-1.0.mca`, enter −1 and 0. |
+| **Selection** | Use the same shapes, sizes and anchors as **Plan** to check all three stores in one dimension. |
+
+For scans, **Examples per group** controls how many problems, partial chunks
+and missing ranges to display. Choose 0 for totals only. **Copy command**
+reproduces the request in the CLI. The scan can be cancelled at any time.
+
+Choose **Use settings in Verify** to transfer the expected settings. A
+single-dimension report also supplies the dimension, and square scans
+supply the corresponding side and center. Check the selected square
+before clicking **Verify chunks**. See [inspect and verify](commands.md#inspect-and-verify)
+for how to read the results. Both tools are read-only.
+**Versions** → **List versions** runs the equivalent of `crabgen versions`.
 
 ## Measure terrain generation
 
@@ -216,10 +228,17 @@ worlds. The benchmark discards each chunk after calculating its checksum.
 ## Check a stopped world
 
 Run `cargo run --locked -- inspect "path/to/world"` to see the saved seed and
-settings. Then use [verify](commands.md#inspect-and-verify) to check a square
-of completed chunks. These commands currently support the vanilla Java 26.4
-world format with four [stock Overworld presets](commands.md#create).
-Verification can read existing Overworld, Nether and End chunks.
+settings. For a region inventory or a closer look at a selection, run
+
+```sh
+crabgen inspect "path/to/world" --inventory --dimension overworld
+crabgen inspect "path/to/world" --scan --shape circle --radius 10c --spawn
+```
+
+Use [verify](commands.md#inspect-and-verify) when every chunk in a square
+must be complete. These commands support the vanilla Java 26.4 world
+format with four [stock Overworld presets](commands.md#create). They read
+existing Overworld, Nether and End chunks without starting Minecraft.
 
 ## Command reference
 

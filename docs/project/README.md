@@ -59,6 +59,7 @@ offline on **Windows and Linux x86-64**. Server-specific exports are
 | [Group transactions](journal.md) | Coordinate recoverable edits to one region across terrain, entities, POIs and sidecars. |
 | [Difficulty and structure residents](difficulty.md) | Apply fresh local difficulty during monument and template placement, including Nether bastions and [mounted zombies](riders.md). |
 | [Stopped-save sessions](session.md) | Validate the 26.4 writer profile and exclude overlapping Java and Rust writers. |
+| [Read-only inspection](inspection.md) | Inventory saved stores, classify selected terrain and report corrupt, unsupported and orphaned records. |
 | [Save reader](../../src/save.rs) | Read stock save metadata, check sections and [decode palettes](../../src/palette.rs). |
 | [NBT](../../crates/crabgen-nbt/README.md) | Read and write bounded binary data and compressed world metadata. |
 | [Anvil](../../crates/crabgen-anvil/README.md) | Validate and create regions, read payloads, edit or compact individual regions and recover interrupted edits. |

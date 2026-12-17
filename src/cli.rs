@@ -1,5 +1,7 @@
 //! Command-line interface for the `CrabGen` library.
 
+#[path = "cli/inspection.rs"]
+mod inspection;
 #[path = "cli/selection.rs"]
 mod selection;
 #[path = "cli/settings.rs"]
@@ -46,11 +48,11 @@ enum Command {
         after_help = "Excludes structures, decoration, lighting, entities and saving.\nExample: crabgen benchmark 512 16384 16384 --seed 12345 --data test/runs/data-dev/26.4 --threads 4"
     )]
     Benchmark(BenchmarkArgs),
-    /// Read the metadata of a stopped vanilla 26.4 save.
-    Inspect {
-        /// Directory containing level.dat.
-        world: PathBuf,
-    },
+    /// Read stopped 26.4 metadata, inventory stores or scan a selection.
+    #[command(
+        after_help = "Examples:\n  crabgen inspect world\n  crabgen inspect world --inventory --dimension nether\n  crabgen inspect world --scan --region -1 0\n  crabgen inspect world --scan --shape circle --radius 10c --spawn"
+    )]
+    Inspect(Box<inspection::InspectArgs>),
     /// Check a square of saved records without writing.
     Verify {
         /// Stopped vanilla 26.4 world directory.
@@ -274,7 +276,7 @@ impl Cli {
                     threads: args.threads,
                 }
             }
-            Command::Inspect { world } => Request::Inspect(world),
+            Command::Inspect(args) => args.request()?,
             Command::Verify {
                 world,
                 square,

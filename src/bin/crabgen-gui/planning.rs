@@ -85,7 +85,14 @@ impl Planning {
         })
     }
 
-    fn resolve(&self) -> Result<(Anchor, Adjustment), String> {
+    pub(super) fn stopped() -> Self {
+        Self {
+            saved: true,
+            ..Self::default()
+        }
+    }
+
+    pub(super) fn resolve(&self) -> Result<(Anchor, Adjustment), String> {
         let shape = self.shape;
         let adjustment = match self.resize {
             Resize::None => Adjustment::None,
@@ -243,6 +250,15 @@ pub(super) fn fields(ui: &mut Ui, form: &mut Form) -> bool {
         inputs::folder(ui, "World folder", &mut form.world);
         inputs::dimension(ui, &mut form.dimension);
     }
+    shape_fields(ui, p);
+    if !p.saved {
+        ui.separator();
+        inputs::plan(ui, form);
+    }
+    true
+}
+
+pub(super) fn shape_fields(ui: &mut Ui, p: &mut Planning) {
     anchor_fields(ui, p);
     ui.columns(2, |cols| {
         choices(
@@ -263,11 +279,6 @@ pub(super) fn fields(ui: &mut Ui, form: &mut Form) -> bool {
         ui,
         "Coordinates use blocks. Sizes accept 10k for 10,000 blocks or 32c for 32 chunks.",
     );
-    if !p.saved {
-        ui.separator();
-        inputs::plan(ui, form);
-    }
-    true
 }
 
 pub(super) fn coverage(ui: &mut Ui, form: &Form) {
@@ -360,24 +371,28 @@ pub(super) fn arguments(job: &Job, args: &mut Vec<String>) -> Result<(), &'stati
                 "--dimension".into(),
                 dimension.to_string(),
             ]);
-            match anchor {
-                Anchor::Area(area) => area_args(args, *area),
-                Anchor::Spawn { shape, size } => {
-                    args.extend(["--shape".into(), shape.to_string(), "--spawn".into()]);
-                    extent(args, *size);
-                }
-                Anchor::Border(shape) => {
-                    args.extend(["--shape".into(), shape.to_string(), "--border".into()]);
-                }
-            }
-            match adjustment {
-                Adjustment::Expand(n) => args.extend(["--expand".into(), n.to_string()]),
-                Adjustment::Contract(n) => args.extend(["--contract".into(), n.to_string()]),
-                Adjustment::None => (),
-            }
+            anchor_args(args, anchor, *adjustment);
         }
     }
     Ok(())
+}
+
+pub(super) fn anchor_args(args: &mut Vec<String>, anchor: &Anchor, adjustment: Adjustment) {
+    match anchor {
+        Anchor::Area(area) => area_args(args, *area),
+        Anchor::Spawn { shape, size } => {
+            args.extend(["--shape".into(), shape.to_string(), "--spawn".into()]);
+            extent(args, *size);
+        }
+        Anchor::Border(shape) => {
+            args.extend(["--shape".into(), shape.to_string(), "--border".into()]);
+        }
+    }
+    match adjustment {
+        Adjustment::Expand(n) => args.extend(["--expand".into(), n.to_string()]),
+        Adjustment::Contract(n) => args.extend(["--contract".into(), n.to_string()]),
+        Adjustment::None => (),
+    }
 }
 
 #[cfg(test)]
