@@ -57,6 +57,8 @@ offline on **Windows and Linux x86-64**. Server-specific exports are
 | [Rust library](../../src/lib.rs) | Validate square bounds, convert blocks to inclusive chunk ranges and count intersecting chunks. |
 | [Game profiles](../../src/profile.rs) | Bind coverage to a dimension, version and resolved vanilla seed and settings. |
 | [CLI](../user-guide/commands.md) and [egui](../../src/bin/crabgen-gui/main.rs) | Plan nine shapes, create individual saves or [concurrent batches](scheduler.md#concurrent-world-creation), list versions, benchmark terrain, inspect metadata and verify records. |
+| [Fresh generation record spool](spool.md) | Stage and resume a deterministic record stream and verify the packed stores. |
+| [Bounded fresh generation](streaming.md) | Inspect placement order, working memory and when a chunk is ready to save. |
 | [Chunk dependencies](chunk-dependencies.md) | Inspect stages and saved records for a direct full request and a forced ticket. |
 | [Inherited settings](inheritance.md) | Read and fingerprint saved options and the active dimension’s clock-adjusted difficulty. |
 | [Expanding a stopped world](expansion.md) | Inherit inputs and fill missing terrain after approval. Check supported partial transitions and repeat behavior. |

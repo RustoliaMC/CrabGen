@@ -4,11 +4,10 @@
 //! growing row mask represents a union of Chebyshev neighborhoods. A
 //! cell joins the strongest layer it reaches, including concave corners.
 
-use super::{Cancellation, ChunkPlan, Error, Grid, LIMIT, Phase, check};
+use super::{Cancellation, ChunkPlan, Error, Grid, Phase, check};
 use crabgen_java_26_4::light::Status;
 
-const RANGE: i32 = 11;
-const _: () = assert!(LIMIT + RANGE * 2 <= 64);
+pub(super) const RANGE: i32 = 11;
 type Position = [i32; 2];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,6 +23,17 @@ pub(super) struct Footprint {
     centers: Vec<Position>,
 }
 
+fn row_positions(mut mask: u64, left: i32, z: i32) -> impl Iterator<Item = Position> {
+    std::iter::from_fn(move || {
+        if mask == 0 {
+            return None;
+        }
+        let x = left + mask.trailing_zeros().cast_signed();
+        mask &= mask - 1;
+        Some([x, z])
+    })
+}
+
 impl Footprint {
     // Checked by Grid::new before constructing this bounded footprint.
     pub(super) fn new(plan: &ChunkPlan) -> Result<Self, Error> {
@@ -31,10 +41,16 @@ impl Footprint {
         let top = *plan.z().start() - RANGE;
         let height =
             usize::try_from(*plan.z().end() + RANGE - top + 1).map_err(|_| Error::Bounds)?;
-        let mut rows = vec![0_u64; height];
+        let width =
+            usize::try_from(*plan.x().end() + RANGE - left + 1).map_err(|_| Error::Bounds)?;
+        // One zero word on each side and one zero row above and below.
+        // Nothing reaches the padding in the eleven expansion steps.
+        let stride = width.div_ceil(64) + 2;
+        let mut rows = vec![0_u64; stride * (height + 2)];
         for pos in plan.regions().flat_map(|mask| mask.chunks()) {
+            let x = usize::try_from(pos.x - left).map_err(|_| Error::Bounds)?;
             let z = usize::try_from(pos.z - top).map_err(|_| Error::Bounds)?;
-            rows[z] |= 1 << (pos.x - left);
+            rows[(z + 1) * stride + 1 + x / 64] |= 1 << (x % 64);
         }
         let mut support = Vec::new();
         let mut centers = Vec::new();
@@ -46,23 +62,23 @@ impl Footprint {
                 3 => Dependency::NoiseBiomes,
                 _ => Dependency::StructureStarts,
             };
-            for (z, &current) in rows.iter().enumerate() {
-                let vertical = current
-                    | rows[z.saturating_sub(1)]
-                    | rows.get(z + 1).copied().unwrap_or_default();
-                next[z] = vertical | vertical << 1 | vertical >> 1;
-                let mut added = next[z] & !current;
+            for z in 0..height {
                 let coordinate = top + i32::try_from(z).map_err(|_| Error::Bounds)?;
-                while added != 0 {
-                    let x = left + added.trailing_zeros().cast_signed();
-                    support.push(([x, coordinate], stage));
-                    added &= added - 1;
-                }
-                if distance == 1 {
-                    let mut mask = next[z];
-                    while mask != 0 {
-                        centers.push([left + mask.trailing_zeros().cast_signed(), coordinate]);
-                        mask &= mask - 1;
+                for word in 0..stride - 2 {
+                    let i = (z + 1) * stride + word + 1;
+                    let vertical =
+                        |index: usize| rows[index - stride] | rows[index] | rows[index + stride];
+                    let bits = vertical(i);
+                    next[i] = bits
+                        | bits << 1
+                        | bits >> 1
+                        | vertical(i - 1) >> 63
+                        | vertical(i + 1) << 63;
+                    let x = left + i32::try_from(word * 64).map_err(|_| Error::Bounds)?;
+                    let positions = |mask| row_positions(mask, x, coordinate);
+                    support.extend(positions(next[i] & !rows[i]).map(|at| (at, stage)));
+                    if distance == 1 {
+                        centers.extend(positions(next[i]));
                     }
                 }
             }
