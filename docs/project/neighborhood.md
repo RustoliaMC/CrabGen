@@ -402,3 +402,59 @@ an int block count precedes block tick
 records, each an unsigned default state short and five ints for X, Y, Z,
 delay and priority. An int fluid count precedes the
 tick records, each a lava flag and five ints for X, Y, Z, delay and priority.
+
+## Normal Overworld feature coverage
+
+The [dispatcher](../../versions/java-26-4/src/neighborhood/dispatch.rs)
+binds all 197 placed biome features to 148 distinct configured roots in
+the verified 26.4 normal Overworld. Including settlement and ancient city
+pools, the [branch graph](branches.md) has 306 configured nodes, 189
+nested placements and 243 terminals. The inventory test checks the
+handler for every terminal, including named features that can also
+appear as roots. The no-op branch in the coral overlay returns true
+without writing or advancing the stream.
+
+The coverage includes [coral shapes](corals.md), [desert wells](scattered-blocks.md),
+[fossils](fossils.md), [trees and bamboo](trees.md), [sculk](multiface.md#sculk-patches)
+and [surface outcrops](../../versions/java-26-4/src/outcrops.rs).
+This is a routing check. A handler can still fail or produce a different
+result on a particular input. Keep comparing [stopped saves](decorated.md)
+and record the first uncaught case.
+
+### Reproduce forest rock and ice spike placement
+
+With the [verified reports](version-data.md) and a stock pilot trial
+available, run the following in PowerShell from the repository root.
+
+```powershell
+$ref = (Resolve-Path test/runs/pilot/02-frozen).Path
+$cp = (Get-ChildItem "$ref/versions","$ref/libraries" -Recurse -Filter *.jar).FullName -join [IO.Path]::PathSeparator
+$run = New-Item -ItemType Directory -Path "test/runs/outcrop-dev/$(New-Guid)"
+& "$env:JAVA_HOME/bin/javac" -J-XX:ActiveProcessorCount=3 -proc:none -cp $cp -d $run.FullName test/vanilla/TerrainVectors.java test/vanilla/DecorationVectors.java test/vanilla/OutcropVectors.java
+if ($LASTEXITCODE) { throw "Probe compilation failed" }
+Push-Location $run.FullName
+try {
+    & "$env:JAVA_HOME/bin/java" -XX:ActiveProcessorCount=3 -Xmx2G -cp ".;$cp" OutcropVectors outcrops.txt
+    if ($LASTEXITCODE) { throw "Outcrop probe failed" }
+} finally {
+    Pop-Location
+}
+$env:CRABGEN_DATA = (Resolve-Path test/runs/data-dev/26.4).Path
+$env:CRABGEN_OUTCROPS = Join-Path $run.FullName outcrops.txt
+cargo test --release --locked -p crabgen-java-26-4 --lib -j 3 -- --include-ignored outcrops:: overworld_dispatch_inventory
+```
+
+The [stock probe](../../test/vanilla/OutcropVectors.java) checks six
+ground types, including obstructed grass, packed ice and open air.
+It varies build limits and the Y = 50 cutoff of the descending ice
+columns. A forest rock descends until a matching substrate lies below
+it. Each of three lobes consumes six bounded draws, including the
+last center displacement. An ice spike stops at the first non-air
+block and requires snow. Its upper and mirrored writes share one
+edge draw. Replay checks success, ordered in-height writes, draw
+counts and the next long.
+
+| Configured feature | Attempts | Successes | Writes | Draws |
+| --- | ---: | ---: | ---: | ---: |
+| Forest rock | 768 | 464 | 7,045 | 8,352 |
+| Ice spike | 768 | 384 | 112,033 | 39,692 |

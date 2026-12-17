@@ -242,7 +242,7 @@ fn replay(file: &str) -> ([usize; 7], usize) {
     let blocks = BlockRegistry::load(&data).unwrap();
     let modifiers = decoration::Modifiers::with_blocks(&data, &blocks).unwrap();
     let graph = Branches::load(&data, &blocks, &modifiers).unwrap();
-    let graph = if matches!(file, "birch.txt" | "pale.txt") {
+    let graph = if matches!(file, "birch.txt" | "pale.txt" | "settlement.txt") {
         graph.with_settlement_placements(&data, &blocks).unwrap()
     } else {
         graph
@@ -287,6 +287,15 @@ fn stock_azalea() {
 #[ignore = "requires CRABGEN_DATA and CRABGEN_TREES from TreeVectors.java birch"]
 fn stock_settlement_birch() {
     assert_eq!(replay("birch.txt"), ([36, 28, 3286, 3123, 17, 0, 0], 1));
+}
+
+#[test]
+#[ignore = "requires CRABGEN_DATA and CRABGEN_TREES from TreeVectors.java settlement"]
+fn stock_settlement_cherry_and_poplars() {
+    assert_eq!(
+        replay("settlement.txt"),
+        ([144, 100, 52_301, 34_720, 64, 0, 0], 4)
+    );
 }
 
 #[test]

@@ -223,7 +223,10 @@ impl ScatteredWorld for Window<'_> {
     }
 }
 
-fn scattered_effect(world: &mut Window<'_>, event: scattered_blocks::Effect) -> Result<(), Error> {
+pub(super) fn scattered_effect(
+    world: &mut Window<'_>,
+    event: scattered_blocks::Effect,
+) -> Result<(), Error> {
     use scattered_blocks::Effect as Placement;
     let (at, profile) = match event {
         Placement::Template(event) => return effect(world, event),
@@ -261,12 +264,12 @@ fn feature(
         id,
         at,
         random,
-        |world, leaf, at, stream| features.terminal(world, leaf.id, at, stream),
+        |world, leaf, at, stream| features.terminal(world, leaf, at, stream),
     )?;
     Ok(())
 }
 
-fn effect(world: &mut Window<'_>, effect: Effect) -> Result<(), Error> {
+pub(super) fn effect(world: &mut Window<'_>, effect: Effect) -> Result<(), Error> {
     let index =
         |world: &Window<'_>, at: [i32; 3]| world.index(at[0], at[2]).ok_or(Error::Effect(at));
     match effect {

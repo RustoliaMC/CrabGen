@@ -50,6 +50,10 @@ pub(super) enum Handler {
     Vine,
     Multiface,
     Sculk,
+    Outcrop,
+    Fossil,
+    Coral,
+    Well,
     Magma,
     Geode,
     Simple,
@@ -101,7 +105,16 @@ impl Features<'_> {
             {
                 Handler::Lush
             }
-            "minecraft:sculk_patch_deep_dark" | "minecraft:sulfur_pool"
+            _ if pass == Pass::AllFeatures && crate::fossils::Fossils::supports(id) => {
+                Handler::Fossil
+            }
+            "minecraft:ice_spike" | "minecraft:forest_rock" if pass == Pass::AllFeatures => {
+                Handler::Outcrop
+            }
+            "minecraft:desert_well"
+            | "minecraft:warm_ocean_vegetation"
+            | "minecraft:sculk_patch_deep_dark"
+            | "minecraft:sulfur_pool"
                 if pass == Pass::AllFeatures =>
             {
                 Handler::Branch
@@ -127,25 +140,35 @@ impl Features<'_> {
                     id,
                     at,
                     stream,
-                    |world, leaf, at, random| self.terminal(world, leaf.id, at, random),
+                    |world, leaf, at, random| self.terminal(world, leaf, at, random),
                 );
             }
             Handler::Caves => self.caves.place(world, id, at, stream)?,
             Handler::Vine => self.multiface.vine(world, at)?,
             Handler::Lush => {
+                return self.lush.place(world, id, at, stream, |w, child, p, rng| {
+                    self.child(w, child, p, rng)
+                });
+            }
+            Handler::Coral => {
                 return self
-                    .lush
-                    .place(world, id, at, stream, |world, child, at, stream| {
-                        self.branches.visit_placed(
-                            &self.modifiers,
-                            world,
-                            child,
-                            at,
-                            stream,
-                            |world, leaf, at, random| self.terminal(world, leaf.id, at, random),
-                        )
+                    .corals
+                    .place(world, id, at, stream, |w, child, p, rng| {
+                        self.child(w, child, p, rng)
                     });
             }
+            Handler::Fossil => {
+                self.fossils
+                    .place_with(world, id, at, stream, super::templates::effect)?
+            }
+            Handler::Outcrop => self.outcrops.place(world, id, at, stream)?,
+            Handler::Well => self.scattered.desert_well_with(
+                world,
+                id,
+                at,
+                stream,
+                super::templates::scattered_effect,
+            )?,
             Handler::Tree => self.trees.place(world, id, at, stream)?,
             Handler::Sculk => self.multiface.patch(world, at, stream)?,
             Handler::Multiface => self.multiface.place(world, id, at, stream)?,
@@ -165,14 +188,46 @@ impl Features<'_> {
         })
     }
 
-    pub(super) fn terminal(
+    fn child(
         &self,
         world: &mut Window<'_>,
         id: &str,
         at: Pos,
         stream: &mut Random,
     ) -> Result<bool, Error> {
-        let handler = if self.trees.supports(id) {
+        self.branches.visit_placed(
+            &self.modifiers,
+            world,
+            id,
+            at,
+            stream,
+            |world, leaf, pos, random| self.terminal(world, leaf, pos, random),
+        )
+    }
+
+    pub(super) fn terminal(
+        &self,
+        world: &mut Window<'_>,
+        leaf: crate::branches::Terminal<'_>,
+        at: Pos,
+        stream: &mut Random,
+    ) -> Result<bool, Error> {
+        // The weighted coral overlay's empty branch succeeds without a draw.
+        if leaf.kind == "minecraft:no_op" {
+            return Ok(true);
+        }
+        let handler = self
+            .leaf_handler(leaf.id)
+            .ok_or_else(|| Error::Leaf(leaf.id.to_owned()))?;
+        self.place(world, handler, leaf.id, at, stream)
+    }
+
+    pub(super) fn leaf_handler(&self, id: &str) -> Option<Handler> {
+        Some(if self.scattered.supports_well(id) {
+            Handler::Well
+        } else if self.corals.supports(id) {
+            Handler::Coral
+        } else if self.trees.supports(id) {
             Handler::Tree
         } else if matches!(
             id,
@@ -197,8 +252,11 @@ impl Features<'_> {
         } else if self.columns.supports(id) {
             Handler::Column
         } else {
-            return Err(Error::Leaf(id.to_owned()));
-        };
-        self.place(world, handler, id, at, stream)
+            // A named terminal can also appear as a top-level placement.
+            // Never re-enter a selector from its terminal callback.
+            return self
+                .handler(id, Pass::AllFeatures)
+                .filter(|h| !matches!(h, Handler::Branch));
+        })
     }
 }

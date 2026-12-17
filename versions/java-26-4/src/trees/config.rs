@@ -7,56 +7,6 @@ use super::{
 use crate::feature_values::{replace, state};
 use serde_json::Value;
 
-const SUPPORTED: [&str; 47] = [
-    "acacia",
-    "azalea_tree",
-    "bamboo_no_podzol",
-    "bamboo_some_podzol",
-    "birch",
-    "birch_bees_0002",
-    "birch_bees_0002_leaf_litter",
-    "birch_bees_002",
-    "birch_leaf_litter",
-    "cherry_bees_005",
-    "dark_oak_leaf_litter",
-    "fallen_birch_tree",
-    "fallen_jungle_tree",
-    "fallen_oak_tree",
-    "fallen_poplar_tree",
-    "fallen_spruce_tree",
-    "fallen_super_birch_tree",
-    "fancy_oak",
-    "fancy_oak_bees",
-    "fancy_oak_bees_0002_leaf_litter",
-    "fancy_oak_bees_002",
-    "fancy_oak_bees_005",
-    "fancy_oak_leaf_litter",
-    "huge_brown_mushroom",
-    "huge_red_mushroom",
-    "jungle_bush",
-    "jungle_tree",
-    "mangrove",
-    "mega_jungle_tree",
-    "mega_pine",
-    "mega_spruce",
-    "oak",
-    "oak_bees_0002_leaf_litter",
-    "oak_bees_002",
-    "oak_bees_005",
-    "oak_leaf_litter",
-    "orange_poplar_leaf_litter",
-    "pale_oak",
-    "pale_oak_creaking",
-    "pine",
-    "red_poplar_leaf_litter",
-    "spruce",
-    "super_birch_bees",
-    "super_birch_bees_0002",
-    "swamp_oak",
-    "tall_mangrove",
-    "yellow_poplar_leaf_litter",
-];
-
 pub(super) fn profiles(
     data: &DataPack,
     blocks: &BlockRegistry,
@@ -75,21 +25,18 @@ pub(super) fn profiles(
     }
     let mut features = BTreeMap::new();
     for leaf in graph.terminals() {
-        let id = leaf.id.trim_start_matches("minecraft:");
-        if SUPPORTED.contains(&id) {
-            let profile = match leaf.kind {
-                "minecraft:bamboo" => {
-                    Profile::Bamboo(super::decorators::probability(leaf.definition)?)
-                }
-                "minecraft:tree" => Profile::Standing(Tree::parse(data, blocks, leaf.definition)?),
-                "minecraft:fallen_tree" => Profile::Fallen(Fallen::parse(blocks, leaf.definition)?),
-                "minecraft:huge_brown_mushroom" | "minecraft:huge_red_mushroom" => {
-                    Profile::Mushroom(super::mushroom::Mushroom::parse(blocks, leaf.definition)?)
-                }
-                _ => return Err(Error::Field("tree type")),
-            };
-            features.insert(leaf.id.to_owned(), profile);
-        }
+        // Settlement pools can reference the same algorithms without the
+        // decorators used in biome profiles. Bind by configured type.
+        let profile = match leaf.kind {
+            "minecraft:bamboo" => Profile::Bamboo(super::decorators::probability(leaf.definition)?),
+            "minecraft:tree" => Profile::Standing(Tree::parse(data, blocks, leaf.definition)?),
+            "minecraft:fallen_tree" => Profile::Fallen(Fallen::parse(blocks, leaf.definition)?),
+            "minecraft:huge_brown_mushroom" | "minecraft:huge_red_mushroom" => {
+                Profile::Mushroom(super::mushroom::Mushroom::parse(blocks, leaf.definition)?)
+            }
+            _ => continue,
+        };
+        features.insert(leaf.id.to_owned(), profile);
     }
     Ok(features)
 }

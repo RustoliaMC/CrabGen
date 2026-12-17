@@ -3,7 +3,7 @@
 [Trees](../../versions/java-26-4/src/trees.rs) handles all 36 standing
 tree definitions, all six fallen tree definitions, both huge mushrooms
 and both bamboo profiles reachable through Overworld biome decoration.
-The [profile list](../../versions/java-26-4/src/trees/config.rs)
+The [profile compiler](../../versions/java-26-4/src/trees/config.rs)
 covers spruce, pine, oak, dark oak, fancy oak, swamp oak, birch, super birch,
 acacia, azalea, cherry, jungle trees and bushes, giant spruce, giant pine,
 giant jungle trees, poplars, pale oak, mangroves and related fallen trees.
@@ -11,8 +11,9 @@ The seven pilot placements
 are `trees_snowy`, `trees_taiga`, `trees_water`, `trees_birch`,
 `trees_birch_and_oak_leaf_litter`, `trees_plains` and `trees_savanna`.
 The optional [settlement graph](branches.md#settlement-placements)
-adds a 37th supported standing definition, the undecorated birch used
-by the `minecraft:birch_checked` placement.
+adds undecorated birch, cherry and three poplar definitions. Resolve by
+configured type so an additional named profile uses the same trunk,
+foliage and decorator rules whether requested by a biome or a structure.
 
 ## Integration
 
@@ -185,7 +186,7 @@ try {
     $classes = "." + [IO.Path]::PathSeparator + $cp
     $direct = 'core','pilot','related','azalea','birch','dark','tropical','giant','cherry','poplar'
     $chains = 'chains','forest','wet','tall','bamboo','grove','dappled'
-    $direct += 'pale','mangrove','stalks'
+    $direct += 'pale','mangrove','stalks','settlement'
     $chains += 'garden','swamp','thicket'
     foreach ($group in ($direct + $chains)) {
         $file = if ($group -eq 'azalea') { 'azalea-trees.txt' } else { "$group.txt" }
@@ -219,6 +220,7 @@ close the temporary world without entering the tick loop.
 | Related | 396 | 326 | 61,472 | 42,801 | 163 | 138 | 0 |
 | Azalea | 64 | 42 | 11,806 | 8,793 | 16 | 0 | 0 |
 | Settlement birch | 36 | 28 | 3,286 | 3,123 | 17 | 0 | 0 |
+| Settlement cherry and poplars | 144 | 100 | 52,301 | 34,720 | 64 | 0 | 0 |
 | Dark oak and huge mushrooms | 384 | 247 | 46,146 | 21,043 | 83 | 0 | 0 |
 | Swamp oak, jungle trees and bushes | 384 | 306 | 56,673 | 30,635 | 970 | 0 | 0 |
 | Giant trees | 384 | 273 | 262,773 | 109,014 | 2,383 | 0 | 0 |
@@ -273,6 +275,7 @@ b637dcfdf54f27d8a88ff7df9bf7fa8c951440ee5cf82b1dbdf8255b79034b39  birch.txt
 4cb30c00d387eded7fd1129357449687139dad4d99eb62019a7d1907a42a187a  dark.txt
 e3c87f9d333b3ed5b89fff5c92f793cb1bbea21d4b08fcda9d1ce9593ee93adb  tropical.txt
 29b5027506f8e44639028296f73bd396d6451700a340d627aac0b20edccc1988  giant.txt
+f1c3e26a8134a8b311443f00c29d4ee5668aefdfd39c0e5dd9189f182f968060  settlement.txt
 483e36aaa9a0070b57503efd2c7b39824e789d0f65c35eec86353fb4f7b35a86  cherry.txt
 f7a03c406f0b21b3b5cacce3d69bda38f9a5dad2d5126dec0a424752dc7c9021  poplar.txt
 6d39b334baf3a49de57d855eec6a5290c0c04900fc9a548fde0eef28919ac87f  pale.txt

@@ -111,6 +111,12 @@ pub enum Error {
     /// A nested placement has an unsupported terminal.
     #[error("no handler for nested feature {0}")]
     Leaf(String),
+    /// A coral shape could not be placed.
+    #[error(transparent)]
+    Coral(#[from] crate::corals::Error),
+    /// A surface rock or ice spike failed.
+    #[error(transparent)]
+    Outcrop(#[from] crate::outcrops::Error),
     /// A monster room failed.
     #[error(transparent)]
     Room(#[from] rooms::Error),
@@ -216,6 +222,9 @@ pub struct Features<'a> {
     magma: Magma,
     simple: SimpleBlocks,
     columns: Columns,
+    corals: crate::corals::Corals,
+    outcrops: crate::outcrops::Outcrops,
+    fossils: crate::fossils::Fossils,
     icebergs: Icebergs,
     rooms: Rooms,
     scattered: crate::scattered_blocks::ScatteredBlocks,
@@ -293,6 +302,9 @@ impl<'a> Features<'a> {
             trees: Trees::load(data, blocks, &branches)?,
             multiface: Multiface::load(data, blocks)?,
             columns: Columns::load(data, blocks, &branches)?,
+            corals: crate::corals::Corals::load(&branches)?,
+            outcrops: crate::outcrops::Outcrops::load(data, blocks)?,
+            fossils: crate::fossils::Fossils::overworld(data, blocks)?,
             simple: SimpleBlocks::load(data, blocks, &branches)?,
             geode: Geode::load(data, blocks, source.seed())?,
             magma: Magma::load(data, blocks)?,
