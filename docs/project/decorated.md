@@ -276,6 +276,49 @@ foreach ($trial in "city-one","city-two") {
 python test/vanilla/check_decorated.py test/runs/city-two/01-frozen/world test/runs/city-one/01-frozen/world --offline-plan test/runs/city-one/plan.json
 ```
 
+## Woodland mansion and stronghold
+
+These Windows x86-64 trials use seed 12345, center spawn and three
+workers. The two unmodified 26.4 references each measured zero game
+ticks during force loading. Compare before any activation of the Rust
+world. All requested chunks passed native readback.
+
+| Trial | Target chunks | Supporting chunks | Different blocks | Chunks with different blocks | Equal block entities by position |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Mansion | 196 | 204 | 107,348 | 175 | 150 / 150 |
+| Stronghold | 256 | 228 | 36,044 | 176 | 191 / 191 |
+
+For the [woodland mansion](mansion-blocks.md), chunks 494489 through
+494502 by 298268 through 298281 contained 134 chests, eleven spawners,
+five banners, 19 vindicators, three evokers and 14 allays in both saves.
+Three chunks differed in animal type counts. The largest block differences
+were dark oak leaves and logs.
+
+The [stronghold](stronghold-blocks.md) at (803, 971) requires a layout
+retry. The square covers chunks 795 through 810 by 963 through 978.
+It also contains a plains village and trial chambers. Rust saved four
+chickens where stock had four pigs in the area. Two chunks differed
+in creature type counts. Oak leaves were the largest block difference.
+
+Both trials matched structure metadata, biome cells and points of
+interest. Block entity list order, raw entity data, lighting, ticks,
+heights and marks still differ. An equal record at a shared block
+position includes that record's full payload. It says nothing about
+order within the chunk list.
+
+With the [local cache](version-data.md) and stock controller prepared,
+use new paths for each trial. Include the EULA flag only after accepting
+the Minecraft EULA.
+
+```powershell
+crabgen create test/runs/decorated-dev/cli-05-mansion 224 7911936 4772400 --seed 12345 --spawn-at-center --threads 3 --data test/runs/data-dev/26.4
+python test/vanilla/vanilla.py --out test/runs/mansion-one --seed 12345 --side 224 --center 7911936 4772400 --processors 3 --modes frozen --accept-eula
+python test/vanilla/check_decorated.py test/runs/decorated-dev/cli-05-mansion test/runs/mansion-one/01-frozen/world --offline-plan test/runs/mansion-one/plan.json
+crabgen create test/runs/decorated-dev/cli-06-stronghold 256 12848 15536 --seed 12345 --spawn-at-center --threads 3 --data test/runs/data-dev/26.4
+python test/vanilla/vanilla.py --out test/runs/stronghold-one --seed 12345 --side 256 --center 12848 15536 --processors 3 --modes frozen --accept-eula
+python test/vanilla/check_decorated.py test/runs/decorated-dev/cli-06-stronghold test/runs/stronghold-one/01-frozen/world --offline-plan test/runs/stronghold-one/plan.json
+```
+
 ## First target-only results
 
 Windows x86-64 release build, Ryzen 7 5800X, 512 × 512 blocks. Both axes

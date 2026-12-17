@@ -102,7 +102,10 @@ crabgen create "./CrabGen world" 512 0 0 --data test/runs/data-dev/26.4 --name "
 
 **Copy command** preserves the resolved seed. Change the destination
 before running it a second time. Use an experimental world for testing.
-Many seeds and locations still reach unimplemented placements. The
+The [normal Overworld feature inventory](../project/neighborhood.md#normal-overworld-feature-coverage)
+has placement handlers for all stock roots. Individual combinations can still fail.
+[Saved-world trials](../project/decorated.md#woodland-mansion-and-stronghold)
+show differences in vegetation, creatures, lighting and pending updates. The
 [command reference](commands.md#create) explains limits, failures and
 which files may remain if the process stops unexpectedly.
 

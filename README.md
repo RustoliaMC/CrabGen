@@ -59,7 +59,7 @@ cargo run --release --locked -- create my-world 512 --data test/runs/data-dev/26
 
 The experiment is limited to 32 chunks on each axis. See the
 [desktop steps](docs/user-guide/README.md#create-a-test-world) and
-[remaining parity gaps](docs/project/decorated.md#integrating-villages-and-abandoned-camps).
+[remaining parity gaps](docs/project/decorated.md#woodland-mansion-and-stronghold).
 
 ## Road to offline generation
 
