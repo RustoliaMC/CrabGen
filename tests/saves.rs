@@ -179,3 +179,31 @@ fn incomplete_and_inconsistent_chunks_fail_closed() {
         );
     }
 }
+
+#[test]
+fn cancel_verification_from_terrain_progress() {
+    use crabgen::action::{Cancellation, Error, Progress, Request, Square};
+    let dir = world();
+    put(dir.path(), &terrain());
+    let request = Request::Verify {
+        area: Square {
+            side: 1,
+            center: [-1, -1],
+        },
+        world: dir.path().to_owned(),
+        seed: 0,
+        structures: true,
+    };
+    let stop = Cancellation::default();
+    let report = request.run(&stop, |event| {
+        assert!(matches!(
+            event,
+            Progress::Verify {
+                terrain: 1,
+                total: 1
+            }
+        ));
+        stop.cancel();
+    });
+    assert!(matches!(report, Err(Error::Cancelled)));
+}

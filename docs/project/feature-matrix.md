@@ -6,9 +6,9 @@ The first table lists release requirements. Examples and API sketches do not cou
 as implementations. Update each row with the implementing revision, tested
 scope and evidence as work lands.
 
-**Current status.** The Rust library and CLI plan squares and inspect normal
+**Current status.** The Rust library, CLI and egui desktop plan squares and inspect normal
 Overworld records. Python drives stock 26.4 and checks the Rust storage
-[round trip](testing.md#round-trip-the-pilot). The desktop prototype is HTML.
+[round trip](testing.md#round-trip-the-pilot).
 Rust computes [terrain before decoration](terrain-26.4.md). There are no complete
 Rust-generated worlds or measured end-to-end generation rates yet.
 
@@ -29,7 +29,7 @@ Rust-generated worlds or measured end-to-end generation rates yet.
 | J3 | Resource management | Partial | P07, P13 | [Pool](scheduler.md) checks CPU caps, active jobs and transient reservations. Add full RAM, compression, storage backpressure and disk limits. |
 | J4 | Monitoring and configuration | Partial | P07, P12 | [Benchmark](scheduler.md#terrain-benchmark) reports aggregate terrain progress and throughput. Verify counters after resume, intervals, silent mode, JSON and config reload. |
 | J5 | Parallel generation within one job | Partial | P07, P09, P11, P13 | [One region](scheduler.md) matched all terrain arrays across 1, 2 and 4 workers with actual overlap. Verify full saves, recovery and [single-world scaling](performance.md#single-world-scaling). |
-| I1 | CLI and egui feature equivalence | Partial | P01, P12 | CLI planner exists. Every workflow uses equivalent typed requests. Copied commands reproduce settings. |
+| I1 | CLI and egui feature equivalence | Partial | P01, P12 | All five current actions share [typed requests](../../src/action.rs). [Command tests](../../src/bin/crabgen-gui/command.rs) cover paths, seeds and settings. Extend to world creation, maintenance and job control. |
 | I2 | Background process and local IPC | Unimplemented | P07, P12 | Second terminal reconnects and controls jobs. Disconnect is harmless. Other users and incompatible clients are rejected. |
 | M1 | Read-only inspection and verification | Partial | P04, P05 | [Save tests](../../tests/saves.rs) cover metadata, negative slots, missing and incomplete terrain. Extend beyond normal Overworld and collect multiple diagnostics. |
 | M2 | Trim | Unimplemented | P05, P06 | Inside, outside and inclusive inhabited-time tests. Dry-run and actual deletions agree. Stale plans fail. |
@@ -47,7 +47,7 @@ Rust-generated worlds or measured end-to-end generation rates yet.
 |---|---|---|
 | Reusable storage | Independent [Anvil consumer](anvil-library.md), codec fixtures, integrity and recovery tests, packaging and license review | P02–P03 |
 | Version extensibility | Another test provider registers without editing common generation loops, interfaces or storage | P01, P04 |
-| Generation accuracy | [Density and saved biome values](density-26.4.md), [terrain with carving](terrain-26.4.md), [heightmaps](heightmaps.md) [starts](starts.md) and [pieces](pieces.md) for seven sets, [placement rules](decoration.md) and [fresh lighting](light.md) checked in the normal Overworld. Still require remaining starts and pieces, feature writes and full save comparisons across profiles. | P08–P11, P13 |
+| Generation accuracy | [Density and saved biome values](density-26.4.md), [terrain with carving](terrain-26.4.md), [heightmaps](heightmaps.md), [starts](starts.md) and [pieces](pieces.md) for seven sets, [placement rules](decoration.md) and [fresh lighting](light.md) checked in the normal Overworld. Still require remaining starts and pieces, feature writes and full save comparisons across profiles. | P08–P11, P13 |
 | Determinism | Identical decoded results across worker counts, job mix, resume, tiles, build profiles and supported operating systems for fixed inputs | P07–P13 |
 | Packaging | Headless and desktop artifacts tested on Windows and Linux x86-64 without server processes or development runtimes | P12–P13 |
 | Performance | Reproducible [workload reports](performance.md), memory and disk behavior, fairness and measured scaling | P13 |

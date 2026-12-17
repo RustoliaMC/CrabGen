@@ -1,0 +1,198 @@
+//! Canonical CLI replay of resolved desktop requests.
+
+use crabgen::action::{Request, Square};
+use std::path::Path;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Shell {
+    PowerShell,
+    Posix,
+}
+
+impl Shell {
+    pub(super) const fn local() -> Self {
+        if cfg!(windows) {
+            Self::PowerShell
+        } else {
+            Self::Posix
+        }
+    }
+
+    pub(super) const fn name(self) -> &'static str {
+        match self {
+            Self::PowerShell => "PowerShell",
+            Self::Posix => "POSIX shell",
+        }
+    }
+
+    fn encode(self, token: &str) -> Result<String, &'static str> {
+        if !token.is_empty()
+            && token
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"-_./=:".contains(&b))
+        {
+            return Ok(token.to_owned());
+        }
+        if token.chars().any(char::is_control) {
+            return Err("Copy requires a path without control characters.");
+        }
+        let escaped = match self {
+            Self::Posix => token.replace('\'', "'\\''"),
+            // PowerShell also interprets typographic quotation marks as
+            // delimiters. Never emit an ambiguous single-quoted literal.
+            Self::PowerShell if token.contains(['‘', '’', '‚', '‛']) => {
+                return Err("Copy requires a path without typographic single quotes.");
+            }
+            Self::PowerShell => token.replace('\'', "''"),
+        };
+        Ok(format!("'{escaped}'"))
+    }
+
+    pub(super) fn render(self, request: &Request) -> Result<String, &'static str> {
+        arguments(request)?
+            .iter()
+            .map(|s| self.encode(s))
+            .collect::<Result<Vec<_>, _>>()
+            .map(|tokens| tokens.join(" "))
+    }
+}
+
+fn path(path: &Path) -> Result<&str, &'static str> {
+    path.to_str().ok_or("Copy requires a Unicode path.")
+}
+
+fn square(args: &mut Vec<String>, area: Square) {
+    args.push(area.side.to_string());
+    args.extend(area.center.map(|v| v.to_string()));
+}
+
+fn arguments(request: &Request) -> Result<Vec<String>, &'static str> {
+    let mut args = vec!["crabgen".to_owned()];
+    match request {
+        Request::Plan { area, world } => {
+            args.push("plan".into());
+            square(&mut args, *area);
+            if let Some((settings, dimension)) = world {
+                args.extend([
+                    "--seed".into(),
+                    settings.seed.to_string(),
+                    "--game-version".into(),
+                    settings.version.to_string(),
+                    "--dimension".into(),
+                    dimension.to_string(),
+                    "--preset".into(),
+                    settings.preset.to_string(),
+                ]);
+                if !settings.structures {
+                    args.push("--no-structures".into());
+                }
+            }
+        }
+        Request::Benchmark {
+            area,
+            data,
+            seeds,
+            threads,
+        } => {
+            args.push("benchmark".into());
+            square(&mut args, *area);
+            args.push(format!("--data={}", path(data)?));
+            args.extend(["--threads".into(), threads.to_string()]);
+            for seed in seeds {
+                args.extend(["--seed".into(), seed.to_string()]);
+            }
+        }
+        Request::Inspect(world) => {
+            args.extend(["inspect".into(), "--".into(), path(world)?.to_owned()]);
+        }
+        Request::Verify {
+            area,
+            world,
+            seed,
+            structures,
+        } => {
+            args.extend(["verify".into(), "--seed".into(), seed.to_string()]);
+            if !structures {
+                args.push("--no-structures".into());
+            }
+            args.extend(["--".into(), path(world)?.to_owned()]);
+            square(&mut args, *area);
+        }
+        Request::Versions => args.push("versions".into()),
+    }
+    Ok(args)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cli::Cli;
+    use clap::Parser;
+    use crabgen::profile::{Dimension, Preset, WorldSettings};
+
+    #[test]
+    fn replay_through_the_cli_parser() {
+        let area = Square {
+            side: 512,
+            center: [-16, 512],
+        };
+        let world = std::path::PathBuf::from("-L'été 🦀 $HOME");
+        for request in [
+            Request::Plan { area, world: None },
+            Request::Plan {
+                area,
+                world: Some((
+                    WorldSettings {
+                        preset: Preset::LargeBiomes,
+                        structures: false,
+                        ..WorldSettings::normal(i64::MIN)
+                    },
+                    Dimension::End,
+                )),
+            },
+            Request::Benchmark {
+                area,
+                data: world.clone(),
+                seeds: vec![i64::MIN, i64::MAX, 0],
+                threads: 3.try_into().unwrap(),
+            },
+            Request::Inspect(world.clone()),
+            Request::Verify {
+                area,
+                world,
+                seed: i64::MIN,
+                structures: false,
+            },
+            Request::Versions,
+        ] {
+            let parsed = Cli::try_parse_from(arguments(&request).unwrap())
+                .unwrap()
+                .request()
+                .unwrap();
+            assert_eq!(parsed, Some(request));
+        }
+    }
+
+    #[test]
+    fn quote_paths_and_reject_multiline_commands() {
+        let req = Request::Inspect("C:/a b/x's $HOME;echo".into());
+        assert_eq!(
+            Shell::PowerShell.render(&req).unwrap(),
+            "crabgen inspect -- 'C:/a b/x''s $HOME;echo'"
+        );
+        assert_eq!(
+            Shell::Posix.render(&req).unwrap(),
+            "crabgen inspect -- 'C:/a b/x'\\''s $HOME;echo'"
+        );
+        assert!(
+            Shell::PowerShell
+                .render(&Request::Inspect("a’;echo".into()))
+                .is_err()
+        );
+        assert!(
+            Shell::Posix
+                .render(&Request::Inspect("a\nb".into()))
+                .is_err()
+        );
+    }
+}

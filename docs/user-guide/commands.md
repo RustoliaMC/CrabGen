@@ -8,6 +8,11 @@ These examples assume `crabgen` is on your PATH. If you are running from the
 repository root, replace `crabgen` with `cargo run --locked --`. See the
 [user guide](README.md) for build instructions.
 
+The [desktop app](README.md#desktop-app) has a tab for each command.
+**Copy command** includes explicit center coordinates and resolved seeds.
+For `inspect` and `verify`, it inserts `--` before the world directory so
+that a folder name starting with a dash is treated as a path.
+
 ## Commands and options
 
 | Invocation | Result |

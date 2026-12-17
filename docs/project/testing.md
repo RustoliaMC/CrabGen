@@ -29,6 +29,23 @@ comparison with the stored light arrays.
 Use the [shared scheduler comparison](scheduler.md#evidence) to check
 one region and concurrent worlds against a serial in-memory reference.
 
+## Desktop checks
+
+Run the [desktop workflow](../user-guide/README.md#desktop-app) on a machine
+with a display. The Windows x86-64 smoke test covered native rendering of
+the planner, results and a multi-seed benchmark form. The following tests
+need no display. They simulate clicks, inspect the clipboard event and
+check the [CLI parser](../../src/cli.rs) against the resolved requests.
+
+```sh
+cargo test --locked --features gui --bin crabgen-gui
+cargo tree --locked -p crabgen --no-default-features -e normal
+```
+
+The second command must exclude eframe, egui and rfd. Real folder dialogs,
+the OS clipboard and Linux display integration need separate manual checks.
+Keep desktop tests independent of all private world fixtures.
+
 ## Set up the Python tools
 
 Run from the repository root with Python 3.10. These PowerShell commands create

@@ -1,0 +1,98 @@
+//! Exercise the native screens without a display or a platform clipboard.
+
+use super::*;
+use egui::{Context, Event, FullOutput, Pos2, RawInput, Rect, Shape, vec2};
+
+fn frame(ctx: &Context, app: &mut Desktop, events: Vec<Event>, width: f32) -> FullOutput {
+    let raw = RawInput {
+        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(width, 1350.0))),
+        events,
+        ..RawInput::default()
+    };
+    let mut output = ctx.run_ui(raw, |ui| {
+        app.poll(ui.ctx());
+        app.draw(ui);
+    });
+    // These interaction tests have no graphics backend.
+    output.textures_delta.clear();
+    output
+}
+
+fn locate(output: &FullOutput, label: &str) -> Pos2 {
+    output
+        .shapes
+        .iter()
+        .find_map(|shape| match &shape.shape {
+            Shape::Text(t) if t.galley.text() == label => Some(t.pos + t.galley.size() * 0.5),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("Missing {label}"))
+}
+
+fn click(ctx: &Context, app: &mut Desktop, label: &str) -> FullOutput {
+    let output = frame(ctx, app, vec![], 1030.0);
+    let pos = locate(&output, label);
+    let press = |pressed| Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    frame(
+        ctx,
+        app,
+        vec![Event::PointerMoved(pos), press(true)],
+        1030.0,
+    );
+    frame(ctx, app, vec![press(false)], 1030.0)
+}
+
+#[test]
+fn actual_widgets_drive_coverage_and_clipboard() {
+    let ctx = Context::default();
+    theme::configure(&ctx);
+    let mut app = Desktop::default();
+    frame(&ctx, &mut app, vec![], 1030.0);
+    click(&ctx, &mut app, "1024");
+    assert_eq!(app.form.side, "1024");
+    let out = click(&ctx, &mut app, "Copy command");
+    assert!(
+        out.platform_output
+            .commands
+            .iter()
+            .any(|c| matches!(c,egui::OutputCommand::CopyText(s) if s=="crabgen plan 1024 0 0"))
+    );
+    click(&ctx, &mut app, "Include world settings");
+    assert!(app.form.seeded);
+    click(&ctx, &mut app, "Benchmark");
+    assert_eq!(app.form.mode, Mode::Benchmark);
+    click(&ctx, &mut app, "+  Add seed");
+    assert_eq!(app.form.extra.len(), 1);
+    click(&ctx, &mut app, "Remove");
+    assert_eq!(app.form.extra.len(), 0);
+}
+
+#[test]
+fn all_screens_fit_supported_widths() {
+    for width in [640.0, 929.0, 1030.0] {
+        let ctx = Context::default();
+        theme::configure(&ctx);
+        let mut app = Desktop::default();
+        app.form.seeded = true;
+        app.form.world = "A test world".into();
+        app.form.expected_seed = i64::MIN.to_string();
+        app.form.cache = "My data".into();
+        for mode in Mode::ALL {
+            app.form.mode = mode;
+            frame(&ctx, &mut app, vec![], width);
+            let out = frame(&ctx, &mut app, vec![], width);
+            for label in [mode.submit(), "Copy command"] {
+                let pos = locate(&out, label);
+                assert!(
+                    pos.x > 0.0 && pos.x < width && pos.y > 0.0,
+                    "{mode:?}: {label} at {pos:?}"
+                );
+            }
+        }
+    }
+}

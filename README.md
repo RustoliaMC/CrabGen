@@ -1,13 +1,13 @@
 # CrabGen
 
 CrabGen plans squares, benchmarks terrain generation and checks existing
-vanilla Java 26.4 saves offline. The Rust CLI runs without starting Minecraft
-or Java.
+vanilla Java 26.4 saves offline. Both the Rust CLI and [egui desktop](docs/user-guide/README.md#desktop-app)
+run without starting Minecraft or Java.
 
 **Early development.** Use [inspect and verify](docs/user-guide/commands.md#inspect-and-verify)
 to check a stopped normal Overworld. The [terrain benchmark](docs/user-guide/commands.md#benchmark)
 generates carved terrain in memory using a prepared local cache. Creating
-playable saves, editing existing saves and the desktop app are still planned.
+playable saves and editing existing saves are still planned.
 
 ## Try the planner
 
@@ -30,6 +30,15 @@ Both endpoints count, so this square spans 32 chunks on each axis. A chunk
 counts even if the square touches just one block in it. Omit both center
 coordinates to plan around the origin. Add `--seed 12345` for the world
 settings used by the vanilla pilot, or `--random-seed` for a fresh number.
+
+For the point-and-click desktop, run
+
+```sh
+cargo run --release --locked --features gui --bin crabgen-gui
+```
+
+Use **Copy command** to reproduce the same inputs in a terminal.
+The default build stays headless.
 
 See the [user guide](docs/user-guide/README.md) for build instructions and
 the [command reference](docs/user-guide/commands.md) for limits and examples.

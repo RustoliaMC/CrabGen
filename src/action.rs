@@ -1,0 +1,292 @@
+//! Synchronous, typed application actions shared by the desktop and CLI.
+//!
+//! The caller owns the coordinator thread and decides how to present results.
+//! A request contains only resolved seeds. Replaying it never draws new seeds.
+
+use crate::{
+    ChunkPlan, PlanError, benchmark,
+    profile::{Dimension, VERSIONS, WorldSettings},
+    save,
+};
+use std::{fmt, num::NonZeroUsize, path::PathBuf};
+
+pub use crabgen_scheduler::Cancellation;
+
+/// Block coordinates in the selected dimension.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Square {
+    /// Full side length in blocks.
+    pub side: u32,
+    /// Center X and Z in blocks.
+    pub center: [i32; 2],
+}
+
+impl Square {
+    /// Compute the inclusive chunk ranges without accessing the filesystem.
+    ///
+    /// # Errors
+    ///
+    /// Rejects empty selections and positions beyond the world limit.
+    pub fn plan(self) -> Result<ChunkPlan, PlanError> {
+        ChunkPlan::square(self.side, self.center[0], self.center[1])
+    }
+}
+
+/// One offline request. No operation in this set writes a save.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Request {
+    /// Calculate coverage, optionally including world settings.
+    Plan {
+        /// Requested block area.
+        area: Square,
+        /// Resolved world and dimension for a seeded plan.
+        world: Option<(WorldSettings, Dimension)>,
+    },
+    /// Measure carved terrain in a batch of normal Overworlds.
+    Benchmark {
+        /// Same requested block area for each world.
+        area: Square,
+        /// Local 26.4 cache with reports.
+        data: PathBuf,
+        /// Resolved signed seeds, in submission order.
+        seeds: Vec<i64>,
+        /// Combined CPU limit.
+        threads: NonZeroUsize,
+    },
+    /// Inspect metadata in a stopped world.
+    Inspect(PathBuf),
+    /// Validate selected records against a normal 26.4 Overworld profile.
+    Verify {
+        /// Requested block area.
+        area: Square,
+        /// Stopped world directory.
+        world: PathBuf,
+        /// Expected signed seed.
+        seed: i64,
+        /// Whether the world was created with structures enabled.
+        structures: bool,
+    },
+    /// Summarize available profiles.
+    Versions,
+}
+
+/// Progress is transient. Neither action commits any chunks.
+#[derive(Debug, Clone, Copy)]
+pub enum Progress {
+    /// Aggregate in-memory terrain progress.
+    Benchmark(benchmark::Progress),
+    /// Read-only verification of required terrain slots.
+    Verify {
+        /// Full terrain records read and validated so far.
+        terrain: u64,
+        /// Number of selected chunks.
+        total: u64,
+    },
+}
+
+/// A completed action. Failed or cancelled jobs do not produce reports.
+#[derive(Debug, Clone)]
+pub enum Report {
+    /// Coverage and requested world settings.
+    Plan {
+        /// Original block area.
+        area: Square,
+        /// Intersecting chunks.
+        chunks: ChunkPlan,
+        /// World and dimension if requested.
+        world: Option<(WorldSettings, Dimension)>,
+    },
+    /// Combined throughput and per-seed diagnostics in submission order.
+    Benchmark(Vec<i64>, benchmark::Report),
+    /// Metadata of the stopped world.
+    Inspect(WorldSettings),
+    /// Counts of successfully validated records.
+    Verify(save::Coverage),
+    /// Supported game profiles in this build.
+    Versions,
+}
+
+/// Validation, input and execution errors.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// Invalid block selection.
+    #[error(transparent)]
+    Plan(#[from] PlanError),
+    /// Error loading the cache, preparing or generating terrain.
+    #[error(transparent)]
+    Benchmark(#[from] benchmark::Error),
+    /// Invalid or unreadable world.
+    #[error(transparent)]
+    Save(#[from] save::SaveError),
+    /// User stopped the operation.
+    #[error("Operation cancelled")]
+    Cancelled,
+}
+
+impl Request {
+    /// Run an action on the calling thread, sharing cancellation and progress
+    /// with its interface. The benchmark uses a bounded pool for CPU work.
+    ///
+    /// # Errors
+    ///
+    /// Fails on invalid bounds, cancellation, unreadable or incompatible
+    /// input data, or a worker failure.
+    pub fn run(
+        self,
+        stop: &Cancellation,
+        mut publish: impl FnMut(Progress),
+    ) -> Result<Report, Error> {
+        if stop.cancelled() {
+            return Err(Error::Cancelled);
+        }
+        let result = match self {
+            Self::Plan { area, world } => {
+                let chunks = if let Some((settings, dimension)) = world {
+                    let [x, z] = area.center;
+                    settings.square(dimension, area.side, x, z)?.chunks
+                } else {
+                    area.plan()?
+                };
+                Report::Plan {
+                    area,
+                    chunks,
+                    world,
+                }
+            }
+            Self::Benchmark {
+                area,
+                data,
+                seeds,
+                threads,
+            } => {
+                let request = benchmark::Request {
+                    data,
+                    seeds,
+                    plan: area.plan()?,
+                    threads,
+                };
+                let report = match request.run(stop, |p| publish(Progress::Benchmark(p))) {
+                    Err(benchmark::Error::Cancelled) => return Err(Error::Cancelled),
+                    other => other?,
+                };
+                Report::Benchmark(request.seeds, report)
+            }
+            Self::Inspect(world) => Report::Inspect(save::inspect(&world)?.settings),
+            Self::Verify {
+                area,
+                world,
+                seed,
+                structures,
+            } => {
+                let settings = WorldSettings {
+                    structures,
+                    ..WorldSettings::normal(seed)
+                };
+                let plan = area.plan()?;
+                let total = plan.chunk_count();
+                let mut terrain = 0;
+                let counts = save::visit_records(&world, settings, &plan, |record| {
+                    if stop.cancelled() {
+                        return Err(Error::Cancelled);
+                    }
+                    if record.store == save::Store::Terrain {
+                        terrain += 1;
+                        publish(Progress::Verify { terrain, total });
+                    }
+                    Ok(())
+                })?;
+                Report::Verify(counts)
+            }
+            Self::Versions => Report::Versions,
+        };
+        if stop.cancelled() {
+            return Err(Error::Cancelled);
+        }
+        Ok(result)
+    }
+}
+
+impl fmt::Display for Report {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Plan {
+                area,
+                chunks,
+                world,
+            } => {
+                let Square {
+                    side,
+                    center: [x, z],
+                } = area;
+                writeln!(f, "{side} × {side} blocks centered at ({x}, {z})")?;
+                writeln!(f, "Chunk X {:?}    Chunk Z {:?}", chunks.x(), chunks.z())?;
+                write!(f, "{} chunks", chunks.chunk_count())?;
+                if let Some((settings, dimension)) = world {
+                    write!(
+                        f,
+                        "\nJava {} (DataVersion {})",
+                        settings.version,
+                        settings.version.data_version()
+                    )?;
+                    write!(f, "\nSeed {}    Dimension {dimension}", settings.seed)?;
+                    write!(
+                        f,
+                        "\nOverworld preset {}    Structures {}",
+                        settings.preset, settings.structures
+                    )?;
+                }
+            }
+            Self::Benchmark(seeds, report) => {
+                writeln!(
+                    f,
+                    "Java 26.4 normal Overworld terrain and checksum    {} workers",
+                    report.threads
+                )?;
+                write!(
+                    f,
+                    "Setup {:.3} s    {} chunks in {:.3} s    {:.2} chunks/s",
+                    report.preparation.as_secs_f64(),
+                    report.progress.completed,
+                    report.progress.elapsed.as_secs_f64(),
+                    report.progress.rate()
+                )?;
+                for (seed, digest) in seeds.iter().zip(&report.checksums) {
+                    write!(f, "\nSeed {seed}    {digest}")?;
+                }
+            }
+            Self::Inspect(settings) => {
+                writeln!(
+                    f,
+                    "Java {} (DataVersion {})",
+                    settings.version,
+                    settings.version.data_version()
+                )?;
+                write!(
+                    f,
+                    "Seed {}    Overworld preset {}    Structures {}",
+                    settings.seed, settings.preset, settings.structures
+                )?;
+            }
+            Self::Verify(counts) => {
+                write!(
+                    f,
+                    "Verified {} full Overworld chunks, {} entity records and {} POI records",
+                    counts.terrain, counts.entities, counts.poi
+                )?;
+            }
+            Self::Versions => {
+                for (index, version) in VERSIONS.iter().enumerate() {
+                    if index != 0 {
+                        writeln!(f)?;
+                    }
+                    write!(
+                        f,
+                        "Java {version} (DataVersion {})    plan all dimensions, benchmark normal Overworld terrain, inspect and verify normal Overworld saves",
+                        version.data_version()
+                    )?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
