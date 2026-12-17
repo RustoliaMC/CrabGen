@@ -216,6 +216,35 @@ New integrations use `world.activation_planner()?.transition_window(...)`
 as in the [reference consumer](#reference-consumer). This binds the planner
 to the world's registry and exposes classified errors.
 
+## Record a host test
+
+For the isolated Rustolia checkout, use the
+[offline audit](../../test/integration/host_audit.py) from the CrabGen
+root. Set `RUSTOLIA` to the root of the integration checkout. Store
+local records with the test logs in an ignored trial directory.
+
+```powershell
+$run = New-Item -ItemType Directory test/runs/live263/contract-check
+python test/integration/host_audit.py $env:RUSTOLIA > "$run/before.json"
+if ($LASTEXITCODE -ne 0) { throw "Unverified Rustolia pin" }
+```
+
+Run the [host tests](contract-validation-26.3.md#reproduce-the-qualification).
+Repeat the audit with a separate `after.json`. The command requires Git,
+Cargo and Python 3.10+. Use `--crabgen PATH` to name a different CrabGen
+source checkout. It checks the host manifest and lockfile for the single
+direct engine dependency, exact Git revision and 26.3-only provider.
+An unsupported dependency layout or mismatched lock fails with a
+nonzero exit code and a JSON diagnostic.
+
+A successful check can still report local changes. Retain each branch,
+HEAD, relative path list and a description or patch for the local edits.
+Check file names before publishing. A source checkout ahead of the engine
+pin is common during development. Report the actual locked engine even
+if the checker and docs come from a later commit. The audit identifies
+source and lock state only. Record build flags, test filters and which
+binary ran. Rebuild after changes before claiming clean compatibility.
+
 ## Verification
 
 Run the [26.3 capture](reference-26.3.md) for at least `pilot` and

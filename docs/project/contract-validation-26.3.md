@@ -31,7 +31,9 @@ layout conversion, validates holder identities and controls publication.
 
 ## Reproduce the qualification
 
-1. Record `git rev-parse HEAD` and `git status --short` in both checkouts.
+1. [Record both checkouts](engine.md#record-a-host-test) and repeat the
+   audit after testing. For older revisions, record `git rev-parse HEAD`
+   and `git status --short` in both checkouts.
    Keep the checked lockfiles. Verify `cargo tree --locked -p rustolia --depth 1`
    in the isolated host. Confirm the full Git source and revision in its lockfile.
 2. Follow [data preparation](integration-contract.md#installation-and-binding).

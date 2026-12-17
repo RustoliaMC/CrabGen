@@ -25,6 +25,7 @@ jobs:
       - run: cargo test --locked -p crabgen-engine --no-default-features --features java-26-4
       - run: cargo check --locked -p crabgen-reference --all-targets
       - run: python test/integration/check_dependencies.py
+      - run: python -m unittest discover -s test/integration -v
       - run: cargo check --locked -p crabgen-app -p crabgen-cli --no-default-features
       - run: cargo check --locked -p crabgen --no-default-features --bin crabgen
       - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings -F unsafe-code
