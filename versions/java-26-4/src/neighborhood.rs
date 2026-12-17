@@ -16,6 +16,7 @@ use crate::{
     magma::{self, Magma},
     ores::{self, OreWorld, Ores},
     postprocess,
+    rooms::{self, Rooms},
     simple_blocks::{self, SimpleBlocks},
     terrain::{Chunk, Terrain},
 };
@@ -56,6 +57,9 @@ pub enum Error {
     /// The three rows of a working strip are incomplete or too short.
     #[error("expected three equal rows at least three chunks wide, received {0} chunks")]
     Rows(usize),
+    /// A monster room failed.
+    #[error(transparent)]
+    Room(#[from] rooms::Error),
     /// A column placement failed.
     #[error(transparent)]
     Column(#[from] columns::Error),
@@ -127,7 +131,7 @@ impl DecorationChunk {
     }
 }
 
-/// One scheduled ore feature, including all its modifier attempts.
+/// One scheduled feature, including all its modifier attempts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Slot {
     /// Index of the decoration step.
@@ -153,6 +157,7 @@ pub struct Features<'a> {
     simple: SimpleBlocks,
     columns: Columns,
     icebergs: Icebergs,
+    rooms: Rooms,
     ores: Ores,
     deposits: Deposits,
     freeze: Freeze,
@@ -161,8 +166,9 @@ pub struct Features<'a> {
 }
 
 /// Reproducible feature subsets for individual parity tests.
-/// Each pass starts with fresh carved chunks and omits structure writes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Each pass adds to the previous selection. Always start with fresh
+/// carved chunks and omit structure writes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 #[non_exhaustive]
 pub enum Pass {
     /// Regular and scattered ores only.
@@ -177,6 +183,8 @@ pub enum Pass {
     Plants,
     /// Add direct block columns, icebergs and blue ice.
     Ocean,
+    /// Add both monster room placements, including loot and spawners.
+    Rooms,
 }
 
 enum Handler {
@@ -187,6 +195,7 @@ enum Handler {
     Simple,
     Column,
     Ice,
+    Room,
     Lake,
     Deposit,
     Freeze,
@@ -208,6 +217,7 @@ impl<'a> Features<'a> {
             heights: Rules::load(data, blocks)?,
             modifiers,
             icebergs: Icebergs::load(data, blocks)?,
+            rooms: Rooms::load(data, blocks)?,
             columns: Columns::load(data, blocks, &branches)?,
             simple: SimpleBlocks::load(data, blocks, &branches)?,
             geode: Geode::load(data, blocks, source.seed())?,
@@ -293,23 +303,20 @@ impl<'a> Features<'a> {
     }
 
     fn handler(&self, id: &str, pass: Pass) -> Option<Handler> {
-        let frozen = matches!(
-            pass,
-            Pass::Freeze | Pass::Lakes | Pass::Plants | Pass::Ocean
-        );
-        let underground = matches!(pass, Pass::Lakes | Pass::Plants | Pass::Ocean);
-        let plants = matches!(pass, Pass::Plants | Pass::Ocean);
+        let underground = pass >= Pass::Lakes;
+        let plants = pass >= Pass::Plants;
         Some(match id {
             _ if self.ores.supports(id) => Handler::Ore,
             _ if pass != Pass::Ores && self.deposits.supports(id) => Handler::Deposit,
-            "minecraft:freeze_top_layer" if frozen => Handler::Freeze,
+            "minecraft:freeze_top_layer" if pass >= Pass::Freeze => Handler::Freeze,
             "minecraft:lake_lava" if underground => Handler::Lake,
             _ if underground && id.starts_with("minecraft:ice_cave_ore_") => Handler::Sequence,
             "minecraft:amethyst_geode" if plants => Handler::Geode,
             "minecraft:underwater_magma" if plants => Handler::Magma,
             _ if plants && self.simple.supports(id) => Handler::Simple,
-            _ if pass == Pass::Ocean && self.icebergs.supports(id) => Handler::Ice,
-            _ if pass == Pass::Ocean && self.columns.supports(id) => Handler::Column,
+            "minecraft:monster_room" if pass >= Pass::Rooms => Handler::Room,
+            _ if pass >= Pass::Ocean && self.icebergs.supports(id) => Handler::Ice,
+            _ if pass >= Pass::Ocean && self.columns.supports(id) => Handler::Column,
             _ => return None,
         })
     }
@@ -398,6 +405,7 @@ impl<'a> Features<'a> {
                         ),
                         Handler::Geode => Ok(self.geode.place(world, at, stream)?),
                         Handler::Column => Ok(self.columns.place(world, feature, at, stream)?),
+                        Handler::Room => Ok(self.rooms.place(world, at, stream)?),
                         Handler::Ice => Ok(self.icebergs.place(world, feature, at, stream)?),
                         Handler::Magma => Ok(self.magma.place(world, at, stream)?),
                         Handler::Simple => Ok(self.simple.place(world, feature, at, stream)?),
@@ -500,10 +508,23 @@ impl OreWorld for Window<'_> {
         let index = self.index(at[0], at[2]).ok_or(ores::Error::Write(at))?;
         let cell = cell(at).ok_or(ores::Error::Write(at))?;
         let chunk = &mut *self.chunks[index];
+        let old = chunk.terrain.blocks[cell];
         self.features
             .heights
             .replace(&mut chunk.live, &mut chunk.terrain.blocks, cell, state)
             .ok_or(ores::Error::Write(at))?;
+        if !chunk.pending.entities.is_empty() && old != state {
+            let blocks = self.features.source.blocks();
+            if blocks
+                .state(old)
+                .map(crabgen_data::blocks::BlockState::name)
+                != blocks
+                    .state(state)
+                    .map(crabgen_data::blocks::BlockState::name)
+            {
+                chunk.pending.entities.remove(&at);
+            }
+        }
         // None of the normal Overworld bulk ore outputs has a region
         // postprocessing target. Ordinary disk and spring writes use flag 2.
         if let Some(target) = self.features.postprocess.target(at, state, 2) {

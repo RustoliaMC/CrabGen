@@ -246,6 +246,36 @@ fn irregular(block: &str) -> bool {
         )
 }
 
+/// Java's solid render predicate for a 26.4 block path and its support
+/// flags. The path excludes the `minecraft:` namespace. Verified across
+/// the complete registry by MineshaftBlockVectors.java.
+pub(crate) fn solid_render(name: &str, info: Info) -> bool {
+    info.has(UP) && info.has(DOWN) && !translucent(name)
+}
+
+fn translucent(name: &str) -> bool {
+    name.ends_with("_stained_glass")
+        || name.ends_with("shulker_box")
+        || name.ends_with("copper_grate")
+        || matches!(
+            name,
+            "glass"
+                | "tinted_glass"
+                | "ice"
+                | "brittle_ice"
+                | "frosted_ice"
+                | "barrier"
+                | "beacon"
+                | "honey_block"
+                | "mangrove_roots"
+                | "slime_block"
+                | "spawner"
+                | "trial_spawner"
+                | "vault"
+                | "test_instance_block"
+        )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

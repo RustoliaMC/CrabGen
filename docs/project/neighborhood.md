@@ -8,8 +8,9 @@ The second interleaves them with [disks and springs](deposits.md). A third
 adds [top-layer freezing](freeze.md). The fourth adds [lava lakes](lake.md) and
 [nested](branches.md) ice-cave ore sequences. The fifth adds
 [geodes](geode.md), [magma](magma.md) and direct [simple blocks](simple-blocks.md).
-The square trial adds direct [block columns](columns.md), blue ice and
-[icebergs](icebergs.md). All trials skip structure placement and other
+The first square trial adds direct [block columns](columns.md), blue ice and
+[icebergs](icebergs.md). The second adds [monster rooms](rooms.md).
+All trials skip structure placement and other
 feature types. These inputs and resulting
 chunks cannot be marked complete or compared directly to a finished save.
 
@@ -26,7 +27,7 @@ chunks cannot be marked complete or compared directly to a finished save.
    `features.ores_only` and `features.with_deposits` are shortcuts for
    `Pass::Ores` and `Pass::Deposits`. Use `Pass::Freeze` for the third trial,
    `Pass::Lakes` for the fourth, `Pass::Plants` for the fifth and `Pass::Ocean`
-   for the square.
+   for the first square. Select `Pass::Rooms` for the second square.
    The schedule uses the union of all nine biome palettes. Biome reads clamp
    Y at the build limits, block reads outside build height return void air,
    and missing horizontal inputs are errors. Receivers of cross-chunk writes
@@ -159,6 +160,21 @@ slot summaries. This subset still omits trees, monster rooms, lichen and
 other features. It is a controlled composition test, separate from
 [stopped-save comparisons](vanilla-26.4.md).
 
+## Adding rooms to the square
+
+The `--rooms` trial repeats the square from fresh terrain, adding both
+[monster room placements](rooms.md). Rust matched all 71,775 slots,
+26,969 successes, 12,259,085 draws and all states, heights, ordered marks
+and ticks. Each chunk now ends with an int count and length-prefixed
+uncompressed NBT records (int byte size). Match by position, require
+unique positions and compare every field and tag type.
+
+The 1,296 chunks contained 33 chests and 21 spawners. In the 32 × 32
+interior, all 43 records matched both frozen saves after accounting for
+the full-chunk `keepPacked` flag. Each save also had two more rooms, four
+additional records total. Both rooms are near corridors owned by the
+mineshaft at chunk (1036, 1016). This trial has structures disabled.
+
 ## Reproduction
 
 Use the [verified cache with reports](version-data.md) and the local
@@ -186,6 +202,8 @@ try {
     if ($LASTEXITCODE) { throw "Stock plant placement failed" }
     & "$env:JAVA_HOME/bin/java" -XX:ActiveProcessorCount=3 -Xmx2G -cp ".;$cp" NeighborhoodVectors pilot.bin --square
     if ($LASTEXITCODE) { throw "Stock square failed" }
+    & "$env:JAVA_HOME/bin/java" -XX:ActiveProcessorCount=3 -Xmx2G -cp ".;$cp" NeighborhoodVectors rooms.bin --rooms
+    if ($LASTEXITCODE) { throw "Stock room square failed" }
 } finally {
     Pop-Location
 }
@@ -196,6 +214,7 @@ $env:CRABGEN_FREEZE_NEIGHBORHOODS = Join-Path $run.FullName freeze.bin
 $env:CRABGEN_LAKE_NEIGHBORHOODS = Join-Path $run.FullName lakes.bin
 $env:CRABGEN_PLANT_NEIGHBORHOODS = Join-Path $run.FullName plants.bin
 $env:CRABGEN_FEATURE_SQUARE = Join-Path $run.FullName pilot.bin
+$env:CRABGEN_ROOM_SQUARE = Join-Path $run.FullName rooms.bin
 cargo test -p crabgen-java-26-4 --locked --release --lib neighborhood:: -- --include-ignored --nocapture
 ```
 
@@ -207,7 +226,7 @@ unsigned state shorts in X, Z, Y order followed by six arrays of 256 signed
 height shorts. Both horizontal traversals use X fastest.
 With any optional pass, each chunk continues with 24 lists from bottom to top.
 Each list has an int count followed by packed position shorts (local X, Y,
-Z in the low, middle and high nibbles). With `--lakes`, `--plants` or `--square`,
+Z in the low, middle and high nibbles). With `--lakes`, `--plants` or either square,
 an int block count precedes block tick
 records, each an unsigned default state short and five ints for X, Y, Z,
 delay and priority. An int fluid count precedes the

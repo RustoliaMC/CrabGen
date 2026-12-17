@@ -13,6 +13,9 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.SharedConstants;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.world.level.block.EntityBlock;
+import net.minecraft.world.level.levelgen.feature.MonsterRoomFeature;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.levelgen.feature.BlueIceFeature;
@@ -64,13 +67,15 @@ class NeighborhoodVectors {
     private final NoiseBasedChunkGenerator generator;
     private final long seed;
     private final WorldGenLevel level;
-    private enum Pass { ORES, DEPOSITS, FREEZE, LAKES, PLANTS, OCEAN }
+    private enum Pass { ORES, DEPOSITS, FREEZE, LAKES, PLANTS, OCEAN, ROOMS }
+    private final RegistryAccess.Frozen registry;
     private final RandomState state;
     private RandomSource regionRandom;
     private final Pass pass;
     private long order;
 
     NeighborhoodVectors(RegistryAccess.Frozen registry, long seed, int cx, int cz, Pass pass, int side) throws Exception {
+        this.registry = registry;
         this.seed = seed;
         this.pass = pass;
         var preset = registry.lookupOrThrow(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST)
@@ -106,7 +111,16 @@ class NeighborhoodVectors {
                         if (args[0] != LightLayer.BLOCK) throw new AssertionError(args[0]);
                         yield 0;
                     }
-                    case "getBlockEntity" -> null;
+                    case "getBlockEntity" -> {
+                        var pos = ((BlockPos)args[0]).immutable();
+                        var chunk = at(pos);
+                        var block = chunk.getBlockState(pos);
+                        if (chunk.getBlockEntity(pos) == null && block.getBlock() instanceof EntityBlock factory) {
+                            var entity = factory.newBlockEntity(pos, block);
+                            if (entity != null) chunk.setBlockEntity(entity);
+                        }
+                        yield chunk.getBlockEntity(pos);
+                    }
                     case "getHeight" -> args == null ? 384 : getHeight((Heightmap.Types)args[0],
                             (int)args[1], (int)args[2]);
                     case "getChunk" -> args[0] instanceof BlockPos pos ? at(pos) : chunk((int)args[0], (int)args[1]);
@@ -121,7 +135,12 @@ class NeighborhoodVectors {
                         var pos = (BlockPos)args[0];
                         var block = (BlockState)args[1];
                         int flags = (int)args[2];
-                        at(pos).setBlockState(pos, block, flags);
+                        var target = at(pos);
+                        var before = target.getBlockState(pos);
+                        target.setBlockState(pos, block, flags);
+                        if (before.hasBlockEntity() && before.getBlock() != block.getBlock()) {
+                            target.removeBlockEntity(pos);
+                        }
                         if ((flags & 16) == 0) {
                             var mark = block.getPostProcessPos((WorldGenLevel)proxy, pos);
                             if (mark != null) at(mark).markPosForPostProcessing(mark);
@@ -189,14 +208,13 @@ class NeighborhoodVectors {
                         || feature instanceof SimpleBlockFeature;
                 boolean ocean = feature instanceof IcebergFeature || feature instanceof BlueIceFeature
                         || feature instanceof BlockColumnFeature;
-                boolean enabled = switch (pass) {
-                    case ORES -> ore;
-                    case DEPOSITS -> ore || extra;
-                    case FREEZE -> ore || extra || frost;
-                    case LAKES -> ore || extra || frost || underground;
-                    case PLANTS -> ore || extra || frost || underground || plants;
-                    case OCEAN -> ore || extra || frost || underground || plants || ocean;
-                };
+                boolean enabled = ore
+                        || extra && pass.compareTo(Pass.DEPOSITS) >= 0
+                        || frost && pass.compareTo(Pass.FREEZE) >= 0
+                        || underground && pass.compareTo(Pass.LAKES) >= 0
+                        || plants && pass.compareTo(Pass.PLANTS) >= 0
+                        || ocean && pass.compareTo(Pass.OCEAN) >= 0
+                        || feature instanceof MonsterRoomFeature && pass.compareTo(Pass.ROOMS) >= 0;
                 if (!enabled) continue;
                 if (biomes.stream().noneMatch(b -> b.value().getGenerationSettings().hasFeature(slot))) continue;
                 int index = group.indexMapping().applyAsInt(slot);
@@ -232,6 +250,15 @@ class NeighborhoodVectors {
                 }
             }
             if (pass != Pass.ORES) dumpPending(out, chunk);
+            if (pass.compareTo(Pass.ROOMS) >= 0) {
+                out.writeInt(chunk.getBlockEntities().size());
+                for (var entity : chunk.getBlockEntities().values()) {
+                    var bytes = new java.io.ByteArrayOutputStream();
+                    NbtIo.write(entity.saveWithFullMetadata(registry), new DataOutputStream(bytes));
+                    out.writeInt(bytes.size());
+                    bytes.writeTo(out);
+                }
+            }
         }
     }
 
@@ -241,7 +268,7 @@ class NeighborhoodVectors {
             if (section != null) for (short mark : section) out.writeShort(mark);
         }
         var ticks = chunk.getTicksForSerialization(0L);
-        if (pass == Pass.LAKES || pass == Pass.PLANTS || pass == Pass.OCEAN) {
+        if (pass.compareTo(Pass.LAKES) >= 0) {
             out.writeInt(ticks.blocks().size());
             for (var tick : ticks.blocks()) {
                 out.writeShort(Block.getId(tick.type().defaultBlockState()));
@@ -266,7 +293,7 @@ class NeighborhoodVectors {
 
     public static void main(String[] args) throws Exception {
         if (args.length < 1 || args.length > 2) {
-            throw new IllegalArgumentException("Expected new file [--deposits|--freeze|--lakes|--plants|--square]");
+            throw new IllegalArgumentException("Expected new file [--deposits|--freeze|--lakes|--plants|--square|--rooms]");
         }
         var pass = args.length == 1 ? Pass.ORES : switch (args[1]) {
             case "--deposits" -> Pass.DEPOSITS;
@@ -274,6 +301,7 @@ class NeighborhoodVectors {
             case "--lakes" -> Pass.LAKES;
             case "--plants" -> Pass.PLANTS;
             case "--square" -> Pass.OCEAN;
+            case "--rooms" -> Pass.ROOMS;
             default -> throw new IllegalArgumentException(args[1]);
         };
         SharedConstants.tryDetectVersion();
@@ -282,7 +310,7 @@ class NeighborhoodVectors {
         var registry = DecorationVectors.loadRegistries();
         try (var out = new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(
                 Path.of(args[0]), StandardOpenOption.CREATE_NEW)))) {
-            if (pass == Pass.OCEAN) {
+            if (pass.compareTo(Pass.OCEAN) >= 0) {
                 // The selected 32 x 32 pilot needs a one-chunk decoration
                 // border plus another one-chunk halo of carved terrain.
                 int first = 1007, side = 34;

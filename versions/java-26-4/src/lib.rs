@@ -28,6 +28,7 @@ pub mod pieces;
 pub mod placement;
 pub mod portals;
 pub mod postprocess;
+pub mod rooms;
 pub mod simple_blocks;
 pub mod spawn;
 pub mod starts;
