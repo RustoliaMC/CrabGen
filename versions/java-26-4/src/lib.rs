@@ -3,4 +3,5 @@
 pub mod aquifer;
 pub mod biomes;
 pub mod density;
+pub mod heightmaps;
 pub mod veins;
