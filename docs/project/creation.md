@@ -58,9 +58,10 @@ Do not open the destination or change its ancestors while a job is active.
    disabled. It owns only the newly allocated staging subdirectory.
 3. Hold the bounded area in memory. Write each region in one pass,
    including the supporting ring records. Finish each writer and sync
-   both metadata documents.
+   the level and generation documents and any requested rules and borders.
 4. Compare every decompressed record, including partial chunks and
-   external streams, against the encoded bytes. Use the stopped-save
+   external streams, against the encoded bytes. Compare every staged
+   metadata file with its expected gzip bytes. Use the stopped-save
    verifier to check the metadata, full target coverage and record schemas.
 5. Check cancellation once more. Create each target subdirectory exclusively
    and install only the known payload files using hard links that refuse
@@ -230,3 +231,43 @@ their block and biome cells. Every launch checked the global spawn and
 generation settings. Vanilla changed other data, including scheduled
 updates at the Nether origin and some structure and entity fields in
 the bastion trial. Travel between dimensions was not exercised.
+
+## Gameplay settings
+
+[Creation metadata](fresh-save.md#configuring-a-new-world) includes
+mode, difficulty, commands, hardcore, structure and bonus chest flags,
+the exact global spawn and optional rule and border documents. The
+[bonus chest](bonus.md) runs once after resolving the spawn and before
+lighting. The application uses a dedicated repeatable stream. The live
+game has an independent runtime stream, so do not expect the same chest
+position or loot seed in two new worlds. Explicit spawn coordinates are
+used literally, including Y. A request must cover the spawn chunk and
+any configured border must contain the spawn block.
+
+The initial creature planner checks the border where the stock spawn
+predicate requires it. The rule `spawn_mobs=false` skips initial creature
+groups. It does not remove structure inhabitants. Further checks are
+needed for difficulty-specific equipment and spawn restrictions.
+A dedicated server may override saved gameplay settings at startup.
+
+The following commands exercise the creative case
+from a Windows x86-64 trial. Start with the same prerequisites as the
+[multi-dimension trial](#multi-dimension-trials). Use `--accept-eula`
+only after accepting the Minecraft EULA.
+
+```sh
+python test/vanilla/vanilla.py --out test/runs/settings-flat --preset flat --seed 12345 --side 64 --center 0 0 --processors 2 --modes frozen --accept-eula
+crabgen create test/runs/decorated-dev/cli-10-creative 64 --seed 12345 --preset superflat --spawn -4 -60 3 --border 256 0 0 --border-damage 0.3 9.5 --border-warning 8 500 --rule keep_inventory=true --rule spawn_mobs=false --rule random_tick_speed=0 --rule max_snow_accumulation_height=8 --game-mode creative --difficulty normal --cheats --bonus-chest --data test/runs/data-dev/26.4 --threads 2
+python test/vanilla/check_decorated.py test/runs/decorated-dev/cli-10-creative test/runs/settings-flat/01-frozen/world --reload-plan test/runs/settings-flat/plan.json --witness --accept-eula
+```
+
+For the second trial replace `cli-10-creative` in both paths with
+`cli-10-hardcore` and replace `--game-mode creative --difficulty normal
+--cheats --bonus-chest` with `--hardcore`. The unmodified reference uses
+default gameplay settings. Before first launch the creative trial had
+one extra chest and four torches. All 16 hardcore chunks matched every
+block and biome. After two stock launches per trial the 32 counters,
+all blocks, biomes, chest payload, global spawn, mode, difficulty,
+commands, rules, borders and generation settings were retained. Vanilla
+rewrote skylight and other section data in one hardcore chunk. These
+checks do not exercise player joins or opening the chest.

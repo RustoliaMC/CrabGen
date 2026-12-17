@@ -164,6 +164,11 @@ serial execution.
 | `--compare` | Audit completed saves after all trials exit |
 | `--out` | Required directory for this experiment |
 
+To check new game settings on a private copy, follow the
+[gameplay settings trials](creation.md#gameplay-settings). The controller
+matches the mode, difficulty and hardcore properties of the tested save.
+It verifies changed rule and border documents on each restart.
+
 ## What the experiment measures
 
 1. Start a fresh world with the selected preset, structures enabled and automatic

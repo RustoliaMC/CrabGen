@@ -1,6 +1,7 @@
 // Controlled natural generation attempts on a Java Edition 26.4 GameTest level.
-// Usage: PopulationVectors NEW_OUTPUT_FILE
+// Usage: PopulationVectors NEW_OUTPUT_FILE [borders]
 import java.io.BufferedWriter;
+import java.io.StringWriter;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
 import java.nio.file.Files;
@@ -46,6 +47,7 @@ import net.minecraft.world.level.biome.MultiNoiseBiomeSource;
 import net.minecraft.world.level.biome.MultiNoiseBiomeSourceParameterLists;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.border.WorldBorder;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.LegacyRandomSource;
@@ -158,6 +160,8 @@ class PopulationVectors {
     private Holder<Biome> biome;
     private ChunkPos chunk;
     private int profile;
+    private Difficulty difficulty = Difficulty.NORMAL;
+    private WorldBorder border;
     private TraceRandom random;
     private RandomSource region;
     private int regionCalls;
@@ -232,7 +236,7 @@ class PopulationVectors {
                     case "getBiome" -> biome;
                     case "dimensionType" -> level.dimensionType();
                     case "environmentAttributes" -> attributes;
-                    case "getWorldBorder" -> level.getWorldBorder();
+                    case "getWorldBorder" -> border == null ? level.getWorldBorder() : border;
                     case "getBlockState" -> read((BlockPos)args[0]);
                     case "getFluidState" -> read((BlockPos)args[0]).getFluidState();
                     case "getRawBrightness", "getBrightness", "getMaxLocalRawBrightness" -> profile == 5 ? 0 : 15;
@@ -241,7 +245,8 @@ class PopulationVectors {
                     case "checkNoEntityCollision", "isUnobstructed" -> profile != 4;
                     case "getEntities", "getEntitiesOfClass" -> List.of();
                     case "containsAnyLiquid" -> false;
-                    case "getCurrentDifficultyAt" -> new DifficultyInstance(Difficulty.NORMAL,0L,0L,0f);
+                    case "getCurrentDifficultyAt" -> new DifficultyInstance(difficulty,0L,0L,0f);
+                    case "getDifficulty" -> difficulty;
                     case "addFreshEntityWithPassengers" -> {
                         active.added = (Entity)args[0];
                         uuids.update(active.added.getUUID().toString().getBytes(StandardCharsets.US_ASCII));
@@ -273,7 +278,7 @@ class PopulationVectors {
                 + " " + original.nextLong() + "\n");
     }
 
-    private void sample(GameTestServer server, BufferedWriter out) throws Exception {
+    private void sample(GameTestServer server, BufferedWriter out, boolean borders) throws Exception {
         var registry = server.registryAccess();
         var settings = registry.lookupOrThrow(Registries.NOISE_SETTINGS).getOrThrow(NoiseGeneratorSettings.OVERWORLD);
         for (long seed : new long[]{0L,12345L,-12345678910111213L,-1L}) {
@@ -286,6 +291,10 @@ class PopulationVectors {
         var biomes = new TreeMap<String,Holder<Biome>>();
         for (var entry : source.possibleBiomes()) {
             biomes.put(entry.unwrapKey().orElseThrow().identifier().toString(),entry);
+        }
+        if (borders) {
+            sampleBorders(server,biomes,out);
+            return;
         }
         var species = new TreeSet<String>();
         int index = 0;
@@ -317,6 +326,45 @@ class PopulationVectors {
         server.overworld().getGameRules().set(GameRules.SPAWN_MOBS,false,server);
         trial(out, -1L, 0, 0, 8);
         System.out.println("UUID digest " + HexFormat.of().formatHex(uuids.digest()));
+    }
+
+    // Repeat identical controlled grassland trials across difficulty values.
+    // Compare entire transcripts, including both random streams after placement.
+    private void sampleBorders(GameTestServer server, TreeMap<String,Holder<Biome>> biomes, BufferedWriter out)
+            throws Exception {
+        border = new WorldBorder();
+        var search = new WorldgenRandom(new LegacyRandomSource(0L));
+        for (String name : List.of("plains","taiga","bamboo_jungle")) {
+            biome = biomes.get("minecraft:" + name);
+            for (int i = 0, hits = 0; hits < 32; ++i) {
+                int x = i - 156, z = 117 - 2*i;
+                search.setDecorationSeed(0L,x*16,z*16);
+                if (search.nextFloat() >= probability()) continue;
+                ++hits;
+                for (double[] area : new double[][]{{8,8,16},{8,8,8},{7.75,8.25,9},{-8,24,8}}) {
+                    border.setCenter(x*16+area[0],z*16+area[1]);
+                    border.setSize(area[2]);
+                    String first = null;
+                    for (Difficulty level : Difficulty.values()) {
+                        difficulty = level;
+                        server.getWorldData().setDifficulty(level);
+                        if (server.overworld().getDifficulty() != level) throw new AssertionError(level);
+                        var buffer = new StringWriter();
+                        try (var writer = new BufferedWriter(buffer)) {
+                            trial(writer,0L,x,z,0);
+                        }
+                        if (first != null && !first.equals(buffer.toString())) {
+                            throw new AssertionError(first + " differs at " + level + ": " + buffer);
+                        }
+                        first = buffer.toString();
+                    }
+                    out.write("border minecraft:" + name + " " + x + " " + z + " "
+                            + border.getMinX() + " " + border.getMaxX() + " "
+                            + border.getMinZ() + " " + border.getMaxZ() + "\n");
+                    out.write(first);
+                }
+            }
+        }
     }
 
     private void targeted(BufferedWriter out, String name) throws Exception {
@@ -354,7 +402,9 @@ class PopulationVectors {
     }
 
     private static void run(String[] args) throws Exception {
-        if (args.length != 1) throw new IllegalArgumentException("Expected new output path");
+        if (args.length != 1 && !(args.length == 2 && "borders".equals(args[1]))) {
+            throw new IllegalArgumentException("Expected new output path and optional borders");
+        }
         SharedConstants.tryDetectVersion();
         if (!"26.4".equals(SharedConstants.getCurrentVersion().id())) {
             throw new IllegalArgumentException("Expected vanilla 26.4");
@@ -368,7 +418,7 @@ class PopulationVectors {
             var init = GameTestServer.class.getDeclaredMethod("initServer");
             init.setAccessible(true);
             init.invoke(server);
-            new PopulationVectors(server).sample(server,out);
+            new PopulationVectors(server).sample(server,out,args.length == 2);
         }
     }
 }

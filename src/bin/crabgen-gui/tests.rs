@@ -142,7 +142,7 @@ fn create_controls_hold_the_resolved_seed_and_copy_the_destination() {
     assert_eq!(job.preset, crabgen::profile::Preset::Superflat);
     assert_eq!(job.nether, job.end);
     assert_eq!(job.end.unwrap().side, 128);
-    assert!(job.spawn_at_center);
+    assert_eq!(job.spawn, crabgen::create::Spawn::Center);
     assert!(!job.structures);
     assert_eq!(
         job.world,
@@ -161,4 +161,38 @@ fn create_controls_hold_the_resolved_seed_and_copy_the_destination() {
     );
     app.form.creation.name = "../other".to_owned();
     assert!(app.form.request().is_err());
+}
+
+#[test]
+fn creation_settings_validate_and_replay_as_one_job() {
+    use crabgen::save::fresh::Difficulty;
+    let ctx = Context::default();
+    theme::configure(&ctx);
+    let mut app = Desktop::default();
+    app.form.mode = Mode::Create;
+    app.form.cache = "Data".into();
+    app.form.creation.parent = "Worlds".into();
+    frame(&ctx, &mut app, vec![], 1030.0);
+    click(&ctx, &mut app, "World settings");
+    for _ in 0..16 {
+        frame(&ctx, &mut app, vec![], 1030.0);
+    }
+    click(&ctx, &mut app, "Allow cheats");
+    click(&ctx, &mut app, "Bonus chest");
+    click(&ctx, &mut app, "Set exact spawn");
+    let Request::Create(req) = app.form.request().unwrap() else {
+        panic!("missing request")
+    };
+    assert!(req.options.cheats && req.options.bonus_chest);
+    assert_eq!(req.spawn, crabgen::create::Spawn::Exact([0, 64, 0]));
+    let command = Shell::local().render(&Request::Create(req)).unwrap();
+    assert!(command.contains("--spawn 0 64 0"));
+    assert!(command.contains("--cheats --bonus-chest"));
+    click(&ctx, &mut app, "Hardcore");
+    let Request::Create(req) = app.form.request().unwrap() else {
+        panic!("missing request")
+    };
+    assert!(req.options.hardcore);
+    assert!(!req.options.cheats && !req.options.bonus_chest);
+    assert_eq!(req.options.difficulty, Difficulty::Hard);
 }

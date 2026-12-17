@@ -25,6 +25,18 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// How to determine the global Overworld spawn.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum Spawn {
+    /// Use the preset's normal spawn search.
+    #[default]
+    Default,
+    /// Start the search in the chunk containing the selection center.
+    Center,
+    /// Use these exact block coordinates without surface adjustment.
+    Exact([i32; 3]),
+}
+
 /// One new Java 26.4 world. The caller resolves random seeds once.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Request {
@@ -40,8 +52,10 @@ pub struct Request {
     pub preset: Preset,
     /// Generate structure starts and placement.
     pub structures: bool,
-    /// True to start spawn search in the center chunk instead of using climate.
-    pub spawn_at_center: bool,
+    /// Global spawn policy.
+    pub spawn: Spawn,
+    /// Validated game rules, difficulty, bonus chest and world border.
+    pub options: Box<fresh::Options>,
     /// Overworld square, intersecting at most 32 chunks per axis.
     pub area: Square,
     /// Optional independent square in Nether block coordinates.
@@ -172,6 +186,9 @@ pub enum Error {
     /// Failed the stopped-save verification.
     #[error(transparent)]
     Save(#[from] save::SaveError),
+    /// A game settings document failed readback.
+    #[error("Staged metadata {} failed readback", .0.display())]
+    MetadataMismatch(PathBuf),
     /// A record differed after being written.
     #[error("Staged {store:?} record {position:?} failed readback")]
     Mismatch {
@@ -215,6 +232,13 @@ impl Request {
             structures: self.structures,
             ..WorldSettings::normal(self.seed)
         };
+        self.options.validate()?;
+        if let Spawn::Exact(block @ [x, _, z]) = self.spawn {
+            if !trial.plan.x().contains(&(x >> 4)) || !trial.plan.z().contains(&(z >> 4)) {
+                return Err(decorated::Error::SpawnOutside([x >> 4, z >> 4]).into());
+            }
+            fresh::metadata_with_options(settings, &self.name, block, &self.options)?;
+        }
         if !fresh::valid_name(&self.name) {
             return Err(fresh::Error::InvalidName.into());
         }
@@ -254,19 +278,20 @@ impl Request {
                 .and_then(|n| n.checked_mul(8 << 20))
                 .ok_or(decorated::Error::Bounds)?;
             let mut pool = Pool::new(threads, 1, bytes)?;
-            let search = if self.spawn_at_center {
-                SpawnSearch::Near(self.area.center)
-            } else {
-                SpawnSearch::Climate
+            let search = match self.spawn {
+                Spawn::Default => SpawnSearch::Climate,
+                Spawn::Center => SpawnSearch::Near(self.area.center),
+                Spawn::Exact(block) => SpawnSearch::Exact(block),
             };
-            let result = trial.with_spawn(&data, &mut pool, stop, search, |p| {
+            let result = trial.configured(&data, &mut pool, stop, search, &self.options, |p| {
                 notify(Progress::Generating(Dimension::Overworld, p));
             });
             let (generated, spawn) = match result {
                 Err(decorated::Error::Cancelled) => return Err(Error::Cancelled),
                 result => result?,
             };
-            let metadata = fresh::metadata(settings, &self.name, spawn.block)?;
+            let metadata =
+                fresh::metadata_with_options(settings, &self.name, spawn.block, &self.options)?;
             let mut output = vec![Generated {
                 dimension: Dimension::Overworld,
                 area: self.area,
@@ -327,6 +352,7 @@ impl Request {
             stage,
             generated.iter().map(|item| (item.dimension, &item.report)),
             metadata,
+            &self.options,
             stop,
         )?;
         notify(Progress::Verifying);

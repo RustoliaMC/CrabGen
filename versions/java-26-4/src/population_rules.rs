@@ -136,12 +136,36 @@ impl Rules {
         chunk: &DecorationChunk,
         light: &[light::Section; light::SECTIONS],
     ) -> Result<Plan, Error> {
+        self.plan_with_border(terrain, chunk, light, &|at| {
+            at.into_iter()
+                .all(|v| (-29_999_984..29_999_984).contains(&v))
+        })
+    }
+
+    /// Plan initial creatures with the world's configured horizontal border.
+    ///
+    /// `contains` checks the absolute integer X/Z of the original block.
+    /// Include the minimum edges and exclude the maximum edges. Foxes and
+    /// pandas use unrestricted placement, so they bypass this check. Skip
+    /// the entire call when the `spawn_mobs` game rule is false.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`Self::plan`].
+    pub fn plan_with_border(
+        &self,
+        terrain: &Terrain,
+        chunk: &DecorationChunk,
+        light: &[light::Section; light::SECTIONS],
+        contains: &dyn Fn([i32; 2]) -> bool,
+    ) -> Result<Plan, Error> {
         let position = chunk.terrain().position;
         let mut world = Live {
             rules: self,
             terrain,
             chunk,
             light,
+            contains,
             region: region_random(terrain.seed(), position),
             inhabitants: Vec::new(),
             failure: None,
@@ -164,6 +188,7 @@ struct Live<'a> {
     terrain: &'a Terrain,
     chunk: &'a DecorationChunk,
     light: &'a [light::Section; light::SECTIONS],
+    contains: &'a dyn Fn([i32; 2]) -> bool,
     region: Xoroshiro,
     inhabitants: Vec<Resident>,
     failure: Option<Error>,
@@ -198,8 +223,7 @@ impl<'a> Live<'a> {
         }
         let [x, y, z] = candidate.block;
         Some(
-            (-29_999_984..29_999_984).contains(&x)
-                && (-29_999_984..29_999_984).contains(&z)
+            (self.contains)([x, z])
                 && self.cell([x, y - 1, z])?.ground(kind)
                 && self.cell(candidate.block)?.empty(kind)
                 && self.cell([x, y + 1, z])?.empty(kind),

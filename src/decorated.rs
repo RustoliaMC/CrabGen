@@ -10,10 +10,14 @@ mod secondary;
 pub use record::Record;
 pub(crate) use secondary::generate as generate_dimension;
 
-use crate::{ChunkPlan, profile::Preset, save::complete};
+use crate::{
+    ChunkPlan,
+    profile::Preset,
+    save::{complete, fresh},
+};
 use crabgen_data::DataPack;
 use crabgen_java_26_4::{
-    flat, light,
+    bonus, flat, light,
     neighborhood::{self, DecorationChunk, Features, Pass, StructurePass},
     pieces, placement, poi, population_rules, spawn, structures,
     terrain::{self, Terrain},
@@ -33,6 +37,8 @@ pub enum SpawnSearch {
     Climate,
     /// Begin in the chunk containing this block X and Z.
     Near([i32; 2]),
+    /// Use a block in the selected area without searching for a surface.
+    Exact([i32; 3]),
 }
 
 /// Active computation phase. No output is durable at this point.
@@ -91,6 +97,9 @@ pub enum Error {
     /// Failed to resolve spawn from the live terrain.
     #[error(transparent)]
     Spawn(#[from] spawn::Error),
+    /// Bonus chest placement failed.
+    #[error(transparent)]
+    Bonus(#[from] bonus::Error),
     /// Missing candidate in a bounded spawn search.
     #[error(
         "spawn search needs chunk {0:?} outside the selected square. Recenter the square or use --spawn-at-center"
@@ -219,6 +228,12 @@ impl Grid {
                 Some(spawn::Origin::find(data, source.biomes().router())?)
             }
             Some(SpawnSearch::Near(block)) => Some(spawn::Origin::near(block)?),
+            Some(SpawnSearch::Exact([x, y, z])) => {
+                if !(-64..320).contains(&y) || !self.is_target([x >> 4, z >> 4]) {
+                    return Err(Error::SpawnOutside([x >> 4, z >> 4]));
+                }
+                None
+            }
             None => None,
         };
         if let Some(origin) = origin
@@ -228,6 +243,35 @@ impl Grid {
         }
 
         Ok(origin)
+    }
+
+    fn terrain(
+        &self,
+        source: &Terrain,
+        features: &Features<'_>,
+        tile: Option<&structures::Tile>,
+        flat: Option<flat::Flat>,
+        pool: &mut Pool,
+        stop: &Cancellation,
+    ) -> Result<Vec<DecorationChunk>, Error> {
+        parallel(
+            pool,
+            stop,
+            self.positions(),
+            self.width * self.depth,
+            1 << 20,
+            |_| source.worker(),
+            |worker, at| {
+                let chunk = if let Some(flat) = flat {
+                    flat.generate_terrain(at)?
+                } else if let Some(tile) = tile {
+                    worker.with_structures(at, &tile.density(at)?)?
+                } else {
+                    worker.generate_terrain(at)?
+                };
+                Ok(features.prepare(chunk)?)
+            },
+        )
     }
 
     fn decorate(
@@ -266,6 +310,27 @@ impl Grid {
         })
     }
 
+    fn bonus(
+        &self,
+        data: &DataPack,
+        source: &Terrain,
+        features: &Features<'_>,
+        chunks: &mut [DecorationChunk],
+        spawn: [i32; 3],
+    ) -> Result<(), Error> {
+        let [x, _, z] = spawn;
+        let chest = bonus::BonusChest::new(data, source.blocks())?;
+        let indices = self.indices(chunks.len(), [x >> 4, z >> 4])?;
+        let window = chunks
+            .get_disjoint_mut(indices)
+            .map_err(|_| Error::Bounds)?;
+        let mut random = bonus::random(source.seed(), spawn);
+        features
+            .place_bonus(&chest, window, spawn, &mut random)?
+            .ok_or(Error::Incomplete("no bonus chest site in spawn chunk"))?;
+        Ok(())
+    }
+
     fn stage(&self, at: [i32; 2], flat: Option<flat::Flat>) -> Option<record::Stage<'static>> {
         let [x, z] = [0, 1].map(|k| (at[k] - self.first[k]).min(self.last[k] - at[k]));
         match x.min(z) {
@@ -281,20 +346,38 @@ impl Grid {
     }
 
     fn neighbors<'a, T>(&self, chunks: &'a [T], at: [i32; 2]) -> Result<[&'a T; 9], Error> {
+        Ok(self.indices(chunks.len(), at)?.map(|i| &chunks[i]))
+    }
+
+    fn indices(&self, count: usize, at: [i32; 2]) -> Result<[usize; 9], Error> {
         let [x, z] = [0, 1].map(|k| at[k] - self.first[k]);
         if !(1..self.last[0] - self.first[0]).contains(&x)
             || !(1..self.last[1] - self.first[1]).contains(&z)
-            || chunks.len() != self.width * self.depth
+            || count != self.width * self.depth
         {
             return Err(Error::Bounds);
         }
         let x = usize::try_from(x).map_err(|_| Error::Bounds)?;
         let z = usize::try_from(z).map_err(|_| Error::Bounds)?;
         let offset = x - 1 + (z - 1) * self.width;
-        Ok(std::array::from_fn(|i| {
-            &chunks[offset + i % 3 + i / 3 * self.width]
-        }))
+        Ok(std::array::from_fn(|i| offset + i % 3 + i / 3 * self.width))
     }
+}
+
+fn structure_pass<'a>(
+    data: &DataPack,
+    source: &Terrain,
+    tile: Option<&'a structures::Tile>,
+) -> Result<Option<StructurePass<'a>>, Error> {
+    let Some(tile) = tile else {
+        return Ok(None);
+    };
+    Ok(Some(
+        StructurePass::new(data, source, tile)?
+            .with_monuments(data, source)?
+            .with_strongholds(data, source)?
+            .with_templates(data, source)?,
+    ))
 }
 
 fn check(stop: &Cancellation) -> Result<(), Error> {
@@ -382,7 +465,7 @@ impl Trial {
         pool: &mut Pool,
         stop: &Cancellation,
     ) -> Result<Report, Error> {
-        self.generate(data, pool, stop, None, |_| ())
+        self.generate(data, pool, stop, None, &fresh::Options::default(), |_| ())
             .map(|(report, _)| report)
     }
 
@@ -401,7 +484,19 @@ impl Trial {
         search: SpawnSearch,
         notify: impl FnMut(Phase),
     ) -> Result<(Report, spawn::Spawn), Error> {
-        let (report, spawn) = self.generate(data, pool, stop, Some(search), notify)?;
+        self.configured(data, pool, stop, search, &fresh::Options::default(), notify)
+    }
+
+    pub(crate) fn configured(
+        &self,
+        data: &DataPack,
+        pool: &mut Pool,
+        stop: &Cancellation,
+        search: SpawnSearch,
+        options: &fresh::Options,
+        notify: impl FnMut(Phase),
+    ) -> Result<(Report, spawn::Spawn), Error> {
+        let (report, spawn) = self.generate(data, pool, stop, Some(search), options, notify)?;
         Ok((report, spawn.ok_or(Error::Incomplete("spawn"))?))
     }
 
@@ -437,6 +532,7 @@ impl Trial {
         pool: &mut Pool,
         stop: &Cancellation,
         search: Option<SpawnSearch>,
+        options: &fresh::Options,
         mut notify: impl FnMut(Phase),
     ) -> Result<(Report, Option<spawn::Spawn>), Error> {
         let grid = Grid::new(&self.plan)?;
@@ -457,51 +553,44 @@ impl Trial {
         let origin = grid.origin(data, &source, search)?;
         let (features, tile) = self.prepare(data, &source, &grid, flat)?;
         notify(Phase::Terrain);
-        let mut chunks = parallel(
-            pool,
-            stop,
-            grid.positions(),
-            grid.width * grid.depth,
-            1 << 20,
-            |_| source.worker(),
-            |worker, at| {
-                let chunk = if let Some(flat) = flat {
-                    flat.generate_terrain(at)?
-                } else if let Some(tile) = &tile {
-                    worker.with_structures(at, &tile.density(at)?)?
-                } else {
-                    worker.generate_terrain(at)?
-                };
-                Ok(features.prepare(chunk)?)
-            },
-        )?;
-        let mut pass = tile
-            .as_ref()
-            .map(|tile| {
-                StructurePass::new(data, &source, tile)?
-                    .with_monuments(data, &source)?
-                    .with_strongholds(data, &source)?
-                    .with_templates(data, &source)
-            })
-            .transpose()?;
+        let mut chunks = grid.terrain(&source, &features, tile.as_ref(), flat, pool, stop)?;
+        let mut pass = structure_pass(data, &source, tile.as_ref())?;
         let slots = grid.decorate(&mut chunks, &features, pass.as_mut(), stop, &mut notify)?;
         let missing = pass.as_ref().map_or_default(|p| p.missing().clone());
-        if origin.is_some()
+        if search.is_some()
             && let Some(id) = missing.first()
         {
             return Err(Error::Unplaced(id.clone()));
         }
         notify(Phase::Lighting);
         check(stop)?;
-        let spawn = origin
-            .map(|origin| grid.spawn(origin, &spawn::Rules::load(data, source.blocks())?, &chunks))
-            .transpose()?;
+        let spawn = match search {
+            Some(SpawnSearch::Exact(block)) => Some(spawn::Spawn {
+                block,
+                inspected: 0,
+                fallback: false,
+            }),
+            _ => origin
+                .map(|origin| {
+                    grid.spawn(origin, &spawn::Rules::load(data, source.blocks())?, &chunks)
+                })
+                .transpose()?,
+        };
+        if options.bonus_chest {
+            let at = spawn
+                .as_ref()
+                .ok_or(Error::Incomplete("bonus chest spawn"))?
+                .block;
+            grid.bonus(data, &source, &features, &mut chunks, at)?;
+        }
         let context = Encoding {
             source: &source,
             grid: &grid,
             chunks: &chunks,
             flat,
+            border: options.border.unwrap_or_default(),
             population: noise
+                .filter(|_| options.rules.get("spawn_mobs") != Some(fresh::RuleValue::Bool(false)))
                 .map(|_| population_rules::Rules::load(data, &source))
                 .transpose()?,
             pass: pass.as_ref(),
@@ -529,6 +618,7 @@ struct Encoding<'a> {
     grid: &'a Grid,
     chunks: &'a [DecorationChunk],
     flat: Option<flat::Flat>,
+    border: fresh::WorldBorder,
     population: Option<population_rules::Rules>,
     pass: Option<&'a StructurePass<'a>>,
     lights: light::Rules,
@@ -567,7 +657,11 @@ impl Encoding<'_> {
                 let population = self
                     .population
                     .as_ref()
-                    .map(|rules| rules.plan(self.source, window[4], &lit))
+                    .map(|rules| {
+                        rules.plan_with_border(self.source, window[4], &lit, &|at| {
+                            self.border.contains(at)
+                        })
+                    })
                     .transpose()?;
                 record::encode(
                     self.source,
