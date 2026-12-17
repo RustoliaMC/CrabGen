@@ -1,24 +1,32 @@
 # Roadmap to CrabGen 1.0.0
 
 The [specification](specification-1.0.md) defines the release and the
-[feature matrix](feature-matrix.md) tracks evidence. P01–P13 are stable
-work areas. The sequence below sets priorities across them. Record the
-version, consumer and tested scope when closing a requirement. Keep the
-standalone application usable throughout the migration.
+[feature matrix](feature-matrix.md) tracks evidence. Keep P01–P13 as the
+existing work areas. C01–C07 track G4 across those areas. Record the version,
+consumer and tested scope when closing a requirement. Preserve the workspace,
+standalone CLI, egui application and 26.4 regression coverage throughout.
 
-## Vanilla parity first
+## Concurrent primary workstreams
 
-**Prioritize live Java 26.3 generation as players explore Rustolia.**
+**Advance both priorities together for live Java 26.3 generation in Rustolia.**
+
+| Workstream | Current work |
+|---|---|
+| [Public generation integration contract](#public-integration-contract) (G4) | C01–C07 cover capability discovery, API guarantees, an independent reference consumer and validation in Rustolia. |
+| Vanilla parity (G1–G3) | Resolve decoration discrepancies and verify structure generation, activation, cross-chunk callbacks, scheduled ticks and entity data. Extend the same checks to every supported profile. |
+
+For each new generation capability, deliver the public contract, capability
+declaration, integration tests and vanilla evidence in the same change.
 The matching unmodified Java server defines correctness in both consumers.
-Follow stock behavior when Canvas or Paper differs. Document the discrepancy
-and the inputs that reproduce it. Do not expose a compatibility switch.
+Follow stock behavior when Rustolia, Canvas or Paper differs. Document the
+discrepancy and the inputs that reproduce it. Do not expose a compatibility switch.
 
 ### Migration order
 
-The first delivery is a playable chunk requested by a player in a running
-Rustolia server. Start with the normal Overworld. Work through P08–P11 for
-this case before broadening coverage. Each step below needs only the parts
-of those work areas used by the test.
+Work on G4 throughout the migration. The first delivery is a playable chunk
+requested by a player in a running Rustolia server. Start with the normal
+Overworld. Work through P08–P11 for this case before broadening coverage.
+Each step below needs only the parts of those work areas used by the test.
 
 | Step | Work | Evidence before moving on |
 |---|---|---|
@@ -63,6 +71,46 @@ order. Reproduce a crossing feature in each observed order and compare each
 run to its corresponding vanilla result. Keep ambiguous cases open. Expand
 the [test suite](testing.md#expand-the-reference-harness) across presets,
 dimensions and platforms. The 26.4 pilot remains a control for 26.4 only.
+
+## Public integration contract
+
+**G4 is in progress and required for 1.0.0 alongside G1–G3.** The
+[integration contract](integration-contract.md) is authoritative for
+external callers. Keep the [engine guide](engine.md) focused on practical
+setup and examples. Track measured support in the [feature matrix](feature-matrix.md).
+
+| Milestone | Work and evidence |
+|---|---|
+| C01 · Contract inventory and specification | Audit actual public calls and Rustolia usage from an external caller's perspective. Specify each operation's prerequisites, guarantees, ownership and limitations. Confirm a host can integrate using only public documentation and the API. |
+| C02 · Explicit capability discovery | Give a bound world a programmatic query for executable, partial and unsupported operations before scheduling. Distinguish these answers from the release graph in `Profile`, `Stage` and `Step`. Test typed settings and restrictions, including rejection without silent fallback. |
+| C03 · Formalize stage inputs and outputs | Specify typed operations, lifetimes, dependencies, neighbors, read and write bounds, order, returned effects and atomic commit scope. Cover starts, references, biomes, terrain, features, lighting, population, activation and finalization. Label unsupported and future operations explicitly. |
+| C04 · Live execution and failure guarantees | Run synchronous calls on host workers with private results. Test typed errors, cancellation, stale holders, concurrent requests and retries. Recheck demand, ownership and all input revisions before committing the entire result once, including neighbor changes, marks and ticks. |
+| C05 · Public API stability policy | Classify supported, experimental, transitional and internal interfaces before 1.0. Version the API independently of Minecraft and pin Git dependencies. Require migration notes, updated examples, consumer tests and a Rustolia compatibility review for breaking changes. |
+| C06 · Independent reference consumer | Build an external Rust consumer whose only dependency is `crabgen-engine`. Exercise 26.3 with structures off and on, capability checks, supported stages and activation. Demonstrate rejection of invalid inputs and discard of stale results. |
+| C07 · Rustolia validation | Validate the documented path in an isolated Rustolia `feat/crabgen-263` checkout. Record exact revisions, dependency pins and dirty status. Cover cold player demand, movement, cancellation, holder replacement, concurrency, scheduling, edits and restart. Coordinate upstream merges and removal of previous paths with maintainers. |
+
+For C07, report throughput by stage, p50 and p95 request latency, tick
+impact, peak worker count, memory use, queue depth, conversion and copying
+costs, and cancellation and retry costs. Report correctness and
+[performance](performance.md#live-exploration) separately for the same inputs.
+
+### Initial G4 completion
+
+Close this milestone only when all of the following have reviewable evidence.
+
+- [ ] A single authoritative public integration specification exists.
+- [ ] Rustolia can discover executable capabilities programmatically.
+- [ ] Every currently supported generation operation has documented guarantees.
+- [ ] Lifecycle, ownership, failure and concurrency responsibilities are explicit.
+- [ ] Public API compatibility expectations are established.
+- [ ] An independent consumer compiles and exercises the engine.
+- [ ] Automated contract tests protect existing functionality.
+- [ ] The Rustolia feature branch demonstrates the documented integration.
+- [ ] Unsupported stages and remaining parity gaps are publicly tracked.
+- [ ] A maintainer-facing integration guide is ready for review.
+
+The initial milestone can close while parity work continues. Keep the contract
+current through release. Full vanilla parity remains a separate release requirement.
 
 ## P01 · Domain and version contracts
 
@@ -242,9 +290,9 @@ settings, complete metadata and playable output in both consumers.
   workers. Reconstruct cross-chunk progress when resuming.
 - **Exit** when [vanilla qualification](version-support.md#vanilla-save-qualification)
   passes, existing edits survive, completed chunks avoid unintended regeneration
-  and each host commits effects once. Remove duplicate Rustolia algorithms as
-  their replacements pass these checks. Confirm the server uses the library
-  throughout generation.
+  and each host commits effects once. Coordinate removal of duplicate Rustolia
+  algorithms with maintainers after replacements pass these checks. Confirm
+  the server uses the library throughout generation.
 
 ## P12 · Complete CLI and egui workflows
 
@@ -264,7 +312,7 @@ in the [feature matrix](feature-matrix.md).
 
 ## P13 · Qualification and release
 
-**Depends on** P01–P12. **Delivers** the compatibility matrix, independently
+**Depends on** P01–P12 and C01–C07. **Delivers** the compatibility matrix, independently
 reproducible correctness and [performance reports](performance.md), final
 documentation and release artifacts. Profile before optimizing. Re-run all
 affected parity and recovery tests after each optimization.
@@ -274,6 +322,9 @@ affected parity and recovery tests after each optimization.
 - [ ] Every required [feature row](feature-matrix.md) has concrete verification
   evidence. No unimplemented, partial or unexplained divergent behavior remains
   within the advertised scope.
+- [ ] G4 meets the [initial acceptance checks](#initial-g4-completion) for
+  the release revision. Verify the reference consumer and Rustolia against
+  the public contract. Qualify full vanilla parity independently.
 - [ ] Build the engine as an independent dependency without desktop, CLI,
   offline job or file writer dependencies. Verify the CLI and desktop use
   the shared application API and Rustolia uses the same generation stages.

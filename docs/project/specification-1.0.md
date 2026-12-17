@@ -9,11 +9,12 @@ The [command reference](../user-guide/commands.md) describes what runs today.
 
 ## Release promise
 
-**The first delivery priority is live generation as players explore Rustolia
-on Java 26.3.** A player entering new terrain must receive playable chunks
-on demand without pregenerating an area or stopping the server. The
-[first integration](roadmap.md#migration-order) exercises one verified
-stage in a running server. G3 requires CrabGen to supply every stage.
+**The public integration contract and vanilla parity are concurrent primary
+priorities for live generation in Rustolia on Java 26.3.** A player entering
+new terrain must receive playable chunks on demand without pregenerating an
+area or stopping the server. The [migration](roadmap.md#migration-order)
+starts with one verified stage. G3 requires CrabGen to supply every stage.
+G4 requires a documented, testable public API for integrating those stages.
 
 The standalone application uses the same Rust library to create playable
 vanilla worlds, extend compatible stopped saves and manage offline jobs.
@@ -38,7 +39,7 @@ When vanilla varies, retain the cases, identify the cause where possible and
 document the variation. An unexplained difference remains open. Do not add
 alternative algorithms or a setting to change parity behavior.
 
-If Canvas or Paper differs, follow vanilla and document the discrepancy.
+If Rustolia, Canvas or Paper differs, follow vanilla and document the discrepancy.
 Check Rustolia's generation before plugin changes and test host callbacks
 separately. Chunky informs the standalone [commands](https://github.com/pop4959/Chunky/wiki/Commands),
 [shapes](https://github.com/pop4959/Chunky/wiki/Shapes) and
@@ -51,6 +52,13 @@ separately. Chunky informs the standalone [commands](https://github.com/pop4959/
 | G1 · Version isolation | Bind each world to an exact provider, registry, seed and settings. Prioritize 26.3 and preserve existing 26.4 behavior. Reject unsupported data, stages and mixed versions before mutation. |
 | G2 · Incremental generation | A Rust caller can request individual stages in memory, supply the required neighbors and reuse worker state. Cover structures, biomes, terrain, decoration, initial lighting, population, spawn and finalization. Return pending work and all affected chunk data without a save or a private worker pool. |
 | G3 · Rustolia integration | Rustolia uses CrabGen as its sole generation implementation for 26.3 across the dimensions and presets in W3. The host owns tickets, region access, scheduling, plugin callbacks, live entities, later simulation and persistence. Verify each replacement before retiring the duplicate server path. |
+| G4 · Public generation integration contract | An independent Rust host can discover and use supported operations through `crabgen-engine` using the [authoritative integration contract](integration-contract.md). Specify capabilities, inputs, outputs, ownership, lifecycle, ordering, concurrency, failure and API compatibility. Require automated contract checks, a reference consumer and demonstrated Rustolia integration under [C01–C07](roadmap.md#public-integration-contract). |
+
+Each new generation capability includes its public contract, programmatic
+capability declaration, integration tests and same-release vanilla evidence
+in the same change. The [engine guide](engine.md) shows maintainers how to
+call the API. Publish unsupported stages, restrictions and unresolved parity
+differences in the [feature matrix](feature-matrix.md).
 
 A live request may encounter saved, partial or already requested terrain.
 Preserve existing edits and completed work. Bound work in flight and keep
@@ -175,6 +183,12 @@ There is no world visualization requirement in this release.
   Automated repair of pre-existing corruption is excluded.
 
 ## Completion criteria
+
+**Public integration contract (G4).** Meet the [initial contract milestone](roadmap.md#initial-g4-completion)
+and keep it current through 1.0.0. A host must be able to determine support
+before scheduling work and use every supported operation without consulting
+implementation internals. The initial milestone may close while parity work
+continues. Full vanilla parity remains a separate release requirement.
 
 **Shared engine and live server.** Exercise the same 26.3 generation stages
 through an independent library caller, the application and Rustolia. Compare

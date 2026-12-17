@@ -1,11 +1,21 @@
 # CrabGen engineering standards
 
-**Prioritize live Minecraft Java Edition 26.3 generation in Rustolia.**
-CrabGen supplies the same safe Rust generation library to Rustolia and
-the standalone CLI and egui application. The [engine](docs/project/engine.md)
-implements the first 26.3 stages. Preserve the standalone 26.4 provider,
-working features and regression suite. Limit live integration claims to the
-[measured scenarios](docs/project/rustolia-26.3.md).
+**Advance two primary workstreams concurrently for live Java 26.3 generation.**
+
+- **Public generation integration contract (G4).** Follow
+  [C01–C07](docs/project/roadmap.md#public-integration-contract) for capability
+  discovery, API guarantees, an independent consumer and Rustolia validation.
+  The [integration contract](docs/project/integration-contract.md) is authoritative
+  for callers. Keep the [engine guide](docs/project/engine.md) practical.
+- **Vanilla parity.** Investigate decoration differences, structures, activation,
+  cross-chunk callbacks, scheduled ticks and entity data. Limit claims to the
+  [measured scenarios](docs/project/rustolia-26.3.md).
+
+**Each new generation capability must ship with its public contract,
+capability declaration, integration tests and matching vanilla evidence in
+the same change.** Track unsupported stages and discrepancies publicly.
+G4 is required for 1.0.0 alongside G1–G3. The initial contract milestone
+can close while full parity work continues. Both are required for release.
 
 Read the [specification](docs/project/specification-1.0.md),
 [architecture](docs/project/architecture.md) and [migration order](docs/project/roadmap.md#migration-order)
@@ -16,8 +26,9 @@ Track which stages CrabGen supplies. An offline benchmark or an intermediate
 terrain result alone cannot establish live support.
 
 Keep the [application packages](docs/project/architecture.md#application-packages)
-in the existing workspace. Preserve the root launchers and library API,
-headless builds and Windows and Linux x86-64 support.
+in the existing workspace. Preserve the standalone CLI, egui application,
+root launchers, public library API, headless builds, Windows and Linux x86-64
+support and the Java 26.4 provider and regression suite.
 Check the relevant implementation, fixtures and [evidence](docs/project/feature-matrix.md)
 before changing a stage.
 
@@ -123,10 +134,20 @@ Apply the following conventions when writing and reviewing Rust.
   `versions/java-26-4`. Validate the version, DataVersion and registry
   fingerprints before mutation. Do not copy an entire provider or assume
   that numeric IDs, array layouts or partial statuses transfer across versions.
-- Rustolia supplies tickets, worker budgets, region ownership, callbacks,
-  activation, simulation and live persistence. CrabGen owns generation
-  through initial lighting, spawn and population. Replace duplicate server
-  paths only after same-version verification. Install each effect once.
+- CrabGen owns generation dependencies, data and registry validation,
+  structure planning and placement, decoration, initial lighting, spawn,
+  population, initial entity data and generation postprocessing. Rustolia
+  translates registry IDs, owns tickets, priorities, scheduling, workers,
+  region access, plugin changes, entity activation, simulation, network
+  delivery and persistence. Recheck demand, holders and input revisions
+  before committing all affected columns and effects together exactly once.
+- Query the bound world's executable capabilities before scheduling. A
+  status graph alone cannot establish support. Reject unsupported settings
+  explicitly. Document API compatibility separately from Minecraft versions.
+  For breaking changes update migration guidance, examples and consumer tests
+  and review Rustolia compatibility. Use pinned revisions in the isolated
+  Rustolia `feat/crabgen-263` checkout. Coordinate upstream merges and removal
+  of old paths with maintainers after same-version verification.
 - Route the headless `crabgen-cli` and native egui `crabgen-gui` through
   `crabgen-app` for shared requests, validation, defaults, progress and
   offline job control. Keep command copying and existing launch commands

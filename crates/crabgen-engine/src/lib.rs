@@ -64,7 +64,19 @@ pub fn profile(version: &str) -> Option<Profile> {
 #[cfg(feature = "java-26-3")]
 pub mod feature_263;
 
+mod capabilities;
+mod failure;
 mod world;
+
+/// Planning changes to unpublished snapshots. Coverage is partial on Java 26.3.
+#[cfg(feature = "java-26-3")]
+pub mod activation;
+
+pub use capabilities::{
+    CONTRACT_VERSION, Capabilities, Dimension, Operation, Preset, StructureMode, Support,
+    TerrainInputs,
+};
+pub use failure::{ErrorClass, Retry};
 
 #[cfg(feature = "java-26-3")]
 pub use world::structures::{References, Start, StartChunk};
@@ -107,6 +119,20 @@ pub enum Error {
         /// Requested step.
         stage: Stage,
     },
+    /// An operation cannot provide complete coverage for this binding.
+    #[error("Cannot run {operation:?} on Java {release} with support {support:?}")]
+    Unavailable {
+        /// Exact release.
+        release: &'static str,
+        /// Requested operation.
+        operation: Operation,
+        /// Availability under current settings.
+        support: Support,
+    },
+    /// Activation rejected the entire private result.
+    #[cfg(feature = "java-26-3")]
+    #[error("activation failed: {0}")]
+    Activation(#[from] activation_263::Error),
     /// Target would exceed the supported generation envelope.
     #[error("No room for the required neighbors at {0:?}")]
     Bounds(ChunkPos),

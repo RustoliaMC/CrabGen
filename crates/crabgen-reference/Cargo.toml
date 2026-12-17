@@ -1,0 +1,13 @@
+[package]
+name = "crabgen-reference"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+description = "Minimal in-memory consumer of the CrabGen engine for Java 26.3"
+publish = false
+
+[dependencies]
+crabgen-engine = { path = "../crabgen-engine", default-features = false, features = ["java-26-3"] }
+
+[lints]
+workspace = true

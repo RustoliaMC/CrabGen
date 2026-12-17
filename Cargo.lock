@@ -586,6 +586,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "crabgen-reference"
+version = "0.1.0"
+dependencies = [
+ "crabgen-engine",
+]
+
+[[package]]
 name = "crabgen-scheduler"
 version = "0.1.0"
 dependencies = [

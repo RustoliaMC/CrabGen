@@ -19,7 +19,9 @@ remain deferred.
    [feature matrix](feature-matrix.md).
 3. Use the [architecture](architecture.md) to identify the component responsible
    and the [roadmap](roadmap.md) to check dependencies and exit criteria.
-4. Follow the [vanilla parity priorities](roadmap.md#vanilla-parity-first).
+4. For Rustolia, start with the [public generation contract](integration-contract.md)
+   and [reference consumer](engine.md#reference-consumer).
+5. Follow the [two primary workstreams](roadmap.md#concurrent-primary-workstreams).
    Keep [client and application responsibilities](architecture.md#application-packages)
    separate. Use fresh 26.3
    controls for the [first comparison](roadmap.md#first-263-comparison).

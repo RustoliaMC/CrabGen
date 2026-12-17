@@ -194,19 +194,22 @@ fn resolve(
         };
         assert_eq!(order.len(), 2);
         assert!(order.contains(&trial) && order.contains(&second));
-        assert!(matches!(
-            world.structure_references(pos, window),
-            Err(Error::Structures(_))
-        ));
+        let ambiguous = world.structure_references(pos, window).unwrap_err();
+        assert!(matches!(ambiguous, Error::Structures(_)));
+        assert_eq!(
+            ambiguous.class(),
+            crabgen_engine::ErrorClass::AmbiguousOrder
+        );
         for invalid in [
             &[trial][..],
             &[trial, trial],
             &[trial, "minecraft:mineshaft"],
         ] {
-            assert!(matches!(
-                world.structure_references_in_order(pos, window, invalid),
-                Err(Error::Structures(_))
-            ));
+            let rejected = world
+                .structure_references_in_order(pos, window, invalid)
+                .unwrap_err();
+            assert!(matches!(rejected, Error::Structures(_)));
+            assert_eq!(rejected.class(), crabgen_engine::ErrorClass::InvalidInput);
         }
         for _ in 0..2 {
             variants.push(

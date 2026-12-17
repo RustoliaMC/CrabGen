@@ -5,6 +5,56 @@ Rust library. A host owns the world, pool, request queue, neighbor lifetimes,
 cancellation and installation. No stage opens a save, starts a thread, waits
 for another ticket or runs game ticks.
 
+Use the [public contract](integration-contract.md) for API guarantees,
+the [capability table](integration-contract.md#discovering-capabilities)
+for admission and the [error categories](integration-contract.md#failures-and-retry)
+to decide whether to retry.
+
+## Reference consumer
+
+The [example host](../../crates/crabgen-reference/src/main.rs) is a small
+Rust binary whose [only direct dependency](../../crates/crabgen-reference/Cargo.toml)
+is the engine with Java 26.3 enabled. From this checkout run the build
+first. Running the binary also needs the [verified data cache](integration-contract.md#installation-and-binding).
+
+```sh
+cargo build --locked -p crabgen-reference
+python test/integration/check_dependencies.py
+```
+
+On Linux set the cache path in the invoking shell.
+
+```sh
+CRABGEN_DATA_263="$PWD/test/runs/data-dev/26.3" cargo run --locked -p crabgen-reference
+```
+
+On Windows use PowerShell.
+
+```powershell
+$env:CRABGEN_DATA_263 = (Resolve-Path test/runs/data-dev/26.3).Path
+cargo run --locked -p crabgen-reference
+```
+
+The example asks for chunk (1022, 1029) on seed 12345 twice, once per
+structure mode. It checks the graph and capabilities before dispatch,
+uses nine pristine neighbors, deliberately swaps two, then rejects an
+obsolete result and recomputes on the same worker. Its single holder
+represents one request and one atomic publication. Real hosts also
+validate all read dependencies, including holders in other regions.
+The last line exercises the partial activation planner on a separate
+synthetic gravel mark. No server, scheduler or Anvil file is involved.
+
+```text
+structures=Disabled block=minecraft:air biome=minecraft:frozen_ocean surface=66 marks=25 first=Some((1, 1208))
+structures=Enabled block=minecraft:deepslate biome=minecraft:frozen_ocean surface=66 marks=25 first=Some((1, 1208))
+planned=minecraft:gravel delay=2
+```
+
+The block sample is local X and Z 8 at absolute Y −9. The first mark
+is a zero-based section index and a packed local offset. For the full
+comparison, use the [structure controls](#generating-with-structure-starts).
+The example alone cannot establish chunk parity.
+
 ## Available operations
 
 | Release | DataVersion | Queryable graph | Executable through this API |

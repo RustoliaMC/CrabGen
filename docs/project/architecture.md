@@ -2,10 +2,11 @@
 
 **Target design for the [1.0.0 specification](specification-1.0.md).**
 CrabGen supplies one in-memory world generation library to Rustolia and the
-standalone application. Design the API around Rustolia's live Java 26.3
-requests first. Preserve the existing 26.4 provider and its tests. See
-[current components](README.md) and the [migration order](roadmap.md#migration-order)
-before moving code.
+standalone application. Develop the [public integration contract](integration-contract.md)
+and same-release vanilla parity concurrently around Rustolia's live Java 26.3
+requests. Preserve the workspace, CLI, egui application, 26.4 provider and
+regressions. See [current components](README.md) and the
+[migration order](roadmap.md#migration-order) before moving code.
 
 ## Execution model
 
@@ -14,6 +15,39 @@ generation stages and their dependencies. The selected provider implements
 the matching stock Java behavior. Neither host can select different generation
 rules for the same release. Follow the [vanilla correctness policy](specification-1.0.md#generation-correctness)
 for both live and offline results.
+
+### Public integration boundary (G4)
+
+The [integration contract](integration-contract.md) is the single public
+specification for `crabgen-engine`. The [engine guide](engine.md) provides
+setup and calling examples. [C01–C07](roadmap.md#public-integration-contract)
+track the work to establish and test these guarantees. The following is the
+target boundary. Check the contract for currently supported operations.
+
+| Owner | Responsibilities |
+|---|---|
+| CrabGen | Validate provider data and registries. Describe dependencies and implement generation, including structure planning and placement, biomes, terrain, decoration, initial lighting, spawn, population, initial entity data, generation postprocessing and finalization. Return ordered changes and pending work. |
+| Rustolia | Translate host registry IDs. Manage tickets, priorities, scheduling, worker budgets, concurrency and region ownership. Apply plugin callbacks and modifications, activate entities, run simulation, send network updates and persist the live world. |
+
+During migration, record the actual implementation of each operation. Keep
+one owner for each effect. For example, CrabGen supplies initial entity data
+and tick requests. Rustolia creates live entities and schedules the ticks.
+Check vanilla output before plugin modifications.
+
+Separate three questions in the public API.
+
+1. **What does the release require?** `Profile`, `Stage` and `Step` describe
+   the generation graph, including stages still awaiting implementation.
+2. **What can this world execute?** Query the bound world with typed settings
+   before scheduling. Distinguish executable, partial and unsupported operations.
+   Report restrictions on dimensions, presets, structure settings and input
+   history. Reject unsupported requests without silent fallback.
+3. **What can the host commit?** Typed stage calls borrow validated inputs
+   for a documented lifetime and return private results synchronously.
+   Declare coordinate units, buffer layout, required neighbors, read and
+   write limits, order and completion conditions for each operation. The
+   caller validates the entire result against current demand and ownership
+   before publication.
 
 ### Rustolia
 
@@ -31,20 +65,25 @@ switching ownership. The server still controls when a chunk becomes playable.
    with access to the required neighbors. Keep generation and dependency
    waits off the tick path. The engine never waits for another ticket or
    starts a nested worker pool.
-3. The owning region checks that the holder, input revisions and requested
-   status are still current. Discard obsolete work. Otherwise install the
-   completed changes and advance status once. Preserve plugin callback
-   ordering in the host. Capture the unmodified result for parity tests
-   before applying plugin changes.
+3. The owning region rechecks demand, holder identity, input revisions and
+   requested status across the full affected set. Discard obsolete work.
+   Commit all changes atomically, including neighbor mutations, structure
+   progress, ordered marks, ticks and entity requests. Advance status once.
+   Preserve plugin callback ordering in the host. Capture the unmodified
+   result for parity tests before applying plugin changes.
 4. Rustolia instantiates residents, activates pending work, sends chunks to
    players and persists the live world. It owns later light changes, mob AI
-   and simulation. Once a stage has switched to CrabGen, remove duplicate
-   server generation for that stage, including any second population pass.
+   and simulation. Coordinate retirement of the verified duplicate path
+   with maintainers, including any second population pass.
 
 For example, when two players approach the same new chunk, one terrain
 result can satisfy both. If the chunk unloads and a new holder takes its
 place before the worker finishes, the old result cannot modify that holder.
 Coordinate all affected neighbors before publishing cross-chunk changes.
+On cancellation or a typed error, discard the uncommitted result. Retry
+only from a revalidated snapshot. A waiter can withdraw its demand while
+other callers continue using the same work. A running synchronous call may
+finish after cancellation. Its completion alone cannot authorize publication.
 
 ### Standalone application
 

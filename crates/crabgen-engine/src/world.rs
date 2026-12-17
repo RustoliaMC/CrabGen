@@ -209,11 +209,7 @@ impl World {
     /// Status attached to a successful quart generation result.
     #[must_use]
     pub fn quart_stage(&self) -> Stage {
-        if self.binding.profile.step(Stage::NoiseBiomes).is_some() {
-            Stage::NoiseBiomes
-        } else {
-            Stage::Biomes
-        }
+        self.capabilities().quart_stage()
     }
 
     /// Prepare reusable sampling buffers. There is no background executor.
@@ -358,13 +354,8 @@ impl Worker<'_> {
         if self.world.binding.generate_structures && influences.is_none() {
             return Err(Error::MissingReferences(position));
         }
-        let release = self.world.binding.profile.release;
-        if release != "26.3" {
-            return Err(Error::Unsupported {
-                release,
-                stage: Stage::Terrain,
-            });
-        }
-        Ok(())
+        self.world
+            .capabilities()
+            .require(crate::Operation::Stage(Stage::Terrain))
     }
 }
