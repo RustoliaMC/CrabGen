@@ -100,3 +100,32 @@ fn rejects_invalid_data_including_hidden_cells() {
         Err(Error::UnknownState(_))
     ));
 }
+
+#[test]
+fn live_edits_match_priming_from_scratch() {
+    let rules = rules();
+    let mut states = vec![AIR; VOLUME];
+    let mut maps = rules.compute(&states).unwrap();
+    for (cell, id) in [
+        (0, SOLID),
+        (VOLUME - 1, FLOWER),
+        (256, WATER),
+        (512, LEAVES),
+        (512, WET_LEAVES),
+        (512, AIR),
+        (0, AIR),
+        (256, AIR),
+        (VOLUME - 1, SOLID),
+        (VOLUME - 1, AIR),
+    ] {
+        let old = states[cell];
+        assert_eq!(rules.replace(&mut maps, &mut states, cell, id), Some(old));
+        assert_eq!(maps, rules.compute(&states).unwrap());
+    }
+    assert_eq!(
+        rules.replace(&mut maps, &mut states, 0, StateId::new(65535)),
+        None
+    );
+    assert_eq!(rules.replace(&mut maps, &mut states, VOLUME, SOLID), None);
+    assert_eq!(maps, rules.compute(&states).unwrap());
+}
