@@ -99,6 +99,31 @@ Neither save had a block entity, entity-store slot or POI-store slot for
 the target. Both structure starts and references were empty. Frozen game
 time still permits queued work to be recorded during generation and loading.
 
+### Repeated 512-block squares
+
+Run the pilot command with `--center 16384 16384 --side 512` and use
+a fresh directory for each processor count. Keep the same seed, normal
+preset, easy difficulty, frozen mode and disabled structures. Each trial
+requested four batches of 256 chunks in the same order. The game clock
+stayed at 1 for the measured interval in all four trials.
+
+| Reported JVM processors | Block differences between runs | Affected chunks | Quart biome differences | Different sky light chunks | Different block tick queues |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 18,731 | 169 | 0 | 92 | 59 |
+| 2 | 27,881 | 205 | 0 | 142 | 66 |
+
+Each pair compared 100,663,296 block states and 1,572,864 biome samples.
+The two-processor pair included 1,924 air-to-snow changes, 1,869 in
+reverse and 1,055 diorite-to-granite changes. In contrast, the target
+(1024, 1024) had identical pre-edit client fields across the single-chunk
+pair and both square pairs. See the [Rustolia comparison](rustolia-26.3.md#compare-the-packet-and-owner-with-stock).
+
+Freezing game ticks and reporting one available processor to Java still
+allow differences in complete saves. One pair per setting cannot establish
+a causal effect of worker count. The black-box controller observes no
+internal feature order. Keep each trial independently and compare
+observable placement histories with an isolated probe.
+
 ## Compare with a mounted player session
 
 Use each frozen reference separately. Vanilla acknowledges `tick freeze`

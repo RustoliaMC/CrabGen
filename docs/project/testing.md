@@ -268,13 +268,14 @@ comparison separate from unit tests that use production Rust code.
 
 ### Live generation in Rustolia
 
-See the [baseline request and adapter comparison](rustolia-26.3.md).
+See the [baseline and integrated requests](rustolia-26.3.md). Run the
+[packet and owner comparison](rustolia-26.3.md#compare-the-packet-and-owner-with-stock)
+with each recorded stock result.
 First run the [independent engine checks](engine.md#verification) and compare
 [stock terrain](terrain-26.3.md). For structures enabled, start with
 [the affected trial chamber controls](structures-26.3.md) and compare
 [seeded starts and density](trial-26.3.md) independently of replay. Run the
-following test as each stage
-moves to CrabGen. Record the Rustolia and CrabGen revisions, provider,
+following test as each stage moves to CrabGen. Record the Rustolia and CrabGen revisions, provider,
 settings, seed, coordinates and which implementation ran each stage.
 
 1. Use the [26.3 comparison](roadmap.md#first-263-comparison) to verify

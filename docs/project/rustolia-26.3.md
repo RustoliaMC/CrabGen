@@ -129,6 +129,104 @@ checked separately in the engine suite.
 Keep the terrain lists through decoration. Later writes may clear flags
 for a replaced block. Prepend the original terrain requests before
 feature requests, then suppress flag-based reconstruction. The host
-owns activation and persistence. Independent stage agreement leaves
-[the live checks](testing.md#live-generation-in-rustolia) open until
-verified on the integrated build.
+owns activation and persistence.
+
+## Integrated requests and restart
+
+[Rustolia `a1cb444b`](https://github.com/RustoliaMC/Rustolia/tree/a1cb444bd97fc73e59bfb675df6ade6c93ed6cbf)
+pins CrabGen `6b753349`. The server supplies a normal Overworld with
+structures disabled. A worker fills immutable carved inputs using
+CrabGen. Rustolia replays the overlapping biome features, promotes
+the chunk, runs lighting, sends the packet and owns edits and storage.
+This covers one type of fresh request. Structures, upgrades, blending,
+custom generators and other presets still use the existing host paths.
+
+The loopback [test](https://github.com/RustoliaMC/Rustolia/blob/a1cb444bd97fc73e59bfb675df6ade6c93ed6cbf/tests/crabgen_live.rs)
+used the same player setup as the baseline. Its cold packet arrived
+1.339 seconds after starting login. At the sample after delivery,
+81 terrain inputs had completed with 3,268 ordered marks and 25
+decoration outputs. Up to 12 workers computed terrain concurrently.
+The owner changed air to a diamond block at (16392, 280, 16392).
+The client crossed west in 884 ms and returned in 187 ms. The
+checkpoint took 350 ms. After shutdown and restart, the edited packet
+arrived in 1.214 seconds. Other missing neighbors still triggered work.
+The region record, rejoined owner and final saved NBT agreed and
+`level.dat` was unchanged.
+
+In the first integrated capture the two packet payloads and four NBT
+snapshots were byte-identical to the corresponding baseline files.
+Both packet payloads were decoded independently at all 98,304 block
+positions and 1,536 quart cells. They matched the resident chunks.
+Only the marker changed on rejoin. The three client heights in this
+column rose from 63 to 281. Sky light changed at 232 cells in the
+column. Block light stayed unchanged.
+
+### Overlap and parallel demand
+
+Two plugin loads submitted by the same owner before activation, one
+urgent, shared one 5 × 5 input window, 531 terrain marks and a single
+decorated target. The callbacks observed the same published edit. A
+separate queued producer was canceled before it ran. A neighbor request
+with generation disabled missed and the stale handle rejected new work
+after shutdown.
+
+Nine plugin loads spanning four Anvil regions returned identical full
+chunk compounds under both schedules. The target square covered chunks
+1023 through 1025 on each axis. The overlapping 5 × 5 input windows
+needed only 49 terrain computations for 1,673 ordered marks in each
+world. Latency below is from submission to the owner callback.
+
+| Requests in flight | Peak terrain workers | Total for nine | Median | 95th percentile |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 1 | 3.023 s | 309 ms | 1,127 ms |
+| 9 | 9 | 1.168 s | 964 ms | 1,168 ms |
+
+These are single Windows x86-64 trials on a Ryzen 7 5800X with 32 GiB,
+Rust 1.100.1, release optimization level 1 and concurrent development
+work. Nine samples make the nearest-rank 95th percentile the maximum.
+Concurrent requests finished the batch earlier but had higher individual
+latency. The target region's rolling measurements were 0.330–0.381 ms
+per tick at the three cold-session samples. This is a short startup
+observation. Sustained tick percentiles, an unrelated player's latency,
+queue depths, cancellation during generation and stale holder replacement
+remain part of the [live test plan](testing.md#live-generation-in-rustolia).
+
+## Compare the packet and owner with stock
+
+Prepare the [two frozen saves](live-save-26.3.md) and the
+[host inputs](https://github.com/RustoliaMC/Rustolia/blob/a1cb444bd97fc73e59bfb675df6ade6c93ed6cbf/CRABGEN.md).
+In the Rustolia checkout, choose a new capture directory under `target/`.
+Run the following in PowerShell and keep this shell open.
+
+```powershell
+$env:CRABGEN_CAPTURE_263 = Join-Path (Get-Location).Path 'target/first-263-capture'
+cargo test --locked --release -p rustolia --test crabgen_live -- --ignored --nocapture --test-threads=1
+```
+
+Switch to the CrabGen checkout and run the
+[comparison](../../test/vanilla/check_live263.py).
+
+```powershell
+.venv/Scripts/python.exe test/vanilla/check_live263.py --data test/runs/data-dev/26.3 --captured $env:CRABGEN_CAPTURE_263 --trials test/runs/live263/mounted-pilot
+```
+
+The test writes its packet payloads, owner and readback NBT locally.
+The [protocol reader](../../test/vanilla/live263_packet.py) expects a
+block-entity-free pilot. Missing inputs or a disagreement within the
+host capture fail the audit. Read the JSON for differences with each
+stock save. Counts compare only explicitly available light sections.
+The marker intentionally changes one state on rejoin.
+
+All six frozen saves from the [three trial pairs](live-save-26.3.md)
+matched the pre-edit player packet at the pilot chunk on every block
+state, quart biome, the 768 client height values and 16,384 sky and
+12,288 block light values common to both formats. Areas without stock
+light arrays remain unverified.
+
+**Pending work differs.** The mounted chunk retained 30 requests at
+29 positions and one immediate water tick. Stock had cleared the requests
+and additionally scheduled a delay-five water tick at (16385, 22, 16397)
+and eight delay-two gravel ticks. The waterlogged glow lichen was marked
+twice. This is an [open activation discrepancy](https://github.com/RustoliaMC/CrabGen/issues/194).
+The comparison cannot establish full save parity or matching execution of
+scheduled ticks.
