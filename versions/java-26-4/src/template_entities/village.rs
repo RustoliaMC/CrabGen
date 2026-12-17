@@ -277,18 +277,12 @@ fn cat(region: &mut impl RandomSource) -> Result<VillageProfile, Error> {
 }
 
 fn horse(region: &mut impl RandomSource) -> Result<VillageProfile, Error> {
-    let variant = region.next_int_bound(7)? | (region.next_int_bound(5)? << 8);
-    let health = u8::try_from(15 + region.next_int_bound(8)? + region.next_int_bound(9)?)
-        .map_err(|_| Error::Field("max_health"))?;
-    let speed = (f64::from(0.45_f32)
-        + region.next_double() * 0.3
-        + region.next_double() * 0.3
-        + region.next_double() * 0.3)
-        * 0.25;
-    let jump = f64::from(0.4_f32)
-        + region.next_double() * 0.2
-        + region.next_double() * 0.2
-        + region.next_double() * 0.2;
+    let crate::population_rules::Horse {
+        variant,
+        health,
+        speed,
+        jump,
+    } = crate::population_rules::Horse::draw(region, None)?;
     Ok(VillageProfile::Horse {
         variant,
         health,

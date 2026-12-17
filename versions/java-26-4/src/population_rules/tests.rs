@@ -47,6 +47,7 @@ fn describe(resident: &Resident) -> Value {
         }
         Appearance::Rabbit { kind } => row["color"] = kind.into(),
         Appearance::Sheep { color } => row["color"] = color.into(),
+        other => panic!("unexpected species in frozen pilots {other:?}"),
     }
     row
 }

@@ -51,11 +51,31 @@ the two frozen pilot volumes described below.
 | Sheep | Weighted dye color table for the farm animal biome category, with an extra rare pink draw on the common branch. |
 | Armadillo | Initial idle pose and ordinary age selection. |
 
-The region stream reproduces age choices, appearance, sound, equipment,
-handedness and the follow range multiplier in the pilots. The remaining
-ten species return `Error::Unsupported` if they reach finalization. No
-plan silently drops them. This stage assumes default spawning rules and
-does not simulate behavior, ticks or natural spawning during play.
+All 19 creatures in the vanilla Overworld population tables now have
+initialization and save rules. The two pilot squares contain the nine
+species listed above. A separate stock probe exercises the other ten.
+
+| Species | Finalization and persistence |
+| --- | --- |
+| Horse | Inherit group coat. Roll markings, health, movement speed and jump strength for each horse. |
+| Donkey | Roll health. Start without a chest. |
+| Llama | Roll strength, then select or inherit coat and roll health. Start without a chest. |
+| Camel | Initialize tame with an upright pose on day zero. |
+| Goat | Roll jump and ram cooldowns before temperament and horn state. Juveniles have reduced attack damage. |
+| Frog | Select the biome variant and initialize the jump cooldown. Later members consume an age draw. No age fields are saved. |
+| Mooshroom | Start red, without the ordinary cow appearance and sound rolls. |
+| Panda | Draw two genes. Lazy pandas move more slowly. Two weak genes reduce health. |
+| Parrot | Select one of five plumages. No age draws or saved age fields. |
+| Turtle | Store the floored spawn position as home. Start without an egg. |
+
+`SpeciesRules::load(&data)` exposes the same finalization step for
+controlled inputs. Supply an accepted request, its actual biome,
+the preceding successful member of its group or `None` for the first,
+and the live region stream to `finalize`. Group identity and accepted
+counts must agree. Horses and llamas use the ordinary five percent
+juvenile roll for later members. Camels, donkeys and pandas use twenty
+percent. These rules cover initial population under default settings.
+Ticks, later natural spawning and breeding are separate.
 
 [The entity adapter](../../src/save/creatures.rs) takes a seed and the
 complete ordered resident slice. Append its result to the chunk's
@@ -80,22 +100,26 @@ PowerShell 7 run the following with fresh output filenames.
 ```powershell
 $probe = (Resolve-Path test/vanilla/PopulationRuleVectors.java).Path
 $bootstrap = (Resolve-Path test/vanilla/BranchVectors.java).Path
+$creatures = (Resolve-Path test/vanilla/CreatureVectors.java).Path
 Push-Location $run.FullName
 try {
-    & "$env:JAVA_HOME/bin/javac" -J-Xmx2g -J-XX:ActiveProcessorCount=3 -cp $cp -d . $probe $bootstrap
+    & "$env:JAVA_HOME/bin/javac" -J-Xmx2g -J-XX:ActiveProcessorCount=3 -cp $cp -d . $probe $bootstrap $creatures
     if ($LASTEXITCODE -ne 0) { throw "Rule probe compilation failed" }
     $classes = "." + [IO.Path]::PathSeparator + $cp
     & "$env:JAVA_HOME/bin/java" -Xmx2g -XX:ActiveProcessorCount=3 -cp $classes PopulationRuleVectors rules.txt
     if ($LASTEXITCODE -ne 0) { throw "Rule probe failed" }
+    & "$env:JAVA_HOME/bin/java" -Xmx1800m -XX:ActiveProcessorCount=3 -cp $classes CreatureVectors creatures.nbt
+    if ($LASTEXITCODE -ne 0) { throw "Creature probe failed" }
 } finally {
     Pop-Location
 }
 $env:CRABGEN_DATA = (Resolve-Path test/runs/data-dev/26.4).Path
 $env:CRABGEN_POPULATION_RULES = Join-Path $run.FullName rules.txt
+$env:CRABGEN_CREATURES = Join-Path $run.FullName creatures.nbt
 $env:CRABGEN_PILOTS = Join-Path $run.FullName pilot.bin
 python test/vanilla/population_inputs.py $env:CRABGEN_PILOTS
 if ($LASTEXITCODE -ne 0) { throw "Pilot extraction failed" }
-cargo test --locked --release -p crabgen-java-26-4 -p crabgen --lib -- --include-ignored population_rules:: save::creatures::
+cargo test --locked --release -j 3 -p crabgen-java-26-4 -p crabgen --lib -- --include-ignored population_rules:: save::creatures::
 ```
 
 [PopulationRuleVectors.java](../../test/vanilla/PopulationRuleVectors.java)
@@ -122,3 +146,22 @@ creature compounds matched the stopped saves after excluding UUIDs
 and normalizing the two constructor timers. The test separately checks
 stable per-record UUIDs, uniqueness and the legal timer ranges. These
 comparisons isolate population from earlier terrain generation.
+
+[CreatureVectors.java](../../test/vanilla/CreatureVectors.java) creates a
+private game test level and calls stock chunk generation finalization
+without starting the tick loop. Each of the ten additional species gets
+64 groups of four successful requests in snowy plains, plains or desert.
+The controlled groups bypass the earlier placement checks, including
+whether the species could spawn in that biome. Every group starts with
+a seeded region stream. Every member starts with a separate seeded
+private stream immediately before finalization.
+
+[The group comparison](../../src/save/creatures/tests/groups.rs) matched
+the next region long for all 640 groups, the next private long for all
+2,560 members and all 2,560 reloaded NBT compounds. It supplies the
+reference UUID and sorts only the attribute list by ID because JVM
+attribute map iteration order can vary. Coverage includes all five llama
+strengths, 35 horse color and marking combinations, eight screaming goats,
+30 goats missing one horn, 23 weak pandas and 13 lazy pandas. This check
+isolates finalization and storage. The frozen pilots remain the evidence
+for the full placement loop using real terrain and light inputs.
