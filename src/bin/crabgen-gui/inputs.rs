@@ -61,6 +61,7 @@ pub(super) fn fields(ui: &mut Ui, form: &mut Form) {
         Mode::Plan => plan(ui, form),
         Mode::Benchmark => benchmark(ui, form),
         Mode::Create => create(ui, form),
+        Mode::Batch => form.queue.fields(ui),
         Mode::Inspect | Mode::Verify => world(ui, form),
         Mode::Versions => {
             theme::title(ui, "Available profiles");

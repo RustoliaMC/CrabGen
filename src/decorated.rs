@@ -188,6 +188,13 @@ pub enum Error {
     Nbt(#[from] crabgen_nbt::Error),
 }
 
+/// Single-world callers keep their existing transient limits. Batches
+/// reserve each working set before admission to one shared team.
+pub(crate) enum Compute<'a> {
+    Dedicated(&'a mut Pool),
+    Shared(&'a crabgen_scheduler::team::Lane<'a>),
+}
+
 struct Grid {
     first: [i32; 2],
     last: [i32; 2],
@@ -251,7 +258,7 @@ impl Grid {
         features: &Features<'_>,
         tile: Option<&structures::Tile>,
         flat: Option<flat::Flat>,
-        pool: &mut Pool,
+        pool: &mut Compute<'_>,
         stop: &Cancellation,
     ) -> Result<Vec<DecorationChunk>, Error> {
         parallel(
@@ -391,7 +398,7 @@ fn check(stop: &Cancellation) -> Result<(), Error> {
 // Workers finish out of order. Reassemble each phase by the scheduler's
 // sequence number before handing it to the next phase.
 fn parallel<I, W, T>(
-    pool: &mut Pool,
+    pool: &mut Compute<'_>,
     stop: &Cancellation,
     items: I,
     count: usize,
@@ -404,6 +411,21 @@ where
     I::Item: Send,
     T: Send,
 {
+    let pool = match pool {
+        Compute::Dedicated(pool) => pool,
+        Compute::Shared(lane) => {
+            let inputs: Vec<_> = items.collect();
+            if inputs.len() != count {
+                return Err(Error::Incomplete("shared phase inputs"));
+            }
+            let outputs = lane.ordered(inputs, init, |worker, input| {
+                check(stop)?;
+                execute(worker, input)
+            })?;
+            check(stop)?;
+            return Ok(outputs);
+        }
+    };
     let mut out: Vec<_> = (0..count).map(|_| None).collect();
     let report = pool.run(
         vec![Job::new(items, bytes)?],
@@ -465,8 +487,15 @@ impl Trial {
         pool: &mut Pool,
         stop: &Cancellation,
     ) -> Result<Report, Error> {
-        self.generate(data, pool, stop, None, &fresh::Options::default(), |_| ())
-            .map(|(report, _)| report)
+        self.generate(
+            data,
+            &mut Compute::Dedicated(pool),
+            stop,
+            None,
+            &fresh::Options::default(),
+            |_| (),
+        )
+        .map(|(report, _)| report)
     }
 
     /// Select global spawn on the final blocks. Reject any missing linked
@@ -484,13 +513,20 @@ impl Trial {
         search: SpawnSearch,
         notify: impl FnMut(Phase),
     ) -> Result<(Report, spawn::Spawn), Error> {
-        self.configured(data, pool, stop, search, &fresh::Options::default(), notify)
+        self.configured(
+            data,
+            &mut Compute::Dedicated(pool),
+            stop,
+            search,
+            &fresh::Options::default(),
+            notify,
+        )
     }
 
     pub(crate) fn configured(
         &self,
         data: &DataPack,
-        pool: &mut Pool,
+        pool: &mut Compute<'_>,
         stop: &Cancellation,
         search: SpawnSearch,
         options: &fresh::Options,
@@ -529,7 +565,7 @@ impl Trial {
     fn generate(
         &self,
         data: &DataPack,
-        pool: &mut Pool,
+        pool: &mut Compute<'_>,
         stop: &Cancellation,
         search: Option<SpawnSearch>,
         options: &fresh::Options,
@@ -637,7 +673,7 @@ impl Encoding<'_> {
     fn selected(
         &self,
         plan: &ChunkPlan,
-        pool: &mut Pool,
+        pool: &mut Compute<'_>,
         stop: &Cancellation,
     ) -> Result<Vec<Record>, Error> {
         let lights = &self.lights;
@@ -679,7 +715,7 @@ impl Encoding<'_> {
         )
     }
 
-    fn neighbors(&self, pool: &mut Pool, stop: &Cancellation) -> Result<Vec<Record>, Error> {
+    fn neighbors(&self, pool: &mut Compute<'_>, stop: &Cancellation) -> Result<Vec<Record>, Error> {
         let border = self
             .chunks
             .iter()

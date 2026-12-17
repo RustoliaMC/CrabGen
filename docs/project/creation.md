@@ -5,7 +5,8 @@ The [user workflow](../user-guide/README.md#create-a-test-world) and
 [typed action](../../src/action.rs). [Creation](../../src/create.rs)
 accepts one new Java 26.4 world with a required Overworld square and
 optional Nether and End squares. It cannot edit, adopt
-or resume an existing destination.
+or resume an existing destination. [Batches](scheduler.md#concurrent-world-creation)
+use this same creation path with a shared worker limit and cache.
 
 All four stock Overworld presets use the same typed request. Carry the
 selected preset through to [metadata](fresh-save.md), readback and

@@ -7,6 +7,7 @@ publish = false
 description = "Bounded shared CPU scheduling for CrabGen terrain stages"
 
 [dependencies]
+rayon-core = "1.13.0"
 thiserror = "2"
 
 [lints]

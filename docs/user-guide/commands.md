@@ -1,7 +1,7 @@
 # CrabGen CLI command reference
 
 Use `plan` to calculate chunk coverage offline, `benchmark` to generate terrain
-in memory, `create` to write a new experimental world and `inspect` or
+in memory, `create` for a new experimental world, `batch` for several and `inspect` or
 `verify` to read a stopped save. None starts Minecraft.
 
 These examples assume `crabgen` is on your PATH. If you are running from the
@@ -20,6 +20,7 @@ that a folder name starting with a dash is treated as a path.
 | `crabgen plan <side> [<center-x> <center-z>] [options]` | Calculate inclusive chunk ranges and total count, optionally with world settings. |
 | `crabgen plan --shape <name> <size-options> [options]` | Resolve a shaped selection and optionally count existing terrain in a stopped world. |
 | `crabgen create <world> <side> [<center-x> <center-z>] --data <path> --seed <value> [options]` | Write a new experimental 26.4 world. |
+| `crabgen batch [limits] -- create … [--next create …]` | Generate fresh worlds together in one worker pool. |
 | `crabgen benchmark <side> [<center-x> <center-z>] --data <path> --seed <value> [--threads <n>]` | Measure normal 26.4 Overworld terrain in memory. Repeat `--seed` or replace it with `--random-seed`. |
 | `crabgen inspect <world>` | Read vanilla 26.4 metadata and print the version, seed, preset and structure setting. |
 | `crabgen verify <world> <side> [<center-x> <center-z>] --seed <number> [--dimension <name>] [--preset <name>] [--no-structures]` | Check a selected square of full chunks and report record counts. |
@@ -217,6 +218,39 @@ limit and elapsed time. The first example produced 1,024 full targets
 and 420 partial neighbors. [Verification](#inspect-and-verify) checks the
 full targets. It cannot prove parity.
 
+## batch
+
+Each entry is a complete [create](#create) command, starting with the
+word `create`. Use `--` once after the shared limits, then `--next`
+between entries. The exact token `--next` is reserved. Paths resolve from
+the working directory. No shell scripts or other commands are accepted.
+
+```sh
+crabgen batch --threads 3 --jobs 2 --writers 1 --memory-mib 6144 -- create test/runs/decorated-dev/cli-12-origin 256 --seed 12345 --nether 128 0 0 --end 128 0 0 --data test/runs/data-dev/26.4 --threads 2 --next create test/runs/decorated-dev/cli-12-village 192 240 32 --seed 0 --preset superflat --spawn-at-center --threads 2 --data test/runs/data-dev/26.4
+```
+
+Prepare the cache with registry reports and create the parent directory
+`test/runs/decorated-dev` first. Each world must have its own absent
+destination. This example creates a normal Overworld, Nether and End for
+seed 12345 and a separate Superflat world for seed 0.
+
+| Shared option | Default | Positive integer limit |
+|---|---|---|
+| `--threads` | Available CPUs | CPU workers across all worlds. Each entry's own `--threads` can reduce its individual cap. |
+| `--jobs` | 2 | Worlds admitted at once, also limited by shared workers and estimated memory. |
+| `--memory-mib` | 6144 | Estimated combined working sets in MiB. See [reservation calculation](../project/scheduler.md#concurrent-world-creation). Actual process memory can differ. |
+| `--writers` | 1 | Simultaneous storage operations, each including staged file creation, verification and publication. |
+
+All world settings, selected bounds, destination conflicts, estimates and
+cache inputs are checked before the first save. A single world that exceeds
+the total estimate budget rejects the batch. Other worlds queue in order
+until they fit. After launch, an individual failure leaves completed worlds
+in place and allows other jobs to finish. The output lists each world in
+submission order, its seed and result, followed by the total saved count.
+Progress on standard error uses one-based world numbers. An incomplete
+batch exits with code 1. Follow the [creation precautions](#create) for
+interrupted writes. Jobs do not survive process exit.
+
 ## benchmark
 
 First [prepare the local 26.4 cache with reports](../project/version-data.md#prepare-a-cache).
@@ -289,7 +323,7 @@ It never regenerates or repairs missing chunks.
 | Exit code | Meaning | Stream |
 |---|---|---|
 | `0` | Requested report, help or version information printed successfully. | Standard output |
-| `1` | Save read or validation failure, seed mismatch, cache error, creation failure (including coverage limits) or benchmark failure. | Standard error |
+| `1` | Save read or validation failure, seed mismatch, cache error, creation failure, incomplete batch or benchmark failure. | Standard error for preflight failures. A dispatched batch prints all outcomes on standard output. |
 | `2` | Unknown command, missing or invalid arguments, or out-of-bounds planning selection. | Standard error |
 
 For example, `crabgen plan 0` exits with code 2 and prints

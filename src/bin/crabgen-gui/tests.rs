@@ -83,6 +83,11 @@ fn all_screens_fit_supported_widths() {
         app.form.creation.parent = "My worlds".into();
         app.form.expected_seed = i64::MIN.to_string();
         app.form.cache = "My data".into();
+        app.form.mode = Mode::Create;
+        let Request::Create(job) = app.form.request().unwrap() else {
+            panic!("expected creation");
+        };
+        app.form.queue.worlds.push(job);
         for mode in Mode::ALL {
             app.form.mode = mode;
             frame(&ctx, &mut app, vec![], width);
@@ -195,4 +200,35 @@ fn creation_settings_validate_and_replay_as_one_job() {
     assert!(req.options.hardcore);
     assert!(!req.options.cheats && !req.options.bonus_chest);
     assert_eq!(req.options.difficulty, Difficulty::Hard);
+}
+
+#[test]
+fn queue_freezes_each_create_form_and_replays_shared_limits() {
+    let ctx = Context::default();
+    theme::configure(&ctx);
+    let mut app = Desktop::default();
+    app.form.mode = Mode::Create;
+    app.form.creation.parent = "New saves".into();
+    app.form.cache = "My cache".into();
+    app.form.creation.name = "First".into();
+    frame(&ctx, &mut app, vec![], 1030.0);
+    click(&ctx, &mut app, "Add to batch");
+    app.form.creation.name = "Second".into();
+    app.form.side = "128".into();
+    click(&ctx, &mut app, "Add to batch");
+    click(&ctx, &mut app, "Batch");
+    assert_eq!(app.form.mode, Mode::Batch);
+    let Request::Batch(req) = app.form.request().unwrap() else {
+        panic!("expected batch");
+    };
+    assert_eq!(req.worlds.len(), 2);
+    assert_eq!(req.worlds[0].name, "First");
+    assert_eq!(req.worlds[0].area.side, 512);
+    assert_eq!(req.worlds[1].area.side, 128);
+    let out = click(&ctx, &mut app, "Copy command");
+    assert!(out.platform_output.commands.iter().any(|cmd|matches!(cmd,egui::OutputCommand::CopyText(text) if text.starts_with("crabgen batch ") && text.contains(" --next create "))));
+    click(&ctx, &mut app, "Remove");
+    assert_eq!(app.form.queue.worlds[0].name, "Second");
+    click(&ctx, &mut app, "Clear queue");
+    assert!(app.form.request().is_err());
 }

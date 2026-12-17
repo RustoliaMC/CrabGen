@@ -21,6 +21,7 @@
 //! ```
 
 mod dispatch;
+pub mod team;
 mod workers;
 
 use std::sync::{
@@ -33,13 +34,13 @@ use std::sync::{
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// The pool must have workers, job slots and a memory budget.
-    #[error("Worker, active job and memory limits must be positive")]
+    #[error("Worker, active job, writer and memory limits must be positive")]
     EmptyPool,
     /// Per-task memory, CPU cap and relative weight must be positive.
     #[error("Task reservation, worker cap and job weight must be positive")]
     InvalidJob,
     /// This job cannot run even with the whole pool available.
-    #[error("Job {job} reserves {bytes} bytes per task, exceeding the {limit}-byte budget")]
+    #[error("Job {job} reserves {bytes} bytes, exceeding the {limit}-byte budget")]
     Reservation {
         /// Zero-based job index in this run.
         job: usize,
@@ -57,6 +58,9 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
+    /// The shared worker group could not start.
+    #[error("Failed to start shared worker group")]
+    TeamLaunch(#[source] Box<rayon_core::ThreadPoolBuildError>),
     /// A worker exited unexpectedly. Stop dispatching and join the pool.
     #[error("CPU worker stopped unexpectedly")]
     WorkerStopped,

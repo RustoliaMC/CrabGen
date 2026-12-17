@@ -37,8 +37,17 @@ fn rejects_oversize_and_world_boundary_before_allocating() {
 fn collection_preserves_input_order_and_rejects_missing_results() {
     let mut pool = Pool::new(3, 1, 3).unwrap();
     let stop = Cancellation::default();
-    let run =
-        |pool: &mut Pool, n| parallel(pool, &stop, (0..17).rev(), n, 1, |_| (), |(), i| Ok(i));
+    let run = |pool: &mut Pool, n| {
+        parallel(
+            &mut Compute::Dedicated(pool),
+            &stop,
+            (0..17).rev(),
+            n,
+            1,
+            |_| (),
+            |(), i| Ok(i),
+        )
+    };
     assert_eq!(
         run(&mut pool, 17).unwrap(),
         (0..17).rev().collect::<Vec<_>>()

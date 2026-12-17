@@ -4,6 +4,7 @@
 //! destinations, then expose the primary level metadata last. Never attempt
 //! to repair or extend a pre-existing world through this API.
 
+pub mod batch;
 mod storage;
 #[cfg(test)]
 mod tests;
@@ -12,12 +13,12 @@ use crate::{
     ChunkPlan,
     action::Square,
     benchmark,
-    decorated::{self, Phase, SpawnSearch, Trial},
+    decorated::{self, Compute, Phase, SpawnSearch, Trial},
     profile::{Dimension, Preset, WorldSettings},
     save::{self, Coverage, fresh},
 };
 use crabgen_data::DataPack;
-use crabgen_scheduler::{Cancellation, Pool};
+use crabgen_scheduler::{Cancellation, Pool, team::Lane};
 use std::{
     fmt, io,
     num::NonZeroUsize,
@@ -210,6 +211,14 @@ fn check(stop: &Cancellation) -> Result<(), Error> {
     }
 }
 
+fn standalone_pool(threads: usize) -> Result<Pool, Error> {
+    let bytes = u64::try_from(threads)
+        .ok()
+        .and_then(|n| n.checked_mul(8 << 20))
+        .ok_or(decorated::Error::Bounds)?;
+    Ok(Pool::new(threads, 1, bytes)?)
+}
+
 impl Request {
     /// Validate selection, display name and available dependency space without I/O.
     ///
@@ -260,9 +269,14 @@ impl Request {
     ///
     /// Rejects conflicting destinations, invalid data, unsupported generation
     /// paths, cancellation before publication, I/O and verification errors.
-    pub fn run(
+    pub fn run(&self, stop: &Cancellation, notify: impl FnMut(Progress)) -> Result<Report, Error> {
+        self.execute(stop, None, notify)
+    }
+
+    fn execute(
         &self,
         stop: &Cancellation,
+        shared: Option<(&Lane<'_>, &DataPack)>,
         mut notify: impl FnMut(Progress),
     ) -> Result<Report, Error> {
         let start = Instant::now();
@@ -271,19 +285,21 @@ impl Request {
         notify(Progress::Setup);
         check(stop)?;
         storage::reserve(&self.world, &trial, |stage| {
-            let data = DataPack::open(&self.data)?;
-            let threads = self.threads.min(benchmark::available_threads()).get();
-            let bytes = u64::try_from(threads)
-                .ok()
-                .and_then(|n| n.checked_mul(8 << 20))
-                .ok_or(decorated::Error::Bounds)?;
-            let mut pool = Pool::new(threads, 1, bytes)?;
+            let (local, mut dedicated);
+            let (data, threads, mut pool) = if let Some((lane, data)) = shared {
+                (data, lane.workers(), Compute::Shared(lane))
+            } else {
+                local = DataPack::open(&self.data)?;
+                let threads = self.threads.min(benchmark::available_threads()).get();
+                dedicated = standalone_pool(threads)?;
+                (&local, threads, Compute::Dedicated(&mut dedicated))
+            };
             let search = match self.spawn {
                 Spawn::Default => SpawnSearch::Climate,
                 Spawn::Center => SpawnSearch::Near(self.area.center),
                 Spawn::Exact(block) => SpawnSearch::Exact(block),
             };
-            let result = trial.configured(&data, &mut pool, stop, search, &self.options, |p| {
+            let result = trial.configured(data, &mut pool, stop, search, &self.options, |p| {
                 notify(Progress::Generating(Dimension::Overworld, p));
             });
             let (generated, spawn) = match result {
@@ -301,7 +317,7 @@ impl Request {
             for (dimension, area) in self.additional() {
                 let plan = area.plan()?;
                 let report = match decorated::generate_dimension(
-                    &data,
+                    data,
                     settings,
                     dimension,
                     &plan,
@@ -319,9 +335,12 @@ impl Request {
                     report,
                 });
             }
-            let mut reports = self
-                .save(stage, &output, &metadata, stop, &mut notify)?
-                .into_iter();
+            let mut write = || self.save(stage, &output, &metadata, stop, &mut notify);
+            let mut reports = match shared {
+                Some((lane, _)) => lane.write(write),
+                None => write(),
+            }?
+            .into_iter();
             let overworld = reports
                 .next()
                 .ok_or(decorated::Error::Incomplete("Overworld readback"))?;

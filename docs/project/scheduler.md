@@ -114,3 +114,66 @@ gave the following checksum with both one and four workers.
 ```text
 c583cf4eed1853ba8b9a6a4cebb898f8e4abef55e9a31cf2e4be9400faeb7cc5
 ```
+
+## Concurrent world creation
+
+The [batch request](../../src/create/batch.rs) shares a different scheduling
+unit from the in-memory benchmark above. Each job owns a world from
+reservation through publication, including its ordered dimension passes.
+The [team](../../crates/crabgen-scheduler/src/team.rs) uses the safe scoped
+task API from `rayon-core` 1.13.0. This MIT/Apache-2.0 Rust dependency adds
+Crossbeam work stealing. No first-party unsafe code, native build tool or
+process-global pool is needed. The work-stealing and synchronization
+implementations have internal unsafe code. CrabGen submits scoped closures
+and keeps borrowed inputs alive until all jobs join.
+
+- One coordinator checks all bounds, destinations and cache fingerprints.
+  A verified cache is shared immutably. Exclusive directory creation at
+  dispatch also closes races with other creators.
+- Each job requests 512 MiB for setup and retained scratch, 32 MiB per
+  allowed worker and 1 MiB per prepared chunk in every requested
+  dimension. A target of W × H chunks prepares (W + 6) × (H + 6)
+  chunks. These are admission estimates for the bounded prototype.
+  Neither the heap nor the OS working set is capped. The coordinator
+  admits in order up to the smaller of the shared workers and job slots
+  while the sum of reservations fits. It releases each job's reservation
+  after that job has returned.
+- Each parallel phase splits a bounded input list among at most the
+  world's worker limit. Workers take the next index under a short queue
+  lock, release it before computing and restore input order before any
+  conflicting placement. Local scratch stays on one worker. No world
+  creates a second pool. Decoration within a world remains serial.
+- Only the final storage section takes a writer permit. Staging,
+  verification and publication do no recursive scheduling. The permit
+  counter lock is released before doing I/O. A bounded event channel
+  delivers phase and terminal events. The coordinator never takes a
+  writer permit. A progress observer must return without waiting for
+  other events on that coordinator.
+- Jobs retain independent cancellation signals. The final report is
+  ordered by submission even when later jobs finish first. A published
+  world remains committed after late cancellation or a sibling failure.
+  The desktop holds the latest state for each job. Neither interface
+  currently persists its queue or supports reattaching to a running job.
+
+### Reproduce the two-world check
+
+Run the [batch example](../user-guide/commands.md#batch) on fresh paths.
+For comparison run the same two `create` entries individually in new
+directories. On Windows x86-64 with three workers and two per-world caps
+of two, the two terrain stages overlapped. The seed 12345 job verified
+384 full chunks across all dimensions. The seed 0 Superflat job verified
+144. The resulting 22 and 6 files respectively matched the earlier
+individual saves byte for byte. In a second batch a 16-block normal
+square at (16384, 16384) with seed zero excluded its default spawn.
+That job removed its empty reservation. The other 64-block Superflat job
+published all 16 targets and the command reported one success and exited 1.
+
+Run the synthetic overlap, fault and admission tests without any game data.
+The opt-in test adds a queued cancellation and compares both successful
+worlds with fresh single-worker runs.
+
+```powershell
+cargo test --locked -p crabgen-scheduler --test team
+$env:CRABGEN_DATA = (Resolve-Path test/runs/data-dev/26.4).Path
+cargo test --release --locked -p crabgen --lib create::tests::batch_isolates -- --include-ignored
+```

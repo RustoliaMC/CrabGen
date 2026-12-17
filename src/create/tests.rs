@@ -399,3 +399,81 @@ fn bonus_chest_and_rules_are_in_the_initialized_world() {
     let [x, y, z] = chests[0];
     assert_eq!([x >> 4, y, z >> 4], [-1, -60, 0]);
 }
+
+#[test]
+#[ignore = "requires the verified 26.4 cache with reports"]
+fn batch_isolates_cancellation_and_preserves_standalone_bytes() {
+    let root = tempfile::tempdir().unwrap();
+    let mut first = request(root.path());
+    first.data = PathBuf::from(std::env::var_os("CRABGEN_DATA").unwrap());
+    first.threads = NonZeroUsize::new(2).unwrap();
+    let mut second = first.clone();
+    second.world = root.path().join("secondary");
+    second.end = Some(Square {
+        side: 32,
+        center: [0, 0],
+    });
+    second.spawn = Spawn::Exact([0, 150, 0]);
+    second.seed = 12345;
+    let mut third = first.clone();
+    third.world = root.path().join("cancelled");
+    let stops = [
+        Cancellation::default(),
+        Cancellation::default(),
+        Cancellation::default(),
+    ];
+    stops[2].cancel();
+    let batch = batch::Request {
+        worlds: vec![first.clone(), second.clone(), third.clone()],
+        budget: batch::Budget {
+            threads: NonZeroUsize::new(3).unwrap(),
+            ..batch::Budget::default()
+        },
+    };
+    let mut last = [None; 3];
+    let report = batch
+        .run(&stops, |index, state| {
+            last[index] = Some(state);
+        })
+        .unwrap();
+    assert_eq!(report.saved(), 2, "{report}");
+    assert_eq!(
+        last,
+        [
+            Some(batch::State::Saved),
+            Some(batch::State::Saved),
+            Some(batch::State::Cancelled)
+        ]
+    );
+    assert!(!third.world.exists());
+    for (index, mut single) in [first, second].into_iter().enumerate() {
+        let baseline = root.path().join(format!("solo{index}"));
+        let from = std::mem::replace(&mut single.world, baseline);
+        single.threads = NonZeroUsize::MIN;
+        single.run(&Cancellation::default(), |_| {}).unwrap();
+        assert_same_tree(&from, &single.world);
+    }
+}
+
+fn assert_same_tree(left: &Path, right: &Path) {
+    let entries = |path: &Path| {
+        path.read_dir()
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect::<std::collections::BTreeSet<_>>()
+    };
+    let names = entries(left);
+    assert_eq!(names, entries(right));
+    for name in names {
+        let (a, b) = (left.join(&name), right.join(name));
+        if a.is_dir() {
+            assert_same_tree(&a, &b);
+        } else {
+            assert!(
+                fs::read(&a).unwrap() == fs::read(&b).unwrap(),
+                "different bytes in {}",
+                a.display()
+            );
+        }
+    }
+}

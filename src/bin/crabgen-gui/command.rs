@@ -83,6 +83,56 @@ fn generator(
     }
 }
 
+fn create_args(args: &mut Vec<String>, req: &crabgen::create::Request) -> Result<(), &'static str> {
+    args.extend([
+        "create".into(),
+        format!("--data={}", path(&req.data)?),
+        format!("--name={}", req.name),
+        "--threads".into(),
+        req.threads.to_string(),
+    ]);
+    generator(args, req.seed, req.preset, req.structures);
+    crate::settings::arguments(args, &req.options, req.spawn);
+    for (flag, area) in [("--nether", req.nether), ("--end", req.end)] {
+        if let Some(area) = area {
+            args.push(flag.into());
+            square(args, area);
+        }
+    }
+    args.extend(["--".into(), path(&req.world)?.to_owned()]);
+    square(args, req.area);
+    Ok(())
+}
+fn batch_args(
+    args: &mut Vec<String>,
+    batch: &crabgen::create::batch::Request,
+) -> Result<(), &'static str> {
+    let budget = batch.budget;
+    args.extend([
+        "batch".into(),
+        "--threads".into(),
+        budget.threads.to_string(),
+        "--jobs".into(),
+        budget.jobs.to_string(),
+        "--memory-mib".into(),
+        budget.memory_mib.to_string(),
+        "--writers".into(),
+        budget.writers.to_string(),
+        "--".into(),
+    ]);
+    for (index, world) in batch.worlds.iter().enumerate() {
+        if index != 0 {
+            args.push("--next".into());
+        }
+        let mut tokens = Vec::new();
+        create_args(&mut tokens, world)?;
+        if tokens.iter().any(|token| token == "--next") {
+            return Err("The value --next is reserved for separating worlds.");
+        }
+        args.extend(tokens);
+    }
+    Ok(())
+}
 fn arguments(request: &Request) -> Result<Vec<String>, &'static str> {
     let mut args = vec!["crabgen".to_owned()];
     match request {
@@ -119,25 +169,8 @@ fn arguments(request: &Request) -> Result<Vec<String>, &'static str> {
                 args.extend(["--seed".into(), seed.to_string()]);
             }
         }
-        Request::Create(req) => {
-            args.extend([
-                "create".into(),
-                format!("--data={}", path(&req.data)?),
-                format!("--name={}", req.name),
-                "--threads".into(),
-                req.threads.to_string(),
-            ]);
-            generator(&mut args, req.seed, req.preset, req.structures);
-            crate::settings::arguments(&mut args, &req.options, req.spawn);
-            for (flag, area) in [("--nether", req.nether), ("--end", req.end)] {
-                if let Some(area) = area {
-                    args.push(flag.into());
-                    square(&mut args, area);
-                }
-            }
-            args.extend(["--".into(), path(&req.world)?.to_owned()]);
-            square(&mut args, req.area);
-        }
+        Request::Batch(batch) => batch_args(&mut args, batch)?,
+        Request::Create(req) => create_args(&mut args, req)?,
         Request::Inspect(world) => {
             args.extend(["inspect".into(), "--".into(), path(world)?.to_owned()]);
         }
@@ -248,6 +281,20 @@ mod tests {
                 .unwrap()
                 .request()
                 .unwrap();
+            if let Request::Create(world) = &request {
+                let mut other = world.clone();
+                other.world = "second world".into();
+                other.seed = i64::MAX;
+                let batch = Request::Batch(crabgen::create::batch::Request {
+                    worlds: vec![world.clone(), other],
+                    budget: crabgen::create::batch::Budget::default(),
+                });
+                let result = Cli::try_parse_from(arguments(&batch).unwrap())
+                    .unwrap()
+                    .request()
+                    .unwrap();
+                assert_eq!(result, Some(batch));
+            }
             assert_eq!(parsed, Some(request));
         }
     }

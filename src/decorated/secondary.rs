@@ -5,7 +5,7 @@
 mod islands;
 mod underworld;
 
-use super::{Cancellation, Error, Grid, Phase, Pool, Record, Report, check, parallel, record};
+use super::{Cancellation, Compute, Error, Grid, Phase, Record, Report, check, parallel, record};
 use crate::{
     ChunkPlan,
     profile::{Dimension, WorldSettings},
@@ -43,10 +43,10 @@ trait Provider: Sync {
     fn residents(&self, chunk: &Self::Chunk) -> Result<Option<Document>>;
 }
 
-struct Run<'a> {
+struct Run<'a, 'w> {
     data: &'a DataPack,
     plan: &'a ChunkPlan,
-    pool: &'a mut Pool,
+    pool: &'a mut Compute<'w>,
     stop: &'a Cancellation,
     grid: Grid,
 }
@@ -56,7 +56,7 @@ pub(crate) fn generate(
     settings: WorldSettings,
     dimension: Dimension,
     plan: &ChunkPlan,
-    pool: &mut Pool,
+    pool: &mut Compute<'_>,
     stop: &Cancellation,
     mut notify: impl FnMut(Phase),
 ) -> Result<Report> {
@@ -84,7 +84,7 @@ pub(crate) fn generate(
     }
 }
 
-impl Run<'_> {
+impl Run<'_, '_> {
     fn generate<P: Provider>(
         self,
         mut provider: P,
