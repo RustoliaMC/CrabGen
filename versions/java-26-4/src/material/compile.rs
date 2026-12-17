@@ -16,7 +16,7 @@ pub(super) fn overworld(
     data: &DataPack,
     registry: &BlockRegistry,
 ) -> Result<(Rule, Vec<NormalNoise>)> {
-    let profile = data.worldgen("noise_settings", "minecraft:overworld")?;
+    let profile = data.worldgen("noise_settings", biomes.router().preset().settings())?;
     let mut compiler = Compiler {
         biomes,
         data,

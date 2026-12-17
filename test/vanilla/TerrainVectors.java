@@ -58,12 +58,13 @@ class TerrainVectors {
     private record World(long seed, RandomState state) {}
 
     public static void main(String[] args) throws Exception {
+        boolean extended = args.length == 5 && "--carvers".equals(args[2]) && "--preset".equals(args[3]);
         boolean audit = args.length == 3 && "--audit-extensions".equals(args[2]);
         boolean carve = args.length >= 3 && "--carvers".equals(args[2]);
         int option = carve ? 3 : 2;
         boolean post = args.length > option && "--postprocessing".equals(args[option]);
-        if (!audit && args.length != option + (post ? 1 : 0)) {
-            throw new IllegalArgumentException("Expected INPUT OUTPUT [--carvers] [--postprocessing] or INPUT OUTPUT --audit-extensions");
+        if (!extended && !audit && args.length != option + (post ? 1 : 0)) {
+            throw new IllegalArgumentException("Expected INPUT OUTPUT [--carvers] [--postprocessing], INPUT OUTPUT --audit-extensions or INPUT OUTPUT --carvers --preset NAME");
         }
         SharedConstants.tryDetectVersion();
         if (!"26.4".equals(SharedConstants.getCurrentVersion().id())) {
@@ -73,7 +74,12 @@ class TerrainVectors {
         loadTags();
         var lookup = VanillaRegistries.createWorldLookup();
         var noises = lookup.lookupOrThrow(Registries.NOISE);
-        var profile = lookup.lookupOrThrow(Registries.NOISE_SETTINGS).getOrThrow(NoiseGeneratorSettings.OVERWORLD);
+        var noiseKey = !extended ? NoiseGeneratorSettings.OVERWORLD : switch (args[4]) {
+            case "large_biomes" -> NoiseGeneratorSettings.LARGE_BIOMES;
+            case "amplified" -> NoiseGeneratorSettings.AMPLIFIED;
+            default -> throw new IllegalArgumentException("Unsupported extended preset " + args[4]);
+        };
+        var profile = lookup.lookupOrThrow(Registries.NOISE_SETTINGS).getOrThrow(noiseKey);
         var settings = profile.value().noiseSettings();
         var height = LevelHeightAccessor.create(settings.minY(), settings.height());
         var biomes = lookup.lookupOrThrow(Registries.BIOME);
@@ -117,6 +123,7 @@ class TerrainVectors {
                     writePostProcessing(output, seed, chunk);
                 } else {
                     writeChunk(output, seed, chunk);
+                    if (extended) writeBiomes(output, args[4], chunk);
                 }
             }
         }
@@ -234,6 +241,28 @@ class TerrainVectors {
             }
         }
         output.write('\n');
+    }
+
+    private static void writeBiomes(BufferedWriter out, String profile, ProtoChunk chunk) throws IOException {
+        // Use section order and a run length for consecutive names, independent of registry IDs.
+        var pos = chunk.getPos();
+        out.write(profile);
+        Holder<Biome> previous = null;
+        int length = 0;
+        for (int y = chunk.getMinY(); y <= chunk.getMaxY(); ++y) {
+            for (int z = pos.getMinBlockZ(); z < pos.getMinBlockZ() + 16; ++z) {
+                for (int x = pos.getMinBlockX(); x < pos.getMinBlockX() + 16; ++x) {
+                    var value = chunk.getBiome(x, y, z);
+                    if (!value.equals(previous)) {
+                        if (previous != null) out.write(" " + length + " " + previous.unwrapKey().orElseThrow().identifier());
+                        previous = value;
+                        length = 0;
+                    }
+                    ++length;
+                }
+            }
+        }
+        out.write(" " + length + " " + previous.unwrapKey().orElseThrow().identifier() + "\n");
     }
 
     private static void writeChunk(BufferedWriter output, long seed, ProtoChunk chunk) throws IOException {

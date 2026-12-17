@@ -56,9 +56,41 @@ pub enum Error {
     Cycle(String),
 }
 
-/// Compiled, seeded normal Overworld expression graph.
+/// Stock 26.4 presets that use Overworld noise and the shared climate table.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum NoisePreset {
+    /// Standard terrain.
+    #[default]
+    Normal,
+    /// Reduced horizontal climate frequencies.
+    LargeBiomes,
+    /// Exaggerated landforms.
+    Amplified,
+}
+
+impl NoisePreset {
+    /// Registry key used for both generation and the saved noise generator.
+    #[must_use]
+    pub const fn settings(self) -> &'static str {
+        match self {
+            Self::Normal => "minecraft:overworld",
+            Self::LargeBiomes => "minecraft:large_biomes",
+            Self::Amplified => "minecraft:amplified",
+        }
+    }
+    /// Resolve a known noise generator key. Flat and custom settings are separate.
+    #[must_use]
+    pub fn from_settings(key: &str) -> Option<Self> {
+        [Self::Normal, Self::LargeBiomes, Self::Amplified]
+            .into_iter()
+            .find(|profile| profile.settings() == key)
+    }
+}
+
+/// Compiled, seeded Overworld expression graph.
 #[derive(Debug)]
 pub struct Router {
+    preset: NoisePreset,
     key: XoroshiroFactory,
     nodes: Vec<Node>,
     names: BTreeMap<String, Id>,
@@ -80,7 +112,22 @@ impl Router {
     /// Fails if the snapshot lacks required definitions or the graph contains
     /// unsupported operators, cycles or invalid parameters.
     pub fn overworld(data: &DataPack, seed: i64) -> Result<Self, Error> {
-        compile::overworld(data, seed)
+        Self::with_preset(data, seed, NoisePreset::Normal)
+    }
+
+    /// Compile the selected Overworld noise router with seed-specific inputs.
+    ///
+    /// # Errors
+    ///
+    /// Rejects missing or unsupported 26.4 settings and density functions.
+    pub fn with_preset(data: &DataPack, seed: i64, preset: NoisePreset) -> Result<Self, Error> {
+        compile::overworld(data, seed, preset)
+    }
+
+    /// The settings used by the terrain, aquifers, surface and spawn search.
+    #[must_use]
+    pub const fn preset(&self) -> NoisePreset {
+        self.preset
     }
 
     /// Prepare another named noise from this world's seed, for example surface

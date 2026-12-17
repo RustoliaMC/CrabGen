@@ -1,4 +1,4 @@
-//! Normal Overworld blocks and biomes before feature placement.
+//! Noise-based Overworld blocks and biomes before feature placement.
 //!
 //! This stage accepts structure density inputs and omits old terrain blending. The output
 //! carries pending fluid updates, which are left for the game to process.
@@ -106,8 +106,21 @@ impl Terrain {
     ///
     /// Returns an error when required registry or generation data is missing.
     pub fn overworld(data: &DataPack, seed: i64) -> Result<Self, Error> {
+        Self::with_preset(data, seed, crate::density::NoisePreset::Normal)
+    }
+
+    /// Load an Overworld noise preset from a verified 26.4 cache with reports.
+    ///
+    /// # Errors
+    ///
+    /// Fails on missing or incompatible terrain, biome or registry definitions.
+    pub fn with_preset(
+        data: &DataPack,
+        seed: i64,
+        preset: crate::density::NoisePreset,
+    ) -> Result<Self, Error> {
         let blocks = BlockRegistry::load(data)?;
-        let biomes = Biomes::overworld(data, seed)?;
+        let biomes = Biomes::with_preset(data, seed, preset)?;
         let materials = Materials::new(seed, &biomes, data, &blocks)?;
         let extensions = Extensions::new(seed, biomes.router(), data, &blocks)?;
         let biome = |name| biomes.id(name).ok_or(Error::Missing(name));
@@ -170,7 +183,7 @@ impl Worker<'_> {
     ///
     /// # Errors
     ///
-    /// Rejects chunks outside the 26.4 normal world or invalid generation data.
+    /// Rejects chunks outside the 26.4 Overworld or invalid generation data.
     pub fn uncarved(&mut self, position: [i32; 2]) -> Result<Chunk, Error> {
         self.generate(position, None, None)
     }

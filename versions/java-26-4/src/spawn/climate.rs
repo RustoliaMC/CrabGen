@@ -38,14 +38,14 @@ impl Target {
 }
 
 impl Origin {
-    /// Locate the stock generator's climate origin for a seeded normal
+    /// Locate the stock generator's climate origin for a seeded noise-based
     /// Overworld. No block or biome volumes are required for this step.
     ///
     /// # Errors
     ///
     /// Rejects missing or unsupported spawn targets in the 26.4 cache.
     pub fn find(pack: &DataPack, router: &Router) -> Result<Self, Error> {
-        let settings = pack.worldgen("noise_settings", "minecraft:overworld")?;
+        let settings = pack.worldgen("noise_settings", router.preset().settings())?;
         let targets = settings["spawn_target"].as_array().ok_or(Error::Target)?;
         let mut groups = Vec::new();
         for group in targets {

@@ -104,3 +104,38 @@ with open('squares.txt', 'x') as out:
 $env:CRABGEN_TERRAIN = Join-Path $run.FullName squares-carved.txt
 cargo test --locked --release -p crabgen-java-26-4 --test terrain -- --ignored --exact stock_carved
 ```
+
+## Amplified and Large Biomes
+
+`Terrain::with_preset` selects the stock noise settings once per world.
+The density router, material rules and spawn targets all use that selection.
+The multi-noise biome parameter list is still the Overworld list. Superflat
+uses a separate fixed layer generator.
+
+The carved probe matched all 18,874,368 state IDs and update flags across
+both presets, with matching biome names at every block. The 96 chunks per
+preset include region edges, distant terrain, signed seed limits and
+coordinates close to the world border. This test precedes structure
+adjustments, decoration and saving.
+
+With the same classpath and working directory as the square probe, generate
+two new transcripts and run the optional comparison from the repository root.
+
+```powershell
+Push-Location $run.FullName
+try {
+    @'
+pairs=[(0,0),(-1,0),(0,-1),(-1,-1),(1,1),(6,-2),(31,31),(32,31),(-33,-32),(-32,-32),(1024,1024),(803,971),(494496,298275),(382850,-457023),(1874998,-1874998),(-1874998,1874998)]
+with open('presets.txt','x') as f: f.write("".join(f"{seed} {x} {z}\n" for seed in (0,12345,-1,1,-(1<<63),(1<<63)-1) for x,z in pairs))
+'@ | python -
+    if ($LASTEXITCODE) { throw 'Failed to create preset input' }
+    foreach ($key in 'amplified','large_biomes') {
+        & "$env:JAVA_HOME/bin/java" -Xmx2g -XX:ActiveProcessorCount=3 -cp $cp $terrain presets.txt "$key.txt" --carvers --preset $key
+        if ($LASTEXITCODE) { throw "Failed to sample $key" }
+    }
+} finally {
+    Pop-Location
+}
+$env:CRABGEN_PRESETS = $run.FullName
+cargo test --release --locked -p crabgen-java-26-4 --test terrain -- --ignored --exact stock_noise_presets
+```
