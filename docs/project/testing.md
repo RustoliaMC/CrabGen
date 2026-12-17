@@ -15,7 +15,8 @@ restart at the boundary before decoration.
 For structure diagnostics, compare [random spread placement](placement.md),
 [stronghold positions](rings.md) and [density adjustments](beardifier.md)
 separately. For the in-memory encoder, compare [terrain record fields](terrain-records.md)
-and ordered postprocessing lists. A candidate position does not guarantee a
+and ordered postprocessing lists. Compare [jigsaw geometry](jigsaw.md)
+before any structure processors run. A candidate position does not guarantee a
 structure will start there. Check [weighted retries and generation points](starts.md)
 against stock structure decisions over both pilot squares and their neighbors.
 Compare [mineshaft child tags and packed references](mineshafts.md) before

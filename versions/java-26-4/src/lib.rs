@@ -10,6 +10,7 @@ pub mod deposits;
 pub mod extensions;
 pub mod freeze;
 pub mod heightmaps;
+pub mod jigsaw;
 pub mod light;
 pub mod material;
 pub mod mineshaft;
