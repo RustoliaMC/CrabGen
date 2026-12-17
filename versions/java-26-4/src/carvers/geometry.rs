@@ -31,7 +31,7 @@ fn lookup(angle: f32, phase: f64) -> f32 {
     SINE[(index & 65535).cast_unsigned() as usize]
 }
 
-pub(super) fn sin(angle: f32) -> f32 {
+pub(crate) fn sin(angle: f32) -> f32 {
     let value = lookup(angle, 0.0);
     if angle < 0.0 { -value } else { value }
 }

@@ -10,6 +10,7 @@ pub mod extensions;
 pub mod heightmaps;
 pub mod light;
 pub mod material;
+pub mod ores;
 pub mod pieces;
 pub mod placement;
 pub mod starts;
