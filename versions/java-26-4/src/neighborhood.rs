@@ -229,6 +229,7 @@ pub struct Features<'a> {
     postprocess: postprocess::Rules,
     block_types: Box<[StateId]>,
     sulfur: StateId,
+    fresh_entities: [StateId; 4],
     void: StateId,
 }
 
@@ -304,6 +305,20 @@ impl<'a> Features<'a> {
                         .ok_or(Error::Registry("block type"))
                 })
                 .collect::<Result<_, _>>()?,
+            fresh_entities: [
+                blocks
+                    .default_state("creaking_heart")
+                    .ok_or(Error::Registry("creaking_heart"))?,
+                blocks
+                    .default_state("sculk_catalyst")
+                    .ok_or(Error::Registry("sculk_catalyst"))?,
+                blocks
+                    .default_state("sculk_sensor")
+                    .ok_or(Error::Registry("sculk_sensor"))?,
+                blocks
+                    .default_state("sculk_shrieker")
+                    .ok_or(Error::Registry("sculk_shrieker"))?,
+            ],
             sulfur: blocks
                 .default_state("potent_sulfur")
                 .ok_or(Error::Registry("potent_sulfur"))?,
@@ -607,6 +622,12 @@ impl Window<'_> {
             if block == self.features.sulfur
                 && let Some(tag) = lake::potent_sulfur(self.features.source.blocks(), at, state)
             {
+                chunk.pending.entities.insert(at, tag);
+            } else if self.features.fresh_entities.contains(&block) {
+                let tag =
+                    crate::template_entities::block(self.features.source.blocks(), at, state, None)
+                        .map_err(|_| ores::Error::Write(at))?
+                        .ok_or(ores::Error::Write(at))?;
                 chunk.pending.entities.insert(at, tag);
             }
         }

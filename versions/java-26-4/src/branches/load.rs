@@ -45,7 +45,7 @@ impl Branches {
     }
 
     /// Include every named feature pool element in village and abandoned
-    /// camp pools, sharing any existing biome decoration nodes. Call this
+    /// camp pools and the ancient city sculk pool, sharing existing biome nodes. Call this
     /// before compiling terminal catalogs such as [`crate::trees::Trees`].
     /// Use [`Self::visit_placed`] with the structure's existing random stream.
     ///
@@ -96,6 +96,14 @@ impl Branches {
         if ids.len() != 34 {
             return Err(Error::Field("settlement feature coverage"));
         }
+        // The city uses one named pool feature. It shares the deep-dark
+        // terminal algorithm but has its own placements and overlay.
+        let pool = data.worldgen("template_pool", "minecraft:ancient_city/sculk")?;
+        let feature = &pool["elements"][0]["element"]["feature"];
+        if feature != "minecraft:sculk_patch_ancient_city" {
+            return Err(Error::Field("ancient city sculk pool"));
+        }
+        compiler.child(feature, "minecraft:ancient_city/sculk", "feature")?;
         Ok(compiler.graph)
     }
 }

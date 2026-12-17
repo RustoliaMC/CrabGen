@@ -14,6 +14,8 @@ pub(super) fn id(name: &str) -> Option<&str> {
         | "minecraft:bell"
         | "minecraft:lectern"
         | "minecraft:comparator"
+        | "minecraft:sculk_catalyst"
+        | "minecraft:sculk_shrieker"
         | "minecraft:sculk_sensor"
         | "minecraft:creaking_heart" => name,
         "minecraft:oxidized_copper_chest" => "minecraft:chest",
@@ -39,6 +41,13 @@ pub(super) fn fresh(at: [i32; 3], name: &str) -> Option<Compound> {
     match id {
         "minecraft:chest" => return Some(empty_chest(at)),
         "minecraft:sculk_sensor" => sensor(&mut out),
+        "minecraft:sculk_catalyst" => {
+            out.insert("cursors".into(), Tag::List(TagType::End, vec![]));
+        }
+        "minecraft:sculk_shrieker" => {
+            out.insert("listener".into(), super::empty_listener());
+            out.insert("warning_level".into(), Tag::Int(0));
+        }
         "minecraft:comparator" => {
             out.insert("OutputSignal".into(), Tag::Int(0));
         }

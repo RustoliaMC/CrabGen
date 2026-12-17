@@ -6,6 +6,7 @@ use crate::{
     igloo_blocks::{self, IglooBlocks},
     marine_blocks::{self, MarineBlocks},
     pieces::Generated,
+    relic_blocks::RelicBlocks,
     ruined_portal_blocks::RuinedPortalBlocks,
     settlement_blocks::SettlementBlocks,
     template_blocks::{Effect, Error},
@@ -62,6 +63,7 @@ pub(super) struct Templates {
     sea_progress: marine_blocks::Progress,
     trials: TrialBlocks,
     settlements: SettlementBlocks,
+    relics: RelicBlocks,
     village: template_entities::VillageRules,
     portals: RuinedPortalBlocks,
 }
@@ -76,6 +78,7 @@ impl Templates {
             sea_progress: marine_blocks::Progress::default(),
             trials: TrialBlocks::overworld(data, blocks)?,
             settlements: SettlementBlocks::overworld(data, blocks)?,
+            relics: RelicBlocks::overworld(data, blocks, source.seed())?,
             village: template_entities::VillageRules::load(data)?,
             portals: RuinedPortalBlocks::overworld(data, blocks)?,
         })
@@ -90,6 +93,9 @@ impl Templates {
                 | "minecraft:ocean_ruin_cold"
                 | "minecraft:ocean_ruin_warm"
                 | "minecraft:trial_chambers"
+                | "minecraft:ancient_city"
+                | "minecraft:trail_ruins"
+                | "minecraft:pillager_outpost"
         ) || is_settlement(id)
             || id.starts_with("minecraft:ruined_portal")
     }
@@ -154,6 +160,16 @@ impl Templates {
             }
             id if id.starts_with("minecraft:ruined_portal") => {
                 self.portals.place_with(world, chunk, start, random, effect)
+            }
+            "minecraft:ancient_city" | "minecraft:trail_ruins" | "minecraft:pillager_outpost" => {
+                return self.relics.place_with(
+                    world,
+                    chunk,
+                    start,
+                    random,
+                    |world, event| self.settlement_effect(world, event),
+                    feature,
+                );
             }
             id if is_settlement(id) => {
                 return self.settlements.place_with(

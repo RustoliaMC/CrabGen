@@ -103,7 +103,7 @@ impl<'a> StructurePass<'a> {
         Ok(self)
     }
 
-    /// Add settlements, igloos, shipwrecks, ocean ruins, ruined portals and trial chambers.
+    /// Add the supported Overworld template families including ancient cities.
     ///
     /// # Errors
     ///
