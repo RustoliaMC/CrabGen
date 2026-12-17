@@ -15,6 +15,7 @@ pub mod neighborhood;
 pub mod ores;
 pub mod pieces;
 pub mod placement;
+pub mod spawn;
 pub mod starts;
 pub mod surface;
 pub mod templates;

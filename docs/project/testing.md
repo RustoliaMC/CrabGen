@@ -5,8 +5,8 @@ Minecraft Java Edition 26.4. The comparator can inspect completed experiments
 without starting Java. For current Rust checks see [density and saved
 biomes](density-26.4.md), [terrain with carving](terrain-26.4.md),
 [heightmaps](heightmaps.md), [aquifers](aquifers.md), [ore veins](veins.md),
-[block states](../../crates/crabgen-data/BLOCKS.md)
-and [metadata startup and reload](fresh-save.md). None of these checks
+[block states](../../crates/crabgen-data/BLOCKS.md),
+[metadata startup and reload](fresh-save.md) and [spawn selection](spawn.md). None of these checks
 establishes full save parity. For worker-count checks, see the
 [terrain benchmark and opt-in tests](scheduler.md#terrain-benchmark). Use the
 [isolated terrain checkpoint](proto.md) to test stock continuation and
