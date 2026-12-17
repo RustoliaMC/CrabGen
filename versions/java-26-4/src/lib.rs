@@ -6,6 +6,7 @@ pub mod biomes;
 pub mod branches;
 pub mod carvers;
 pub mod columns;
+pub mod corals;
 pub mod decoration;
 pub mod density;
 pub mod deposits;
