@@ -14,6 +14,7 @@ use crabgen::{
     benchmark, create,
     profile::{Dimension, Preset},
     seed::SeedInput,
+    selection::{Selection, Shape, Size},
 };
 use selection::PlanArgs;
 use std::{error::Error, num::NonZeroUsize, path::PathBuf};
@@ -70,12 +71,14 @@ enum Command {
         after_help = "Keep the world stopped and back up the save. Recovery retires the old request. Review a new preview for remaining work."
     )]
     Recover(maintenance::Recover),
-    /// Check a square of saved records without writing.
+    /// Check selected full records without writing.
     Verify {
         /// Stopped vanilla 26.4 world directory.
         world: PathBuf,
         #[command(flatten)]
         square: Square,
+        #[command(flatten)]
+        outline: Outline,
         /// Expected signed 64-bit seed.
         #[arg(long, allow_negative_numbers = true)]
         seed: i64,
@@ -95,7 +98,7 @@ enum Command {
 
 #[derive(Debug, Clone, Copy, Args)]
 struct Square {
-    /// Full side in blocks, greater than zero.
+    /// Full side or X width in blocks, greater than zero.
     side: u32,
     /// Block X at the center. Supply both coordinates or neither.
     #[arg(allow_negative_numbers = true, requires = "center_z")]
@@ -120,6 +123,8 @@ struct CreateArgs {
     world: PathBuf,
     #[command(flatten)]
     square: Square,
+    #[command(flatten)]
+    outline: Outline,
     /// Display name in the level metadata.
     #[arg(long, default_value = "CrabGen world")]
     name: String,
@@ -144,7 +149,7 @@ struct CreateArgs {
     /// Disable structure generation.
     #[arg(long)]
     no_structures: bool,
-    /// Also generate a Nether square using Nether block coordinates.
+    /// Also generate a Nether selection using Nether block coordinates.
     #[arg(
         long,
         value_names = ["SIDE", "X", "Z"],
@@ -153,7 +158,13 @@ struct CreateArgs {
         action = clap::ArgAction::Set
     )]
     nether: Option<Vec<i32>>,
-    /// Also generate an End square using End block coordinates.
+    /// Nether outline. Defaults to square.
+    #[arg(long, requires = "nether")]
+    nether_shape: Option<Shape>,
+    /// Z length in Nether blocks for rectangle or ellipse. Defaults to the side.
+    #[arg(long, requires = "nether")]
+    nether_depth: Option<u32>,
+    /// Also generate an End selection using End block coordinates.
     #[arg(
         long,
         value_names = ["SIDE", "X", "Z"],
@@ -162,6 +173,12 @@ struct CreateArgs {
         action = clap::ArgAction::Set
     )]
     end: Option<Vec<i32>>,
+    /// End outline. Defaults to square.
+    #[arg(long, requires = "end")]
+    end_shape: Option<Shape>,
+    /// Z length in End blocks for rectangle or ellipse. Defaults to the side.
+    #[arg(long, requires = "end")]
+    end_depth: Option<u32>,
     /// Start spawn search in the center chunk instead of at the vanilla climate origin.
     #[arg(long)]
     spawn_at_center: bool,
@@ -240,14 +257,49 @@ struct BenchmarkArgs {
     threads: NonZeroUsize,
 }
 
-fn additional(values: Option<&[i32]>) -> Result<Option<action::Square>, &'static str> {
+#[derive(Debug, Clone, Copy, Args)]
+struct Outline {
+    /// Square (default), rectangle, circle, ellipse, triangle, diamond, pentagon, hexagon or star.
+    #[arg(long, default_value_t=Shape::Square)]
+    shape: Shape,
+    /// Full Z length in blocks for rectangle or ellipse. Defaults to the side.
+    #[arg(long)]
+    depth: Option<u32>,
+}
+
+impl Outline {
+    fn resolve(self, area: action::Square) -> Result<Selection, Box<dyn Error>> {
+        if self.depth.is_some() && !self.shape.independent_axes() {
+            return Err("Use depth only with a rectangle or ellipse".into());
+        }
+        Ok(Selection::centered(
+            self.shape,
+            area.center,
+            Size::Dimensions([area.side, self.depth.unwrap_or(area.side)]),
+        )?)
+    }
+}
+
+fn additional(
+    values: Option<&[i32]>,
+    shape: Option<Shape>,
+    depth: Option<u32>,
+) -> Result<Option<Selection>, Box<dyn Error>> {
     match values {
         None => Ok(None),
-        Some(&[side, x, z]) if side > 0 => Ok(Some(action::Square {
-            side: side.cast_unsigned(),
-            center: [x, z],
-        })),
-        _ => Err("Use a positive side and center X and Z for each additional dimension"),
+        Some(&[side, x, z]) if side > 0 => {
+            let outline = Outline {
+                shape: shape.unwrap_or_default(),
+                depth,
+            };
+            outline
+                .resolve(action::Square {
+                    side: side.cast_unsigned(),
+                    center: [x, z],
+                })
+                .map(Some)
+        }
+        _ => Err("Use a positive width and center X and Z for each additional dimension".into()),
     }
 }
 
@@ -260,7 +312,7 @@ impl Cli {
             Command::Plan(args) => args.request()?,
             Command::Batch(args) => args.request()?,
             Command::Create(args) => Request::Create(create::Request {
-                area: args.square.into(),
+                area: args.outline.resolve(args.square.into())?,
                 world: args.world,
                 name: args.name,
                 seed: args
@@ -269,8 +321,8 @@ impl Cli {
                     .map_or(SeedInput::Random, SeedInput::parse)
                     .resolve()?,
                 preset: args.preset,
-                nether: additional(args.nether.as_deref())?,
-                end: additional(args.end.as_deref())?,
+                nether: additional(args.nether.as_deref(), args.nether_shape, args.nether_depth)?,
+                end: additional(args.end.as_deref(), args.end_shape, args.end_depth)?,
                 options: args.settings.options()?,
                 spawn: args.settings.spawn(args.spawn_at_center)?,
                 structures: !args.no_structures,
@@ -300,13 +352,14 @@ impl Cli {
             Command::Verify {
                 world,
                 square,
+                outline,
                 seed,
                 dimension,
                 preset,
                 no_structures,
             } => Request::Verify {
                 world,
-                area: square.into(),
+                area: outline.resolve(square.into())?,
                 seed,
                 dimension,
                 preset,

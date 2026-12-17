@@ -182,14 +182,16 @@ fn incomplete_and_inconsistent_chunks_fail_closed() {
 
 #[test]
 fn cancel_verification_from_terrain_progress() {
-    use crabgen::action::{Cancellation, Error, Progress, Request, Square};
+    use crabgen::action::{Cancellation, Error, Progress, Request};
     let dir = world();
     put(dir.path(), &terrain());
     let request = Request::Verify {
-        area: Square {
-            side: 1,
-            center: [-1, -1],
-        },
+        area: crabgen::selection::Selection::centered(
+            crabgen::selection::Shape::Square,
+            [-1, -1],
+            crabgen::selection::Size::Side(1),
+        )
+        .unwrap(),
         world: dir.path().to_owned(),
         seed: 0,
         dimension: crabgen::profile::Dimension::Overworld,

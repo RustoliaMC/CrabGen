@@ -133,12 +133,25 @@ def planned_area(plan, seed, preset="normal"):
     return area
 
 
-def difference(world, reference, first, report, area=None, dimension="overworld"):
+def circle_targets(plan):
+    """Positive-area intersections with a disk in doubled block coordinates."""
+    side = plan["side"]
+    (west, east), (north, south) = plan["area"]
+    cx, cz = (2 * value + side % 2 for value in plan["center"])
+
+    def distance(center, chunk):
+        return max(32 * chunk - center, center - 32 * (chunk + 1), 0)
+
+    return {(x, z) for z in range(north, south + 1) for x in range(west, east + 1)
+            if distance(cx, x) ** 2 + distance(cz, z) ** 2 < side ** 2}
+
+
+def difference(world, reference, first, report, area=None, dimension="overworld", targets=None):
     layout = DIMENSIONS[dimension]
     if area is None:
         area = [[first, first + 31], [first, first + 31]]
     (west, east), (north, south) = area
-    count = (east - west + 1) * (south - north + 1)
+    count = len(targets) if targets is not None else (east - west + 1) * (south - north + 1)
     require(profile(world) == profile(reference), "Generation settings differ")
     fields, transitions, coordinates = Counter(), Counter(), {}
     totals = Counter()
@@ -146,6 +159,11 @@ def difference(world, reference, first, report, area=None, dimension="overworld"
     examples = []
     for z in range(north, south + 1):
         for x in range(west, east + 1):
+            if targets is not None and (x, z) not in targets:
+                excluded = compare.read(world / layout.directory / "region", x, z)
+                require(excluded is not None and excluded["status"] == "minecraft:initialize_light",
+                        f"Expected a partial corner at {x},{z}")
+                continue
             ids = {}
             left, a = compare.chunk(world, (x, z), 5136, ids, dimension)
             right, b = compare.chunk(reference, (x, z), 5136, ids, dimension)
@@ -171,6 +189,9 @@ def difference(world, reference, first, report, area=None, dimension="overworld"
                   cells=count * layout.volume, blocks=totals["blocks"],
                   biomes=totals["biomes"], different_chunks=fields, transitions=transitions,
                   examples=examples, coordinates=coordinates, block_entities=entities, residents=residents)
+    if targets is not None:
+        result["selection"] = "circle"
+        result["selected_chunks"] = sorted(targets)
     with report.open("x", encoding="utf8") as out:
         json.dump(result, out, indent=2, sort_keys=True)
     print("Comparison", report, totals, fields, "block entities", entities, flush=True)
@@ -182,7 +203,7 @@ def counter(x, z, area):
     return 987654321 + (x - west) + (z - north) * (east - west + 1)
 
 
-def witness(file, area):
+def witness(file, area, targets=None):
     """Tag each terrain record in the copy to detect silent regeneration."""
     (west, east), (north, south) = area
     rx, rz = map(int, file.stem.split(".")[1:])
@@ -192,7 +213,8 @@ def witness(file, area):
             chunk = compare.read(file.parent, x, z)
             if chunk is None:
                 continue
-            if west <= x <= east and north <= z <= south:
+            if (west <= x <= east and north <= z <= south
+                    and (targets is None or (x, z) in targets)):
                 chunk["InhabitedTime"] = nbtlib.Long(counter(x, z, area))
             buf = io.BytesIO()
             chunk.write(buf)
@@ -243,7 +265,7 @@ def launch(folder, command, seed, area, iteration, dimension):
     check_log(log)
 
 
-def trial(source, folder, area, args, dimension):
+def trial(source, folder, area, args, dimension, targets=None):
     selected = DIMENSIONS[dimension].directory / "region"
     (west, east), (north, south) = area
     spawn = compare.canonical(nbtlib.load(source / "level.dat")["Data"]["spawn"])
@@ -262,7 +284,7 @@ def trial(source, folder, area, args, dimension):
         require(file.resolve() == file and file.is_file(), f"Expected ordinary file {file}")
         target = world / file.relative_to(source)
         target.parent.mkdir(parents=True, exist_ok=True)
-        body = (witness(file, area) if args.witness and file.parent == source / selected
+        body = (witness(file, area, targets) if args.witness and file.parent == source / selected
                 else file.read_bytes())
         with target.open("xb") as out:
             out.write(body)
@@ -295,9 +317,9 @@ def trial(source, folder, area, args, dimension):
             for x in range(west, east + 1):
                 terrain = compare.read(world / selected, x, z)
                 require(terrain.get("isLightOn") == 1, f"Unlit {x},{z}")
-                if args.witness:
+                if args.witness and (targets is None or (x, z) in targets):
                     require(terrain["InhabitedTime"] == counter(x, z, area), f"Discarded {x},{z}")
-        difference(source, world, None, folder / f"after-{iteration}.json", area, dimension)
+        difference(source, world, None, folder / f"after-{iteration}.json", area, dimension, targets)
 
 
 def main():
@@ -317,7 +339,12 @@ def main():
                         help="Accept https://www.minecraft.net/eula and run stock on a private copy")
     parser.add_argument("--witness", action="store_true",
                         help="Set distinct inhabited times in the copy and verify their survival")
+    parser.add_argument("--circle", action="store_true",
+                        help="Check the circular subset of the planned square and its partial corners")
     args = parser.parse_args()
+    if args.circle and not (args.offline_plan or args.reload_plan):
+        parser.error("--circle requires a plan")
+    targets = None
     if args.witness and not args.accept_eula:
         parser.error("--witness requires --accept-eula")
     world = args.world.absolute()
@@ -340,16 +367,19 @@ def main():
         require(dimension in DIMENSIONS, "Unknown dimension")
         seed, _, preset = profile(world)
         area = planned_area(plan, seed, preset)
+        if args.circle:
+            targets = circle_targets(plan)
+            require(targets, "Empty circle")
         first = None
         BASE.mkdir(parents=True, exist_ok=True)
     else:
         first, area = audit(world), None
     folder = Path(tempfile.mkdtemp(prefix="comparison-", dir=BASE))
-    result = difference(world, args.reference, first, folder / "offline.json", area, dimension)
+    result = difference(world, args.reference, first, folder / "offline.json", area, dimension, targets)
     if args.exact:
         require(not result["different_chunks"], "Unexpected repeatability differences")
     if args.accept_eula:
-        trial(world, folder, area or [[first, first + 31]] * 2, args, dimension)
+        trial(world, folder, area or [[first, first + 31]] * 2, args, dimension, targets)
 
 
 if __name__ == "__main__":

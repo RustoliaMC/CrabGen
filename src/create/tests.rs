@@ -1,15 +1,21 @@
 use super::*;
 use std::fs;
 
+fn square(side: u32, center: [i32; 2]) -> Selection {
+    Selection::centered(
+        crate::selection::Shape::Square,
+        center,
+        crate::selection::Size::Side(side),
+    )
+    .unwrap()
+}
+
 fn request(root: &Path) -> Request {
     Request {
         world: root.join("New 🦀 world"),
         name: "New 🦀 world".into(),
         data: root.join("missing-cache"),
-        area: Square {
-            side: 64,
-            center: [0, 0],
-        },
+        area: square(64, [0, 0]),
         seed: 0,
         preset: Preset::Normal,
         nether: None,
@@ -58,12 +64,12 @@ fn input_error_and_cancellation_release_only_empty_reservations() {
     let stop = Cancellation::default();
     assert!(matches!(req.run(&stop, |_| ()), Err(Error::Data(_))));
     assert!(!req.world.exists());
-    req.area.side = 513;
+    req.area = square(513, [0, 0]);
     assert!(matches!(
         req.run(&stop, |_| panic!()),
         Err(Error::Generation(decorated::Error::Bounds))
     ));
-    req.area.side = 64;
+    req.area = square(64, [0, 0]);
     assert!(matches!(
         req.run(&stop, |_| stop.cancel()),
         Err(Error::Cancelled)
@@ -115,7 +121,7 @@ fn cancel_at_publication_then_create_and_reopen() {
     assert_eq!(report.neighbors, 84);
     assert_eq!(report.spawn, [-32, 69, 0]);
     assert_eq!(
-        save::verify(&req.world, report.settings, &req.area.plan().unwrap()).unwrap(),
+        save::verify(&req.world, report.settings, &ChunkPlan::from(req.area)).unwrap(),
         report.coverage
     );
     assert_eq!(fs::read_dir(req.world).unwrap().count(), 3);
@@ -237,14 +243,8 @@ fn validate_every_dimension_before_reserving_a_world() {
     let root = tempfile::tempdir().unwrap();
     let mut req = request(root.path());
     // One block off the chunk boundary makes a nominal 512 span 33 chunks.
-    req.nether = Some(Square {
-        side: 512,
-        center: [-1, 0],
-    });
-    req.end = Some(Square {
-        side: 128,
-        center: [0, -1280],
-    });
+    req.nether = Some(square(512, [-1, 0]));
+    req.end = Some(square(128, [0, -1280]));
     for _ in 0..2 {
         assert!(matches!(
             req.run(&Cancellation::default(), |_| panic!()),
@@ -261,14 +261,8 @@ fn every_store_must_be_ready_before_publishing_a_three_dimension_world() {
     let root = tempfile::tempdir().unwrap();
     let mut req = request(root.path());
     req.data = std::env::var_os("CRABGEN_DATA").unwrap().into();
-    req.nether = Some(Square {
-        side: 32,
-        center: [-64, 16],
-    });
-    req.end = Some(Square {
-        side: 48,
-        center: [0, 0],
-    });
+    req.nether = Some(square(32, [-64, 16]));
+    req.end = Some(square(48, [0, 0]));
     req.threads = NonZeroUsize::new(2).unwrap();
     let cancel = Cancellation::default();
     let result = req.run(&cancel, |phase| {
@@ -285,7 +279,7 @@ fn every_store_must_be_ready_before_publishing_a_three_dimension_world() {
     for ((dim, area), item) in req.additional().zip(report.additional) {
         assert_eq!(item.dimension, dim);
         assert_eq!(item.area, area);
-        let plan = area.plan().unwrap();
+        let plan = ChunkPlan::from(area);
         assert_eq!(item.coverage.terrain, plan.chunk_count());
         assert_eq!(
             item.neighbors,
@@ -379,7 +373,7 @@ fn bonus_chest_and_rules_are_in_the_initialized_world() {
     save::visit_records(
         &req.world,
         report.settings,
-        &req.area.plan().unwrap(),
+        &ChunkPlan::from(req.area),
         |record| {
             if record.store == save::Store::Terrain {
                 for block in record.document.root["block_entities"].as_list().unwrap() {
@@ -409,10 +403,7 @@ fn batch_isolates_cancellation_and_preserves_standalone_bytes() {
     first.threads = NonZeroUsize::new(2).unwrap();
     let mut second = first.clone();
     second.world = root.path().join("secondary");
-    second.end = Some(Square {
-        side: 32,
-        center: [0, 0],
-    });
+    second.end = Some(square(32, [0, 0]));
     second.spawn = Spawn::Exact([0, 150, 0]);
     second.seed = 12345;
     let mut third = first.clone();

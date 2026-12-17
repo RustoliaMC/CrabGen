@@ -1,7 +1,7 @@
 //! Data entry for each action.
 
 use crate::{
-    form::{ExtraSquare, Form, Mode, Seed},
+    form::{ExtraArea, Form, Mode, Outline, Seed},
     theme::{self, CORAL, MUTED},
 };
 use crabgen::profile::{Dimension, Preset};
@@ -19,10 +19,32 @@ fn coordinates(ui: &mut Ui, side: &mut String, x: &mut String, z: &mut String) {
     });
 }
 
-fn additional(ui: &mut Ui, label: &str, area: &mut ExtraSquare) {
+fn outline(ui: &mut Ui, value: &mut Outline) {
+    ui.horizontal_wrapped(|ui| {
+        ui.label("Shape");
+        ComboBox::from_id_salt("target-shape")
+            .selected_text(value.shape.name())
+            .show_ui(ui, |ui| {
+                for shape in crabgen::selection::Shape::ALL {
+                    ui.selectable_value(&mut value.shape, shape, shape.name());
+                }
+            });
+        if value.shape.independent_axes() {
+            ui.label("Depth (blocks)");
+            ui.add(
+                TextEdit::singleline(&mut value.depth)
+                    .desired_width(68.0)
+                    .hint_text("Side"),
+            );
+        }
+    });
+}
+
+fn additional(ui: &mut Ui, label: &str, area: &mut ExtraArea) {
     if area.enabled {
         ui.push_id(label, |ui| {
-            ui.label(format!("{label} square"));
+            ui.label(format!("{label} selection"));
+            outline(ui, &mut area.outline);
             coordinates(ui, &mut area.side, &mut area.x, &mut area.z);
         });
     }
@@ -36,11 +58,16 @@ pub(super) fn fields(ui: &mut Ui, form: &mut Form) {
         theme::title(
             ui,
             if form.mode == Mode::Create {
-                "Overworld square"
+                "Overworld selection"
+            } else if form.mode == Mode::Verify {
+                "Verification area"
             } else {
                 "Square selection"
             },
         );
+        if matches!(form.mode, Mode::Create | Mode::Verify) {
+            outline(ui, &mut form.outline);
+        }
         coordinates(ui, &mut form.side, &mut form.x, &mut form.z);
         ui.horizontal_wrapped(|ui| {
             theme::note(ui, "Side");

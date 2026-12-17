@@ -152,3 +152,33 @@ the saved Overworld spawn to (96, −32) in X and Z. A diamond of radius
 ```powershell
 cargo test --locked -p crabgen --test planning --test selection_cli
 ```
+
+## Creation and readback
+
+Run the [create examples](../user-guide/commands.md#create) with independent
+dimension masks. For the `island` example the expected full counts are
+60 in the Overworld, 44 in the Nether and 38 in the End. Each verified
+with its own mask. Requesting the entire Overworld square instead stopped
+at the partial record (−4, −4).
+
+For a 128-block Superflat Overworld frame at the origin, seed 12345, the
+nine CLI creation and verification trials gave the following full counts.
+The rectangle was 128 × 96 and the ellipse was 112 × 80. Verify the
+reference square separately before using it in the comparison below.
+
+| Square | Rectangle | Circle | Ellipse | Triangle | Diamond | Pentagon | Hexagon | Star |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 64 | 48 | 60 | 44 | 30 | 40 | 54 | 56 | 38 |
+
+With the local 26.4 Superflat control and EULA acceptance, use a private
+witness copy to check the Overworld.
+
+```sh
+python test/vanilla/check_decorated.py island test/runs/preset-flat/01-frozen/world --reload-plan test/runs/preset-flat/plan.json --circle --witness --accept-eula
+```
+
+The comparator independently checks chunk intersection with a disk. All
+60 targets retained their markers through two stock launches, with zero
+block or biome differences before and after reload. The four excluded
+corners were partial before startup. This checks target preservation for
+one flat seed. It does not establish parity of other presets or dimensions.

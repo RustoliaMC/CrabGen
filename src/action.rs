@@ -92,7 +92,7 @@ pub enum Request {
     /// Validate selected records against a 26.4 dimension profile.
     Verify {
         /// Requested block area.
-        area: Square,
+        area: crate::selection::Selection,
         /// Stopped world directory.
         world: PathBuf,
         /// Expected signed seed.
@@ -309,11 +309,11 @@ fn verify(
     world: &std::path::Path,
     settings: WorldSettings,
     dimension: Dimension,
-    area: Square,
+    area: crate::selection::Selection,
     stop: &Cancellation,
     mut publish: impl FnMut(Progress),
 ) -> Result<Report, Error> {
-    let plan = area.plan()?;
+    let plan = ChunkPlan::from(area);
     let total = plan.chunk_count();
     let mut terrain = 0;
     let counts = save::visit_dimension(world, settings, dimension, &plan, |record| {
@@ -395,7 +395,7 @@ impl fmt::Display for Report {
                     }
                     write!(
                         f,
-                        "Java {version} (DataVersion {})    plan all dimensions, create experimental Overworld squares, benchmark normal Overworld terrain, inspect saves and verify all three dimensions",
+                        "Java {version} (DataVersion {})    plan and create experimental selections in all dimensions, benchmark normal Overworld terrain, inspect, verify, trim and compact saves",
                         version.data_version()
                     )?;
                 }

@@ -95,8 +95,13 @@ impl Queue {
                 theme::note(
                     ui,
                     format!(
-                        "Seed {}  ·  {}  ·  {} blocks  ·  {} workers",
-                        world.seed, world.preset, world.area.side, world.threads
+                        "Seed {}  ·  {}  ·  {} {} × {}  ·  {} workers",
+                        world.seed,
+                        world.preset,
+                        world.area.shape(),
+                        world.area.dimensions()[0],
+                        world.area.dimensions()[1],
+                        world.threads
                     ),
                 );
                 for (label, area) in [("Nether", world.nether), ("End", world.end)] {
@@ -104,8 +109,12 @@ impl Queue {
                         theme::note(
                             ui,
                             format!(
-                                "{label}   {} blocks at {}, {}",
-                                a.side, a.center[0], a.center[1]
+                                "{label}   {} {} × {} blocks at {}, {}",
+                                a.shape(),
+                                a.dimensions()[0],
+                                a.dimensions()[1],
+                                a.center()[0],
+                                a.center()[1]
                             ),
                         );
                     }

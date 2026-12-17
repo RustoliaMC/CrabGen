@@ -206,7 +206,7 @@ fn create_controls_hold_the_resolved_seed_and_copy_the_destination() {
     };
     assert_eq!(job.preset, crabgen::profile::Preset::Superflat);
     assert_eq!(job.nether, job.end);
-    assert_eq!(job.end.unwrap().side, 128);
+    assert_eq!(job.end.unwrap().dimensions(), [128, 128]);
     assert_eq!(job.spawn, crabgen::create::Spawn::Center);
     assert!(!job.structures);
     assert_eq!(
@@ -283,12 +283,45 @@ fn queue_freezes_each_create_form_and_replays_shared_limits() {
     };
     assert_eq!(req.worlds.len(), 2);
     assert_eq!(req.worlds[0].name, "First");
-    assert_eq!(req.worlds[0].area.side, 512);
-    assert_eq!(req.worlds[1].area.side, 128);
+    assert_eq!(req.worlds[0].area.dimensions(), [512, 512]);
+    assert_eq!(req.worlds[1].area.dimensions(), [128, 128]);
     let out = click(&ctx, &mut app, "Copy command");
     assert!(out.platform_output.commands.iter().any(|cmd|matches!(cmd,egui::OutputCommand::CopyText(text) if text.starts_with("crabgen batch ") && text.contains(" --next create "))));
     click(&ctx, &mut app, "Remove");
     assert_eq!(app.form.queue.worlds[0].name, "Second");
     click(&ctx, &mut app, "Clear queue");
     assert!(app.form.request().is_err());
+}
+
+#[test]
+fn choose_an_ellipse_and_reuse_it_for_verification() {
+    let ctx = Context::default();
+    theme::configure(&ctx);
+    let mut app = Desktop::default();
+    app.form.cache = "Data".into();
+    app.form.creation.parent = "Worlds".into();
+    app.form.side = "128".into();
+    frame(&ctx, &mut app, vec![], 1030.0);
+    click(&ctx, &mut app, "Create");
+    click(&ctx, &mut app, "square");
+    for _ in 0..8 {
+        frame(&ctx, &mut app, vec![], 1030.0);
+    }
+    click(&ctx, &mut app, "ellipse");
+    let view = frame(&ctx, &mut app, vec![], 1030.0);
+    locate(&view, "Depth (blocks)");
+    app.form.outline.depth = "80".into();
+    let Request::Create(job) = app.form.request().unwrap() else {
+        panic!("missing request")
+    };
+    assert_eq!(job.area.chunk_count(), 44);
+    app.form.world = "A stopped save".into();
+    app.form.expected_seed = job.seed.to_string();
+    app.form.mode = Mode::Verify;
+    app.form.show_area(job.area);
+    let output = click(&ctx, &mut app, "Copy command");
+    assert!(output.platform_output.commands.iter().any(|c| {
+        matches!(c, egui::OutputCommand::CopyText(s)
+                if s.contains("--shape ellipse --depth 80") && s.ends_with("128 0 0"))
+    }));
 }

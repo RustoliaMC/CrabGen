@@ -63,10 +63,11 @@ fn prepare<T>(
     let stage = temp.path();
     let manifest = stage.join("request.txt");
     let request = format!(
-        "26.4\nseed={}\npreset={}\nstructures={}\nx={:?}\nz={:?}\n",
+        "26.4\nseed={}\npreset={}\nstructures={}\nmask={:?}\nx={:?}\nz={:?}\n",
         trial.seed,
         trial.preset,
         trial.structures,
+        trial.plan.mask,
         trial.plan.x(),
         trial.plan.z()
     );
