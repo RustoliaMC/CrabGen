@@ -1,9 +1,12 @@
 # Testing CrabGen against vanilla
 
 Use the [test tools](../../test/README.md) to compare repeat runs of stock
-Minecraft Java Edition 26.4. These scripts establish a reference for later
-Rust comparisons. They do not yet test CrabGen-generated saves. The comparator
-can inspect previously completed experiments without starting Java.
+Minecraft Java Edition 26.4. The comparator can inspect completed experiments
+without starting Java. For current Rust checks see [density and saved
+biomes](density-26.4.md), [aquifers](aquifers.md), [ore veins](veins.md),
+[block states](../../crates/crabgen-data/BLOCKS.md)
+and [metadata startup and reload](fresh-save.md). None of these checks
+establishes full save parity.
 
 ## Set up the Python tools
 
@@ -62,7 +65,7 @@ serial execution.
 
 | Option | Default or effect |
 |---|---|
-| `--seed 12345` | Nonzero signed 64-bit seed |
+| `--seed 12345` | Signed 64-bit seed including zero |
 | `--center 16384 16384` | X and Z in blocks, away from initial spawn |
 | `--side 512` | Full side length in blocks, matching the [Rust planner](../user-guide/README.md) |
 | `--modes normal frozen` | Example of a custom trial sequence |
@@ -174,7 +177,7 @@ comparison separate from unit tests that use production Rust code.
    seed, dimensions, selection, traversal, tick mode and expected coverage.
    Generate fixtures away from spawn and at both signed region boundaries.
 2. Extend the reference driver beyond its current normal Overworld and
-   nonzero numeric seed constraints. Verify the **saved** effective seed and
+   numeric seed constraints. Verify the **saved** effective seed and
    settings before comparison. Include negative and zero seeds, signed limits,
    text seeds, structures disabled, all presets, caves, oceans, mountain
    terrain, complex structures and dimension-specific features.

@@ -9,14 +9,15 @@ scope and evidence as work lands.
 **Current status.** The Rust library and CLI plan squares and inspect normal
 Overworld records. Python drives stock 26.4 and checks the Rust storage
 [round trip](testing.md#round-trip-the-pilot). The desktop prototype is HTML.
-There are no Rust-generated worlds or measured Rust generation rates yet.
+Rust computes [density and biomes](density-26.4.md). There are no complete
+Rust-generated worlds or measured end-to-end generation rates yet.
 
 | ID | Capability | Status | Milestones | Evidence needed to close |
 |---|---|---|---|---|
-| W1 | Create a complete vanilla save | Unimplemented | P04, P11 | Stock 26.4 opens, saves, reopens and generates adjacent terrain without replacing finished chunks. Conflicting paths remain unchanged. |
+| W1 | Create a complete vanilla save | Partial | P04, P11 | [Fresh metadata](fresh-save.md) survived stock save and restart for two seeds. Verify finished chunks, neighboring generation and destination safety. |
 | W2 | Numeric, text and random seeds | Partial | P01, P08 | [Seed tests](../../src/seed.rs) and [CLI replay](../../tests/planning.rs) cover numeric limits, zero, Unicode and random selection. Persist resolved seeds with jobs and verify restart. |
 | W3 | Three dimensions and four Overworld presets | Partial | P01, P08–P11 | [Plan settings](../../src/profile.rs) recognize these inputs. Verify generation, independent dimension sizes, spawn and portals across vanilla reloads. |
-| W4 | Standard world creation settings | Unimplemented | P04, P11 | Change each setting, check saved values and observable effects, reject conflicting combinations. |
+| W4 | Standard world creation settings | Partial | P04, P11 | [Fresh metadata](fresh-save.md) preserves explicit spawn, name and structures. Change each setting, check observable effects and reject conflicting combinations. |
 | W5 | Same-version expansion and skipping | Unimplemented | P04, P11 | Preserve pre-existing edits, handle supported partial neighbors and prove idempotence on repeat. |
 | W7 | Compatibility checks | Partial | P01, P04 | [Plan tests](../../tests/planning.rs) reject unknown versions, dimensions and presets. Reject unsupported content, ambiguous layout, live save or blending before mutation. |
 | S1 | Nine selection shapes | Partial | P06 | [Square planner](../../src/lib.rs) exists. Match exact coordinate fixtures for all shapes. |
@@ -46,7 +47,7 @@ There are no Rust-generated worlds or measured Rust generation rates yet.
 |---|---|---|
 | Reusable storage | Independent [Anvil consumer](anvil-library.md), codec fixtures, integrity and recovery tests, packaging and license review | P02–P03 |
 | Version extensibility | Another test provider registers without editing common generation loops, interfaces or storage | P01, P04 |
-| Generation accuracy | [Noise](../../crates/crabgen-worldgen/NOISE.md) and [climate lookup](../../crates/crabgen-worldgen/CLIMATE.md) tested separately. Still require stock save comparisons for each profile and explanations for differences. | P08–P11, P13 |
+| Generation accuracy | [Noise](../../crates/crabgen-worldgen/NOISE.md), [climate lookup](../../crates/crabgen-worldgen/CLIMATE.md), [density and saved biome values](density-26.4.md) checked in the normal Overworld. Still require full save comparisons for each profile and explanations for differences. | P08–P11, P13 |
 | Determinism | Identical decoded results across worker counts, job mix, resume, tiles, build profiles and supported operating systems for fixed inputs | P07–P13 |
 | Packaging | Headless and desktop artifacts tested on Windows and Linux x86-64 without server processes or development runtimes | P12–P13 |
 | Performance | Reproducible [workload reports](performance.md), memory and disk behavior, fairness and measured scaling | P13 |

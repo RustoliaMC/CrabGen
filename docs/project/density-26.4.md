@@ -91,6 +91,8 @@ cargo test --locked --release -p crabgen-java-26-4 --test volume -- --ignored --
 
 Across these eight chunks Rust matched the raw bits of all 786,432
 volume density values. The scalar path would give 66,066 different values.
+The same test also compares the [fluid classification and update flag](aquifers.md)
+before surface rules, carvers and structures.
 
 ## Saved biome checks
 
