@@ -329,6 +329,88 @@ fn real_caves_zero() {
     );
 }
 
+#[test]
+#[ignore = "needs local 26.4 cache and NeighborhoodVectors --pilot"]
+fn real_pilot_features() {
+    compare_square(
+        "CRABGEN_PILOT_SQUARE",
+        Pass::AllFeatures,
+        12345,
+        true,
+        (81_164, 29_057, 14_358_938),
+    );
+}
+
+#[test]
+#[ignore = "needs local 26.4 cache and NeighborhoodVectors --pilot-zero"]
+fn real_pilot_features_zero() {
+    compare_square(
+        "CRABGEN_PILOT_ZERO",
+        Pass::AllFeatures,
+        0,
+        true,
+        (61_928, 26_828, 11_664_789),
+    );
+}
+
+#[test]
+#[ignore = "needs local 26.4 cache and NeighborhoodVectors --springs"]
+fn real_spring_selector() {
+    let data = DataPack::open(std::env::var_os("CRABGEN_DATA").unwrap()).unwrap();
+    let terrain = Terrain::overworld(&data, 0).unwrap();
+    let features = Features::new(&data, &terrain).unwrap();
+    let mut worker = terrain.worker();
+    let mut chunks = Vec::new();
+    for z in -2..=0 {
+        for x in -2..=0 {
+            chunks.push(
+                features
+                    .prepare(worker.generate_terrain([x, z]).unwrap())
+                    .unwrap(),
+            );
+        }
+    }
+    let mut input =
+        Cursor::new(std::fs::read(std::env::var_os("CRABGEN_SPRINGS").unwrap()).unwrap());
+    let mut world = Window::new(
+        &features,
+        chunks.iter_mut().collect::<Vec<_>>().try_into().unwrap(),
+    )
+    .unwrap();
+    let mut seen = std::collections::BTreeSet::new();
+    for i in 0..256 {
+        let at = [
+            -16 + 15 * ((i >> 4) & 1),
+            20 * (i % 16) - 40,
+            -1 - 15 * ((i >> 5) & 1),
+        ];
+        let mut random = WorldgenRandom::new(Xoroshiro::new(i64::from(i)));
+        let result = features
+            .branches
+            .visit(
+                &features.modifiers,
+                &mut world,
+                "minecraft:sulfur_spring",
+                at,
+                &mut random,
+                |world, leaf, pos, random| {
+                    if features.springs.supports(leaf.id) {
+                        seen.insert(leaf.id.to_owned());
+                    }
+                    features.terminal(world, leaf.id, pos, random)
+                },
+            )
+            .unwrap();
+        assert_eq!(result, take::<1>(&mut input)[0] != 0, "{i}");
+        assert_eq!(random.count(), i32::from_be_bytes(take(&mut input)), "{i}");
+    }
+    assert_eq!(seen.len(), 4);
+    for chunk in &chunks {
+        check_square_chunk(chunk, &mut input, &features, Pass::Caves, true);
+    }
+    assert_eq!(input.read(&mut [0]).unwrap(), 0);
+}
+
 fn read_slot(input: &mut impl Read) -> Slot {
     let code = take::<1>(input)[0];
     Slot {
@@ -361,6 +443,14 @@ fn check_square_chunk(
             let loot_seed = i64::from_be_bytes(take(input));
             assert_eq!(cart, &ChestMinecart { at, loot_seed });
         }
+        if pass == Pass::AllFeatures {
+            let count = usize::try_from(u32::from_be_bytes(take(input))).unwrap();
+            assert_eq!(chunk.elder_guardians().len(), count);
+            for guardian in chunk.elder_guardians() {
+                let at = std::array::from_fn(|_| i32::from_be_bytes(take(input)));
+                assert_eq!(*guardian, at);
+            }
+        }
     }
 }
 
@@ -376,9 +466,14 @@ fn compare_square(path: &str, pass: Pass, seed: i64, mines: bool, totals: (i32, 
             .tile([first + 1; 2], [first + 34; 2])
             .unwrap()
     });
-    let mut structures = tile
-        .as_ref()
-        .map(|tile| StructurePass::new(&data, &terrain, tile).unwrap());
+    let mut structures = tile.as_ref().map(|tile| {
+        let rules = StructurePass::new(&data, &terrain, tile).unwrap();
+        if pass == Pass::AllFeatures {
+            rules.with_monuments(&data, &terrain).unwrap()
+        } else {
+            rules
+        }
+    });
     let mut worker = terrain.worker();
     assert!(matches!(
         features.diagnostic_row(&mut [], pass),

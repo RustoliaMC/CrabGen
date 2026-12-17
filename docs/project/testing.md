@@ -26,6 +26,8 @@ Compare [mineshaft child tags and packed references](mineshafts.md) before
 interpreting spawner changes in stopped saves. Replay the
 [mineshaft writes and effects](mineshaft-blocks.md) on clipped targets.
 Test [ocean monument rooms and water updates](monument-blocks.md).
+Replay [template placement](template-blocks.md) across every sulfur spring rotation
+and check the igloo surface samples, occupants, block entities and saved pieces.
 Check [mineshafts with monster rooms](neighborhood.md#interleaving-mineshafts)
 before attributing a saved dungeon difference to the monster room algorithm.
 Check the [saved structure input replay](structure-inputs.md) for the
@@ -41,11 +43,14 @@ and [lava and sulfur pool writes and block ticks](lake.md) independently. Check
 and the regional stream for [simple blocks](simple-blocks.md). Check [ore callbacks and ordered writes](ores.md)
 with controlled materials, then [overlapping real terrain](neighborhood.md)
 including ordered marks and pending fluid ticks in the combined pass.
+Run the [unfiltered pilot schedules](neighborhood.md#unfiltered-biome-feature-replay)
+and [forced spring selector](neighborhood.md#sulfur-spring-selection) separately.
 Check the [disk and spring](deposits.md) effects independently of generic
 [postprocessing marks](postprocess.md). Exercise [ice and snow](freeze.md)
 in isolation and after the combined pass. Compare [initial lighting](light.md) against
 a fresh stock relight of identical block states and retain the separate
-comparison with the stored light arrays.
+comparison with the stored light arrays. Verify [fresh POI records](poi.md)
+against stock section encoding and the occupied and absent slots of stopped saves.
 
 Use the [shared scheduler comparison](scheduler.md#evidence) to check
 one region and concurrent worlds against a serial in-memory reference.
