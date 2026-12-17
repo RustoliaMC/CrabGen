@@ -46,7 +46,7 @@ There are no Rust-generated worlds or measured Rust generation rates yet.
 |---|---|---|
 | Reusable storage | Independent [Anvil consumer](anvil-library.md), codec fixtures, integrity and recovery tests, packaging and license review | P02–P03 |
 | Version extensibility | Another test provider registers without editing common generation loops, interfaces or storage | P01, P04 |
-| Generation accuracy | Stock reference comparisons for each profile, documented normalization and an explanation for every unresolved difference | P08–P11, P13 |
+| Generation accuracy | [Noise](../../crates/crabgen-worldgen/NOISE.md) and [climate lookup](../../crates/crabgen-worldgen/CLIMATE.md) tested separately. Still require stock save comparisons for each profile and explanations for differences. | P08–P11, P13 |
 | Determinism | Identical decoded results across worker counts, job mix, resume, tiles, build profiles and supported operating systems for fixed inputs | P07–P13 |
 | Packaging | Headless and desktop artifacts tested on Windows and Linux x86-64 without server processes or development runtimes | P12–P13 |
 | Performance | Reproducible [workload reports](performance.md), memory and disk behavior, fairness and measured scaling | P13 |
