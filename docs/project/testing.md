@@ -35,7 +35,8 @@ separately from block changes. Trace [nested selector decisions](branches.md)
 and [lava lake writes and block ticks](lake.md) independently. Check
 [geode fluid queues](geode.md), [room chest and spawner NBT](rooms.md), [magma face coverage](magma.md),
 [column length and provider draws](columns.md), [iceberg rotations](icebergs.md),
-[ice cave placement](ice-caves.md)
+[ice cave placement](ice-caves.md), [trees and bee nests](trees.md),
+[multiface attachments](multiface.md)
 and the regional stream for [simple blocks](simple-blocks.md). Check [ore callbacks and ordered writes](ores.md)
 with controlled materials, then [overlapping real terrain](neighborhood.md)
 including ordered marks and pending fluid ticks in the combined pass.
