@@ -42,6 +42,7 @@ pub mod postprocess;
 pub mod relic_blocks;
 pub mod rooms;
 pub mod ruined_portal_blocks;
+pub mod scattered_blocks;
 pub mod settlement_blocks;
 pub mod simple_blocks;
 pub mod spawn;
