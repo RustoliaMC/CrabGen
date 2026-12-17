@@ -2,7 +2,8 @@
 //! normal Overworld structure sets. No blocks are placed at this stage.
 //!
 //! Supply the complete radius-eight owner neighborhood to [`Structures::linked`].
-//! Mixed terrain adaptations require [`Structures::linked_in_order`].
+//! Mixed adaptations can use an observed traversal or a proof that all
+//! supported traversals yield identical target densities.
 
 mod jigsaws;
 mod links;
@@ -30,7 +31,7 @@ use crabgen_worldgen::{
     templates::Bounds,
     terrain::Terrain,
 };
-pub use links::Linked;
+pub use links::{Linked, Traversal};
 use mineshaft::Mineshafts;
 
 /// Implemented structure sets in query order.

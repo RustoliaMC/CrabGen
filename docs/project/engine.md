@@ -86,6 +86,17 @@ observed traversal and checks for omitted, duplicate and unrelated IDs.
 The lexicographic order of the map from `References::entries()` has no
 meaning for density calculations.
 
+For live terrain without a recorded order, call
+`structure_references_if_invariant`. For two or three adjusting IDs the
+provider checks all two or six permutations, retaining owner order within
+each ID. Identical rigid and junction sequences need no resampling. For
+different sequences the provider compares every one of the 98,304
+normal Overworld density samples by its 32 bits, including signed zero.
+One unequal bit or more than three adjusting IDs requires an observed
+order. `References::density` exposes the resulting samples inside this
+target for verification. This proves only the terrain input. It cannot
+infer an order for placing structures or invoking callbacks.
+
 ## Fields at the host boundary
 
 - Resolve each block state once by its full namespaced key and all state
@@ -159,11 +170,15 @@ cargo test --locked --release -p crabgen-engine --no-default-features --features
 ```
 
 The [engine checks](../../crates/crabgen-engine/tests/structures.rs)
-covered two adjacent trial-chamber targets and one mixed target. Their
-595 unique owner coordinates produced six starts with 996 child pieces
-and five links. Two workers per target compared both entry points with
-stock at all 294,912 terrain cells, including both biome representations,
-heightmaps, flags and ordered updates. The tests reject incomplete windows,
+covered two adjacent trial-chamber targets and two mixed targets. Their
+884 unique owner coordinates produced nine starts with 1,480 child pieces
+and seven links. Two workers per target compared both entry points with
+stock at all 393,216 terrain cells, including both biome representations,
+heightmaps, flags and ordered updates. All 393,216 structure density
+samples matched the stock bits, including 39,062 nonzero values. Both
+mixed targets matched in forward and reverse order and passed the
+invariance check. A synthetic case with a rounding difference of one
+bit correctly failed. The tests reject incomplete windows,
 swapped and foreign inputs, omitted reference stages and invalid supplied
 traversals. This is an engine test. Rustolia's structure-enabled path
 still uses its original provider.

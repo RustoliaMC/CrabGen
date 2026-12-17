@@ -198,23 +198,31 @@ def window_cases(pilot, east, offset, west):
 
 
 def select_cases(args):
-    pilot = trial(args.pilot.resolve())
-    offset = None if args.sand else trial(args.offset.resolve())
     if args.window:
+        pilot = trial(args.pilot.resolve())
+        offset = trial(args.offset.resolve())
         require(not args.square, "Window activation uses the pilot as its final observation")
         return window_cases(pilot, trial(args.east.resolve()), offset, trial(args.west.resolve()))
     folders = [p.resolve() for p in args.square] if args.square else [BASE / "full-one/01-frozen"]
     require(1 <= len(folders) <= 8 and len(folders) == len(set(folders)), "Duplicate or too many squares")
+    if args.stone:
+        east = trial(args.east.resolve())
+        require(east.center == (1025, 1024), "Expected the eastern pilot for the stone controls")
+        return {chunk: (east, [square(path, chunk) for path in folders])
+                for chunk in ((1027, 1022), (1027, 1023))}
+    pilot = trial(args.pilot.resolve())
     if args.sand:
         chunk = (1023, 1026)
         require(pilot.center == (1024, 1024), "Expected the pending sand control in the center pilot")
         return {chunk: (pilot, [square(path, chunk) for path in folders])}
+    offset = trial(args.offset.resolve())
     return {chunk: (orient(pilot, offset, chunk)[0], [square(path, chunk) for path in folders])
             for chunk in DEFAULT_CASES}
 
 
 def generate(args):
-    default = "bubble-window" if args.window else "bubble-sand" if args.sand else "bubble"
+    mode = next((m for m in ("window", "sand", "stone") if getattr(args, m)), None)
+    default = f"bubble-{mode}" if mode else "bubble"
     folder = (args.out or BASE / default).resolve()
     require(BASE.resolve() in folder.parents and not folder.exists(),
             "Use a new output directory under test/runs/live263")
@@ -241,7 +249,13 @@ def generate(args):
                         (final.seed, final.time, final.difficulty), f"Settings differ at {final.region}")
                 replay.check(Grid(final, before.chunk, ids))
             results[name] = replay.result(before)
-    if args.sand:
+    if args.stone:
+        for name, rock in (("1027.1022", "tuff"), ("1027.1023", "deepslate_iron_ore")):
+            case = results[name]
+            require(any(case["marks"]) and not case["changes"] and not case["attempts"] and
+                    any(c[3] == ids[f"minecraft:{rock}"] for c in case["cells"]),
+                    f"Expected marked water near {rock} without mutations or scheduling")
+    elif args.sand:
         require(any(tick[0] == "minecraft:sand" for tick in results["1023.1026"]["final_block_ticks"]),
                 "No sand ticks exercised")
     else:
@@ -265,6 +279,8 @@ def main():
                       help="use side trials as input and check nine final pilot chunks")
     mode.add_argument("--sand", action="store_true",
                       help="check sand at 1023,1026 from the pending pilot into a square")
+    mode.add_argument("--stone", action="store_true",
+                      help="check pending water near tuff and deepslate iron ore from the east pilot")
     parser.add_argument("--east", type=Path, default=BASE / "activation-dev/east/01-frozen")
     parser.add_argument("--west", type=Path, default=BASE / "activation-dev/west/01-frozen")
     parser.add_argument("--out", type=Path, help="new directory under test/runs/live263")

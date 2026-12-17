@@ -6,6 +6,7 @@ use super::{
     WorldId,
 };
 pub use crabgen_java_26_3::structures::Start;
+use crabgen_java_26_3::structures::Traversal;
 use std::collections::BTreeMap;
 
 const SIDE: usize = 17;
@@ -54,6 +55,13 @@ impl References {
     #[must_use]
     pub fn entries(&self) -> &BTreeMap<String, Vec<i64>> {
         &self.links
+    }
+
+    /// Structure density at an absolute block position in this target.
+    /// Only the target column from Y −64 through 319 has complete inputs.
+    #[must_use]
+    pub fn density(&self, position: [i32; 3]) -> f32 {
+        self.influences.sample(position)
     }
 
     fn validate(&self, world: &World, target: ChunkPos) -> Result<(), Error> {
@@ -140,7 +148,22 @@ impl World {
         position: ChunkPos,
         owners: &[&StartChunk],
     ) -> Result<References, Error> {
-        self.link(position, owners, None)
+        self.link(position, owners, Traversal::Unique)
+    }
+
+    /// Link without an observed traversal when every possible manager order
+    /// yields bit-identical density throughout the target. For one or no
+    /// adjusting families this costs the same as [`Self::structure_references`].
+    ///
+    /// # Errors
+    /// Rejects invalid owners as in [`Self::structure_references`]. A differing
+    /// density or more than three adjusting IDs needs an observed order.
+    pub fn structure_references_if_invariant(
+        &self,
+        position: ChunkPos,
+        owners: &[&StartChunk],
+    ) -> Result<References, Error> {
+        self.link(position, owners, Traversal::Invariant)
     }
 
     /// Link with a supplied traversal of all referenced terrain-affecting IDs.
@@ -155,14 +178,14 @@ impl World {
         owners: &[&StartChunk],
         order: &[&str],
     ) -> Result<References, Error> {
-        self.link(position, owners, Some(order))
+        self.link(position, owners, Traversal::Observed(order))
     }
 
     fn link(
         &self,
         position: ChunkPos,
         owners: &[&StartChunk],
-        order: Option<&[&str]>,
+        order: Traversal<'_>,
     ) -> Result<References, Error> {
         let provider = self.structures.as_ref().ok_or(Error::StructuresDisabled)?;
         if owners.len() != COUNT {
