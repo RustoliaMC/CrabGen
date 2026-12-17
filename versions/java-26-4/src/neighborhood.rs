@@ -8,10 +8,13 @@ use crate::{
     decoration::{self, HeightSource, Modifiers, PlacementContext},
     deposits::{self, Deposits},
     freeze::{self, Freeze},
+    geode::{self, Geode},
     heightmaps::{self, Heightmap, Heightmaps, Kind, Rules, VOLUME},
     lake::{self, Lake},
+    magma::{self, Magma},
     ores::{self, OreWorld, Ores},
     postprocess,
+    simple_blocks::{self, SimpleBlocks},
     terrain::{Chunk, Terrain},
 };
 use crabgen_data::{DataPack, blocks::StateId};
@@ -54,6 +57,15 @@ pub enum Error {
     /// A lava lake failed.
     #[error(transparent)]
     Lake(#[from] lake::Error),
+    /// An amethyst geode failed.
+    #[error(transparent)]
+    Geode(#[from] geode::Error),
+    /// An underwater magma feature failed.
+    #[error(transparent)]
+    Magma(#[from] magma::Error),
+    /// A simple block provider or placement failed.
+    #[error(transparent)]
+    Simple(#[from] simple_blocks::Error),
     /// A configured ore failed.
     #[error(transparent)]
     Ore(#[from] ores::Error),
@@ -125,6 +137,9 @@ pub struct Features<'a> {
     modifiers: Modifiers,
     branches: Branches,
     lake: Lake,
+    geode: Geode,
+    magma: Magma,
+    simple: SimpleBlocks,
     ores: Ores,
     deposits: Deposits,
     freeze: Freeze,
@@ -145,11 +160,16 @@ pub enum Pass {
     Freeze,
     /// Also include the nested ice-cave ore sequences and lava lakes.
     Lakes,
+    /// Add underwater magma, amethyst geodes and direct simple block features.
+    Plants,
 }
 
 enum Handler {
     Ore,
     Sequence,
+    Magma,
+    Geode,
+    Simple,
     Lake,
     Deposit,
     Freeze,
@@ -170,6 +190,9 @@ impl<'a> Features<'a> {
             source,
             heights: Rules::load(data, blocks)?,
             modifiers,
+            simple: SimpleBlocks::load(data, blocks, &branches)?,
+            geode: Geode::load(data, blocks, source.seed())?,
+            magma: Magma::load(data, blocks)?,
             branches,
             ores,
             lake: Lake::load(data, blocks)?,
@@ -255,12 +278,22 @@ impl<'a> Features<'a> {
             Some(Handler::Ore)
         } else if pass != Pass::Ores && self.deposits.supports(id) {
             Some(Handler::Deposit)
-        } else if matches!(pass, Pass::Freeze | Pass::Lakes) && id == "minecraft:freeze_top_layer" {
+        } else if matches!(pass, Pass::Freeze | Pass::Lakes | Pass::Plants)
+            && id == "minecraft:freeze_top_layer"
+        {
             Some(Handler::Freeze)
-        } else if pass == Pass::Lakes && id == "minecraft:lake_lava" {
+        } else if matches!(pass, Pass::Lakes | Pass::Plants) && id == "minecraft:lake_lava" {
             Some(Handler::Lake)
-        } else if pass == Pass::Lakes && id.starts_with("minecraft:ice_cave_ore_") {
+        } else if matches!(pass, Pass::Lakes | Pass::Plants)
+            && id.starts_with("minecraft:ice_cave_ore_")
+        {
             Some(Handler::Sequence)
+        } else if pass == Pass::Plants && id == "minecraft:amethyst_geode" {
+            Some(Handler::Geode)
+        } else if pass == Pass::Plants && id == "minecraft:underwater_magma" {
+            Some(Handler::Magma)
+        } else if pass == Pass::Plants && self.simple.supports(id) {
+            Some(Handler::Simple)
         } else {
             None
         }
@@ -317,6 +350,9 @@ impl<'a> Features<'a> {
                                 Ok(self.ores.place(world, leaf.id, at, stream)?)
                             },
                         ),
+                        Handler::Geode => Ok(self.geode.place(world, at, stream)?),
+                        Handler::Magma => Ok(self.magma.place(world, at, stream)?),
+                        Handler::Simple => Ok(self.simple.place(world, feature, at, stream)?),
                         Handler::Lake => Ok(self.lake.place(world, at, stream)?),
                         Handler::Ore => Ok(self.ores.place(world, feature, at, stream)?),
                         Handler::Deposit => Ok(self.deposits.place(world, feature, at, stream)?),
@@ -337,6 +373,7 @@ impl<'a> Features<'a> {
 
 struct Window<'a> {
     features: &'a Features<'a>,
+    region: Xoroshiro,
     chunks: [&'a mut DecorationChunk; 9],
 }
 
@@ -356,7 +393,12 @@ impl<'a> Window<'a> {
                 return Err(Error::Chunk(actual));
             }
         }
-        Ok(Self { features, chunks })
+        let region = simple_blocks::region_random(features.source.seed(), [cx, cz]);
+        Ok(Self {
+            features,
+            region,
+            chunks,
+        })
     }
 
     fn center(&self) -> [i32; 2] {

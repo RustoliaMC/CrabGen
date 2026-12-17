@@ -67,6 +67,27 @@ impl Rules {
         (a | b) != 0 && self.occluded[usize::from(a)] & (1_u64 << b) != 0
     }
 
+    // Packed full occluding faces in down/up/north/south/west/east order.
+    // Full opaque cubes bypass the propagation engine's shape checks.
+    pub(crate) fn full_faces(&self, state: StateId, name: &str) -> Option<u8> {
+        let optics = self.states.get(usize::from(state.get()))?;
+        // Raw block occlusion differs from the light engine fast paths.
+        // See MagmaVectors for a full-registry check in all six directions.
+        match name {
+            "minecraft:tinted_glass" => return Some(0),
+            "minecraft:composter" => return Some(0b11_1101),
+            "minecraft:repeater" | "minecraft:comparator" => return Some(1),
+            n if n.ends_with("_carpet") && n != "minecraft:pale_moss_carpet" => return Some(1),
+            _ => (),
+        }
+        if optics.dampening == 15 {
+            return Some(63);
+        }
+        Some(optics.faces.iter().enumerate().fold(0, |bits, (i, &mask)| {
+            bits | (u8::from(self.blocks(mask, 0)) << i)
+        }))
+    }
+
     /// Allocate reusable scratch for a single lighting worker.
     #[must_use]
     pub fn worker(&self) -> Worker<'_> {

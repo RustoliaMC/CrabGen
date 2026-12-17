@@ -13,6 +13,11 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.SharedConstants;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.levelgen.feature.GeodeFeature;
+import net.minecraft.world.level.levelgen.feature.SimpleBlockFeature;
+import net.minecraft.world.level.levelgen.feature.UnderwaterMagmaFeature;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.RegistryAccess;
@@ -56,7 +61,9 @@ class NeighborhoodVectors {
     private final NoiseBasedChunkGenerator generator;
     private final long seed;
     private final WorldGenLevel level;
-    private enum Pass { ORES, DEPOSITS, FREEZE, LAKES }
+    private enum Pass { ORES, DEPOSITS, FREEZE, LAKES, PLANTS }
+    private final RandomState state;
+    private RandomSource regionRandom;
     private final Pass pass;
     private long order;
 
@@ -68,7 +75,7 @@ class NeighborhoodVectors {
         var profile = registry.lookupOrThrow(Registries.NOISE_SETTINGS).getOrThrow(NoiseGeneratorSettings.OVERWORLD);
         generator = new NoiseBasedChunkGenerator(MultiNoiseBiomeSource.createFromPreset(preset), profile);
         var palettes = PalettedContainerFactory.create(registry.lookupOrThrow(Registries.BIOME));
-        var state = RandomState.createForTesting(registry.lookupOrThrow(Registries.NOISE), seed, profile.value());
+        state = RandomState.createForTesting(registry.lookupOrThrow(Registries.NOISE), seed, profile.value());
         var height = LevelHeightAccessor.create(-64, 384);
         var create = NoiseBasedChunkGenerator.class.getDeclaredMethod("createNoiseChunk",
                 RandomState.class, DensityVolume.class, ContextMap.class);
@@ -88,6 +95,9 @@ class NeighborhoodVectors {
         level = (WorldGenLevel) Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class<?>[]{WorldGenLevel.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "getMinY" -> -64;
+                    case "getSeed" -> seed;
+                    case "getRandom" -> regionRandom;
+                    case "isStateAtPosition" -> testState((BlockPos)args[0], args[1]);
                     case "getSeaLevel" -> 63;
                     case "getBrightness" -> {
                         if (args[0] != LightLayer.BLOCK) throw new AssertionError(args[0]);
@@ -130,6 +140,11 @@ class NeighborhoodVectors {
                 });
     }
 
+    @SuppressWarnings("unchecked")
+    private boolean testState(BlockPos pos, Object predicate) {
+        return ((java.util.function.Predicate<BlockState>)predicate).test(at(pos).getBlockState(pos));
+    }
+
     private ProtoChunk chunk(int x, int z) {
         var found = chunks.get(new ChunkPos(x, z));
         if (found == null) throw new AssertionError("Read outside terrain " + x + "," + z);
@@ -145,6 +160,8 @@ class NeighborhoodVectors {
     }
 
     private void decorate(DataOutputStream out, int cx, int cz) throws IOException {
+        regionRandom = state.getOrCreateRandomFactory(Identifier.withDefaultNamespace("worldgen_region_random"))
+                .at(new ChunkPos(cx, cz).getWorldPosition());
         var biomes = new HashSet<Holder<Biome>>();
         for (int z = cz - 1; z <= cz + 1; ++z) {
             for (int x = cx - 1; x <= cx + 1; ++x) chunk(x, z).collectBiomesInPalette(biomes);
@@ -170,6 +187,8 @@ class NeighborhoodVectors {
                     case DEPOSITS -> ore || extra;
                     case FREEZE -> ore || extra || frost;
                     case LAKES -> ore || extra || frost || underground;
+                    case PLANTS -> ore || extra || frost || underground || feature instanceof GeodeFeature
+                            || feature instanceof UnderwaterMagmaFeature || feature instanceof SimpleBlockFeature;
                 };
                 if (!enabled) continue;
                 if (biomes.stream().noneMatch(b -> b.value().getGenerationSettings().hasFeature(slot))) continue;
@@ -217,7 +236,7 @@ class NeighborhoodVectors {
             if (section != null) for (short mark : section) out.writeShort(mark);
         }
         var ticks = chunk.getTicksForSerialization(0L);
-        if (pass == Pass.LAKES) {
+        if (pass == Pass.LAKES || pass == Pass.PLANTS) {
             out.writeInt(ticks.blocks().size());
             for (var tick : ticks.blocks()) {
                 out.writeShort(Block.getId(tick.type().defaultBlockState()));
@@ -242,12 +261,13 @@ class NeighborhoodVectors {
 
     public static void main(String[] args) throws Exception {
         if (args.length < 1 || args.length > 2) {
-            throw new IllegalArgumentException("Expected new file [--deposits|--freeze|--lakes]");
+            throw new IllegalArgumentException("Expected new file [--deposits|--freeze|--lakes|--plants]");
         }
         var pass = args.length == 1 ? Pass.ORES : switch (args[1]) {
             case "--deposits" -> Pass.DEPOSITS;
             case "--freeze" -> Pass.FREEZE;
             case "--lakes" -> Pass.LAKES;
+            case "--plants" -> Pass.PLANTS;
             default -> throw new IllegalArgumentException(args[1]);
         };
         SharedConstants.tryDetectVersion();
@@ -264,6 +284,9 @@ class NeighborhoodVectors {
             }));
             if (pass == Pass.LAKES) points.addAll(List.of(new long[][] {
                     {12345L, -11305, 4147}, {12345L, -700, -7022}, {12345L, 480, -463}, {12345L, -349, -332}
+            }));
+            if (pass == Pass.PLANTS) points.addAll(List.of(new long[][] {
+                    {12345L, 4, 13}, {12345L, -353, -336}, {12345L, -21, -4}, {12345L, 480, -463}
             }));
             for (long[] point : points) {
                 int cx = (int)point[1], cz = (int)point[2];

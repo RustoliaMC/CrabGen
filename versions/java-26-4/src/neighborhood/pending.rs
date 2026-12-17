@@ -110,6 +110,22 @@ impl Window<'_> {
     }
 }
 
+impl crate::simple_blocks::SimpleWorld for Window<'_> {
+    fn schedule_block_tick(
+        &mut self,
+        at: [i32; 3],
+        state: StateId,
+        delay: u32,
+    ) -> Result<(), crate::simple_blocks::Error> {
+        self.queue_block(at, state, delay)
+            .ok_or(crate::simple_blocks::Error::Tick(at))
+    }
+    fn region_bool(&mut self) -> Result<bool, crate::simple_blocks::Error> {
+        use crabgen_worldgen::random::RandomSource;
+        Ok(self.region.next_bool())
+    }
+}
+
 impl lake::LakeWorld for Window<'_> {
     fn schedule_block_tick(
         &mut self,

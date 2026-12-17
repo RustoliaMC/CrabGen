@@ -72,6 +72,12 @@ fn real_lake_neighborhoods() {
     compare("CRABGEN_LAKE_NEIGHBORHOODS", Pass::Lakes);
 }
 
+#[test]
+#[ignore = "needs local 26.4 cache and NeighborhoodVectors --plants"]
+fn real_plant_neighborhoods() {
+    compare("CRABGEN_PLANT_NEIGHBORHOODS", Pass::Plants);
+}
+
 fn check_pending(chunk: &DecorationChunk, input: &mut Cursor<Vec<u8>>, pass: Pass) {
     let pos = chunk.terrain().position;
     for section in -4..20 {
@@ -87,7 +93,7 @@ fn check_pending(chunk: &DecorationChunk, input: &mut Cursor<Vec<u8>>, pass: Pas
             .collect();
         assert_eq!(marks, expected, "{pos:?}, section {section}");
     }
-    if pass == Pass::Lakes {
+    if matches!(pass, Pass::Lakes | Pass::Plants) {
         let count = u32::from_be_bytes(take(input));
         assert_eq!(
             chunk.block_ticks().len(),
@@ -141,6 +147,14 @@ fn sample_points(pass: Pass) -> Vec<(i64, i32, i32)> {
             (12345, -349, -332),
         ]);
     }
+    if pass == Pass::Plants {
+        points.extend([
+            (12345, 4, 13),
+            (12345, -353, -336),
+            (12345, -21, -4),
+            (12345, 480, -463),
+        ]);
+    }
     points
 }
 
@@ -181,7 +195,7 @@ fn compare(path: &str, pass: Pass) {
             let placed = match pass {
                 Pass::Ores => rules.ores_only(chunks),
                 Pass::Deposits => rules.with_deposits(chunks),
-                Pass::Freeze | Pass::Lakes => rules.diagnostic(chunks, pass),
+                Pass::Freeze | Pass::Lakes | Pass::Plants => rules.diagnostic(chunks, pass),
             };
             for slot in placed.unwrap() {
                 let expected = Slot {
