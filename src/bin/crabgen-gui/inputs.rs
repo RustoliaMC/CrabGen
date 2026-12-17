@@ -185,13 +185,9 @@ fn create(ui: &mut Ui, form: &mut Form) {
     seed_field(ui, &mut form.creation.seed);
     preset(ui, &mut form.preset);
     ui.checkbox(&mut form.structures, "Generate structures");
-    ui.checkbox(
-        &mut form.creation.spawn_at_center,
-        "Start spawn search in the center chunk",
-    );
-    if !form.creation.spawn_at_center {
-        theme::note(ui, "Default spawn must fit in the selected area.");
-    }
+    form.creation
+        .setup
+        .edit(ui, &mut form.creation.spawn_at_center);
 }
 
 fn resources(ui: &mut Ui, form: &mut Form) {

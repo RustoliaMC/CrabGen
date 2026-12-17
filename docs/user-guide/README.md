@@ -93,7 +93,15 @@ single quotes in PowerShell paths.
 4. For the default vanilla spawn, leave **Start spawn search in the center
    chunk** off. Use it for a distant square to start the surface search
    inside the square instead.
-5. Select **Create world**. The app shows the active phase. **Cancel**
+5. Optionally expand **World settings**. Choose **Game mode** and
+   **Difficulty**, then **Allow cheats** or **Bonus chest** as desired.
+   **Hardcore** sets survival and hard difficulty and clears both switches.
+   **Set exact spawn** takes X, Y and Z without a safety check.
+   **Set world border** controls playable limits separately from generation.
+   Under **Game rules**, filter by name to edit a rule. **Reset rules**
+   clears all overrides. See [creation options](commands.md#create)
+   for the defaults and units.
+6. Select **Create world**. The app shows the active phase. **Cancel**
    can stop generation and verification up to the start of publication.
    After success choose **Verify this world** and then **Verify chunks**
    for a second read-only check. With additional dimensions, select

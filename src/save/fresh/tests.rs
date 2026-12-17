@@ -1,3 +1,5 @@
+mod options;
+
 use super::*;
 use crate::profile::Preset;
 use crate::save::{GENERATION, LEVEL, inspect};

@@ -127,9 +127,7 @@ fn arguments(request: &Request) -> Result<Vec<String>, &'static str> {
                 req.threads.to_string(),
             ]);
             generator(&mut args, req.seed, req.preset, req.structures);
-            if req.spawn_at_center {
-                args.push("--spawn-at-center".into());
-            }
+            crate::settings::arguments(&mut args, &req.options, req.spawn);
             for (flag, area) in [("--nether", req.nether), ("--end", req.end)] {
                 if let Some(area) = area {
                     args.push(flag.into());
@@ -166,6 +164,27 @@ mod tests {
     use crate::cli::Cli;
     use clap::Parser;
     use crabgen::profile::{Dimension, Preset, WorldSettings};
+
+    fn custom() -> crabgen::save::fresh::Options {
+        use crabgen::save::fresh::{Difficulty, GameMode, Options, WorldBorder};
+        let mut opts = Options {
+            mode: GameMode::Creative,
+            cheats: true,
+            bonus_chest: true,
+            difficulty: Difficulty::Normal,
+            border: Some(
+                WorldBorder::new([-16.25, 511.5], 1600.0)
+                    .unwrap()
+                    .with_damage(0.3, 9.5)
+                    .unwrap()
+                    .with_warning(8, 500)
+                    .unwrap(),
+            ),
+            ..Options::default()
+        };
+        opts.rules.set("spawn_mobs", "false").unwrap();
+        opts
+    }
 
     #[test]
     fn replay_through_the_cli_parser() {
@@ -210,7 +229,8 @@ mod tests {
                     center: [1280, -64],
                 }),
                 structures: false,
-                spawn_at_center: true,
+                spawn: crabgen::create::Spawn::Exact([-11, -60, 512]),
+                options: Box::new(custom()),
             }),
             Request::Inspect(world.clone()),
             Request::Verify {

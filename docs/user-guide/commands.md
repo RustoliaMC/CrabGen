@@ -134,7 +134,26 @@ crabgen create distant 512 16384 16384 --data test/runs/data-dev/26.4 --seed 123
 | `--threads <n>` | Positive number of CPU workers. Defaults to and is capped at available logical CPUs. |
 | `--preset <name>` | Choose `normal` (default), `large_biomes`, `amplified` or `superflat`. Default Superflat uses plains, four layers of blocks and only villages and strongholds. Custom layers are unsupported. |
 | `--no-structures` | Disable structures. Enabled by default. |
+| `--game-mode <name>` | Initial mode. Choose `survival` (default), `creative`, `adventure` or `spectator`. |
+| `--difficulty <name>` | `peaceful`, `easy` (default), `normal` or `hard`. |
+| `--hardcore` | Enable hardcore and default to hard. Requires survival, hard difficulty, no cheats and no bonus chest. |
+| `--cheats` | Enable single-player commands. Off by default. |
+| `--bonus-chest` | Place a chest with a loot seed and attempt nearby torches in the spawn area. Off by default. Uses a reproducible stream where vanilla uses runtime randomness. |
+| `--rule <name=value>` | Override a [vanilla game rule](../../src/save/fresh/rules.rs). Use lowercase names with or without `minecraft:`. Use `true`, `false` or an integer according to the rule. Repeat for distinct names. Unspecified rules retain stock defaults. |
+| `--border <size> <x> <z>` | Static diameter from 1 to 59,999,968 blocks and center within ±29,999,984. Decimals allowed. Same values in each dimension. Omit to leave the stock border unchanged. |
+| `--border-damage <damage> <safe-blocks>` | Nonnegative damage per block and buffer distance, default 0.2 and 5. Requires `--border`. |
+| `--border-warning <blocks> <ticks>` | Nonnegative integer warning distance and time, default 5 and 300. Requires `--border`. |
+| `--spawn <x> <y> <z>` | Exact Overworld block inside a full chunk and the configured border. Y from −64 through 319. Bypasses surface search, including checks for safe footing. Incompatible with `--spawn-at-center`. |
 | `--spawn-at-center` | Start the global spawn search in the center chunk. By default use vanilla's climate origin or (0, 0) on Superflat. The search can move across chunks and must finish within the full selection. |
+
+Example with a fixed spawn on the default Superflat surface, a 256-block
+border and two changed rules. The border limits play independently of the
+pre-generated area. A dedicated server can override mode, difficulty and
+hardcore on startup. Use matching server settings to retain those choices.
+
+```sh
+crabgen create flat-lab 64 --seed 12345 --preset superflat --data test/runs/data-dev/26.4 --game-mode creative --difficulty normal --cheats --bonus-chest --spawn -4 -60 3 --border 256 0 0 --rule keep_inventory=true --rule spawn_mobs=false
+```
 
 The positional square always selects the Overworld. Each optional square
 has the same size and bounds limits. The seed and structure setting apply

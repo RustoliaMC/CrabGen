@@ -8,6 +8,7 @@ mod cli;
 mod command;
 mod form;
 mod inputs;
+mod settings;
 #[cfg(test)]
 mod tests;
 mod theme;

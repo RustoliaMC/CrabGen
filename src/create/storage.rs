@@ -87,12 +87,14 @@ struct Group<'a> {
 pub(super) struct Files<'a> {
     groups: BTreeMap<PathBuf, Group<'a>>,
     sidecars: Vec<PathBuf>,
+    metadata: Vec<(PathBuf, Vec<u8>)>,
 }
 
 pub(super) fn write<'a>(
     stage: &Path,
     reports: impl IntoIterator<Item = (Dimension, &'a decorated::Report)>,
     metadata: &save::Metadata,
+    options: &save::fresh::Options,
     stop: &Cancellation,
 ) -> Result<Files<'a>, Error> {
     let mut groups = BTreeMap::new();
@@ -134,22 +136,36 @@ pub(super) fn write<'a>(
         }
         writer.finish()?;
     }
-    let folder = stage.join("data/minecraft");
-    fs::create_dir_all(&folder).map_err(at(&folder))?;
-    for (path, doc) in [
+    let additional = options.additional_files()?;
+    let mut expected = Vec::with_capacity(additional.len() + 2);
+    for (relative, doc) in additional.iter().map(|(path, doc)| (*path, doc)).chain([
         (save::GENERATION, &metadata.generation),
         (save::LEVEL, &metadata.level),
-    ] {
-        create(&stage.join(path), &encode_gzip(doc, Limits::default())?)?;
+    ]) {
+        let path = stage.join(relative);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(at(parent))?;
+        }
+        let bytes = encode_gzip(doc, Limits::default())?;
+        create(&path, &bytes)?;
+        expected.push((PathBuf::from(relative), bytes));
     }
     Ok(Files {
         groups,
         sidecars: Vec::new(),
+        metadata: expected,
     })
 }
 
 impl Files<'_> {
     pub(super) fn compare(&mut self, stage: &Path, stop: &Cancellation) -> Result<(), Error> {
+        for (relative, expected) in &self.metadata {
+            check(stop)?;
+            let path = stage.join(relative);
+            if fs::read(&path).map_err(at(&path))? != *expected {
+                return Err(Error::MetadataMismatch(relative.clone()));
+            }
+        }
         for (relative, group) in &self.groups {
             let mut file = Region::open(stage.join(relative))?;
             for &(pos, expected) in &group.payloads {
@@ -173,40 +189,30 @@ impl Files<'_> {
     pub(super) fn publish(self, stage: &Path, world: &Path) -> Result<(), Error> {
         // Create every destination component exclusively. No replace-style
         // rename, no recursive copying and no cancellation past this boundary.
-        for dir in [
-            "data",
-            "data/minecraft",
-            "dimensions",
-            "dimensions/minecraft",
-        ] {
+        let mut directories = std::collections::BTreeSet::new();
+        for file in self
+            .groups
+            .keys()
+            .chain(self.metadata.iter().map(|(path, _)| path))
+        {
+            // All paths come from the internal store layout. Order ancestors
+            // before their descendants, creating each component once.
+            for parent in file
+                .ancestors()
+                .skip(1)
+                .filter(|p| !p.as_os_str().is_empty())
+            {
+                directories.insert(parent);
+            }
+        }
+        for dir in directories {
             let path = world.join(dir);
             fs::create_dir(&path).map_err(at(&path))?;
-        }
-        for dimension in [Dimension::Overworld, Dimension::Nether, Dimension::End] {
-            let root = world.join(dimension.directory());
-            if !self
-                .groups
-                .values()
-                .any(|group| group.dimension == dimension)
-            {
-                continue;
-            }
-            fs::create_dir(&root).map_err(at(&root))?;
-            for store in [Store::Terrain, Store::Entities, Store::Poi] {
-                if self
-                    .groups
-                    .values()
-                    .any(|group| group.dimension == dimension && group.store == store)
-                {
-                    let path = root.join(store.directory());
-                    fs::create_dir(&path).map_err(at(&path))?;
-                }
-            }
         }
         for path in self.sidecars.iter().chain(self.groups.keys()) {
             link(&stage.join(path), &world.join(path))?;
         }
-        for path in [save::GENERATION, save::LEVEL] {
+        for (path, _) in &self.metadata {
             link(&stage.join(path), &world.join(path))?;
         }
         Ok(())

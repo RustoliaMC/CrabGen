@@ -1,5 +1,7 @@
 //! Command-line interface for the `CrabGen` library.
 
+#[path = "cli/settings.rs"]
+mod settings;
 use clap::{Args, Parser, Subcommand};
 use crabgen::{
     action::{self, Request},
@@ -30,7 +32,7 @@ enum Command {
     #[command(
         after_help = "Partial vanilla parity. Maximum 32 chunks per axis including intersecting edges.\nThe parent must exist on a local filesystem with hard links. Unsupported placements abort.\nExample: crabgen create my-world 512 --data test/runs/data-dev/26.4 --seed 0 --threads 4"
     )]
-    Create(CreateArgs),
+    Create(Box<CreateArgs>),
     /// Measure normal 26.4 Overworld terrain in memory. No save is created.
     #[command(
         after_help = "Excludes structures, decoration, lighting, entities and saving.\nExample: crabgen benchmark 512 16384 16384 --seed 12345 --data test/runs/data-dev/26.4 --threads 4"
@@ -136,6 +138,8 @@ struct CreateArgs {
     /// Start spawn search in the center chunk instead of at the vanilla climate origin.
     #[arg(long)]
     spawn_at_center: bool,
+    #[command(flatten)]
+    settings: settings::Settings,
     /// Positive worker limit capped by available CPUs.
     #[arg(long, default_value_t = benchmark::available_threads())]
     threads: NonZeroUsize,
@@ -251,7 +255,8 @@ impl Cli {
                 preset: args.preset,
                 nether: additional(args.nether.as_deref())?,
                 end: additional(args.end.as_deref())?,
-                spawn_at_center: args.spawn_at_center,
+                options: args.settings.options()?,
+                spawn: args.settings.spawn(args.spawn_at_center)?,
                 structures: !args.no_structures,
                 data: args.data,
                 threads: args.threads,

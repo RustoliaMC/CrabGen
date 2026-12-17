@@ -569,6 +569,34 @@ impl<'a> Features<'a> {
     }
 }
 
+impl Features<'_> {
+    /// Place the optional initial bonus chest once after spawn selection.
+    /// Pass nine decorated chunks in X-fast order, centered on the spawn
+    /// chunk. A torch may replace a block in an adjacent chunk.
+    ///
+    /// # Errors
+    ///
+    /// Rejects malformed windows, mismatched spawn coordinates or invalid
+    /// registry inputs. A failed write may leave earlier updates applied.
+    pub fn place_bonus(
+        &self,
+        chest: &crate::bonus::BonusChest,
+        chunks: [&mut DecorationChunk; 9],
+        spawn: [i32; 3],
+        stream: &mut impl crabgen_worldgen::random::RandomSource,
+    ) -> Result<Option<crate::bonus::Placed>, crate::bonus::Error> {
+        let mut world = Window::new(self, chunks)?;
+        let center = world.center();
+        if center != [spawn[0] >> 4, spawn[2] >> 4] {
+            return Err(crate::bonus::Error::Spawn(spawn));
+        }
+        chest.place(&mut world, center, stream, |world, at, seed| {
+            let entity = crate::template_entities::loot(at, crate::bonus::LOOT, seed);
+            world.chunks[4].pending.entities.insert(at, entity);
+        })
+    }
+}
+
 struct Window<'a> {
     features: &'a Features<'a>,
     region: Xoroshiro,

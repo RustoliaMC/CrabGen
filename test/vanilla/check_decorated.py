@@ -251,6 +251,10 @@ def trial(source, folder, area, args, dimension):
     world = folder / "world"
     command = [args.java, "-XX:ActiveProcessorCount=3", "-Xmx3G", "-jar", args.jar.resolve(), "nogui"]
     files = [source/"level.dat", source/GENERATION]
+    settings = [Path("data/minecraft/game_rules.dat")]
+    settings.extend(layout.directory / "data/minecraft/world_border.dat" for layout in DIMENSIONS.values())
+    settings = [path for path in settings if (source / path).exists()]
+    files.extend(source / path for path in settings)
     for layout in DIMENSIONS.values():
         for store in ("region", "poi", "entities"):
             files.extend((source / layout.directory / store).glob("r.*.mca"))
@@ -262,9 +266,16 @@ def trial(source, folder, area, args, dimension):
                 else file.read_bytes())
         with target.open("xb") as out:
             out.write(body)
+    level = nbtlib.load(source / "level.dat")["Data"]
+    modes = {0: "survival", 1: "creative", 2: "adventure", 3: "spectator"}
+    mode = modes[int(level["GameType"])]
+    difficulty = level["difficulty_settings"]["difficulty"]
+    require(difficulty in ("peaceful", "easy", "normal", "hard"), "Unexpected difficulty")
+    hardcore = str(bool(level["difficulty_settings"]["hardcore"])).lower()
     (folder/"eula.txt").write_text("eula=true\n")
     (folder/"server.properties").write_text(
         "server-ip=127.0.0.1\nserver-port=0\nwhite-list=true\npause-when-empty-seconds=-1\n"
+        f"gamemode={mode}\ndifficulty={difficulty}\nhardcore={hardcore}\n"
         "level-type=minecraft:normal\nlevel-seed=-9999\n")
     for iteration in (1, 2):
         print("Stock trial", folder, iteration, flush=True)
@@ -272,8 +283,13 @@ def trial(source, folder, area, args, dimension):
         compare.region.cache_clear()
         require(compare.canonical(nbtlib.load(world / GENERATION)) ==
                 compare.canonical(nbtlib.load(source / GENERATION)), "Generation settings changed")
-        require(compare.canonical(nbtlib.load(world / "level.dat")["Data"]["spawn"]) == spawn,
-                "Global spawn changed")
+        current = nbtlib.load(world / "level.dat")["Data"]
+        require(compare.canonical(current["spawn"]) == spawn, "Global spawn changed")
+        for key in ("GameType", "difficulty_settings", "allowCommands"):
+            require(compare.canonical(current[key]) == compare.canonical(level[key]), f"{key} changed")
+        for path in settings:
+            require(compare.canonical(nbtlib.load(world / path)) ==
+                    compare.canonical(nbtlib.load(source / path)), f"{path} changed")
         compare.chunk(world, (east + 1, north), 5136, {}, dimension)
         for z in range(north, south + 1):
             for x in range(west, east + 1):

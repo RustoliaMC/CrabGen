@@ -15,7 +15,8 @@ fn request(root: &Path) -> Request {
         nether: None,
         end: None,
         structures: true,
-        spawn_at_center: false,
+        spawn: Spawn::Default,
+        options: Box::default(),
         threads: NonZeroUsize::MIN,
     }
 }
@@ -134,7 +135,13 @@ fn publication_never_replaces_an_existing_level_file() {
         support: vec![],
     };
     let failed = storage::reserve(&world, &trial(), |stage| {
-        let mut files = storage::write(stage, [(Dimension::Overworld, &report)], &metadata, &stop)?;
+        let mut files = storage::write(
+            stage,
+            [(Dimension::Overworld, &report)],
+            &metadata,
+            &fresh::Options::default(),
+            &stop,
+        )?;
         files.compare(stage, &stop)?;
         fs::write(world.join(save::LEVEL), b"created after reservation").unwrap();
         files.publish(stage, &world)
@@ -171,6 +178,7 @@ fn supporting_record_is_checked_before_publication() {
         root.path(),
         [(Dimension::Overworld, &report)],
         &metadata,
+        &fresh::Options::default(),
         &stop,
     )
     .unwrap();
@@ -289,4 +297,105 @@ fn every_store_must_be_ready_before_publishing_a_three_dimension_world() {
         .unwrap();
         assert_eq!(read, item.coverage);
     }
+}
+
+#[test]
+fn explicit_spawn_and_hardcore_conflicts_fail_before_generation() {
+    let root = tempfile::tempdir().unwrap();
+    let mut req = request(root.path());
+    req.spawn = Spawn::Exact([-33, 69, 0]);
+    assert!(matches!(
+        req.validate(),
+        Err(Error::Generation(decorated::Error::SpawnOutside([-3, 0])))
+    ));
+    req.spawn = Spawn::Exact([-32, 320, 0]);
+    assert!(matches!(
+        req.validate(),
+        Err(Error::Metadata(fresh::Error::InvalidSpawn(_)))
+    ));
+    req.spawn = Spawn::Exact([-32, 69, 0]);
+    req.options.border = Some(fresh::WorldBorder::new([0.0, 0.0], 32.0).unwrap());
+    assert!(matches!(
+        req.validate(),
+        Err(Error::Metadata(fresh::Error::OutsideBorder(_)))
+    ));
+    req.options.border = None;
+    req.options.hardcore = true;
+    req.options.difficulty = fresh::Difficulty::Hard;
+    req.validate().unwrap();
+    req.options.bonus_chest = true;
+    assert!(matches!(
+        req.run(&Cancellation::default(), |_| panic!()),
+        Err(Error::Metadata(fresh::Error::Hardcore))
+    ));
+    assert!(!req.world.exists());
+}
+
+#[test]
+fn corrupt_border_prevents_publication_even_in_an_ungenerated_dimension() {
+    let root = tempfile::tempdir().unwrap();
+    let mut req = request(root.path());
+    req.options.border = Some(fresh::WorldBorder::new([0.0, 0.0], 512.0).unwrap());
+    let settings = WorldSettings::normal(0);
+    let metadata =
+        fresh::metadata_with_options(settings, &req.name, [0, 70, 0], &req.options).unwrap();
+    let stop = Cancellation::default();
+    let result = storage::reserve(&req.world, &trial(), |stage| {
+        let mut files = storage::write(stage, [], &metadata, &req.options, &stop)?;
+        fs::write(stage.join(fresh::BORDERS[2]), b"truncated").unwrap();
+        files.compare(stage, &stop)?;
+        files.publish(stage, &req.world)
+    });
+    assert!(
+        matches!(result,Err(Error::MetadataMismatch(path)) if path==Path::new(fresh::BORDERS[2]))
+    );
+    assert!(!req.world.exists());
+}
+
+#[test]
+#[ignore = "requires the verified 26.4 cache with reports"]
+fn bonus_chest_and_rules_are_in_the_initialized_world() {
+    use crabgen_nbt::Tag;
+    let root = tempfile::tempdir().unwrap();
+    let mut req = request(root.path());
+    req.data = std::env::var_os("CRABGEN_DATA").unwrap().into();
+    req.seed = 12345;
+    req.preset = Preset::Superflat;
+    req.spawn = Spawn::Exact([-4, -60, 3]);
+    req.options.bonus_chest = true;
+    req.options.rules.set("spawn_mobs", "false").unwrap();
+    req.options.border = Some(fresh::WorldBorder::new([0.5, -0.5], 128.0).unwrap());
+    let report = req.run(&Cancellation::default(), |_| ()).unwrap();
+    assert_eq!(report.spawn, [-4, -60, 3]);
+    for path in fresh::BORDERS.into_iter().chain([fresh::GAME_RULES]) {
+        assert!(req.world.join(path).is_file());
+    }
+    let meta = save::inspect(&req.world).unwrap();
+    assert_eq!(
+        meta.generation.root["data"].as_compound().unwrap()["bonus_chest"],
+        Tag::Byte(1)
+    );
+    let mut chests = Vec::new();
+    save::visit_records(
+        &req.world,
+        report.settings,
+        &req.area.plan().unwrap(),
+        |record| {
+            if record.store == save::Store::Terrain {
+                for block in record.document.root["block_entities"].as_list().unwrap() {
+                    let tag = block.as_compound().unwrap();
+                    if tag.get("LootTable").and_then(Tag::as_str)
+                        == Some(crabgen_java_26_4::bonus::LOOT)
+                    {
+                        chests.push(["x", "y", "z"].map(|axis| tag[axis].as_int().unwrap()));
+                    }
+                }
+            }
+            Ok::<_, save::SaveError>(())
+        },
+    )
+    .unwrap();
+    assert_eq!(chests.len(), 1);
+    let [x, y, z] = chests[0];
+    assert_eq!([x >> 4, y, z >> 4], [-1, -60, 0]);
 }

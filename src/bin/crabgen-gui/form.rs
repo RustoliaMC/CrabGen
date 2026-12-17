@@ -146,6 +146,7 @@ pub(super) struct Creation {
     pub parent: String,
     pub name: String,
     pub spawn_at_center: bool,
+    pub setup: crate::settings::Setup,
 }
 
 #[derive(Debug)]
@@ -193,6 +194,7 @@ impl Default for Form {
                 parent: String::new(),
                 name: "CrabGen world".into(),
                 spawn_at_center: false,
+                setup: crate::settings::Setup::default(),
             },
             expected_seed: String::new(),
             verify_dimension: Dimension::default(),
@@ -255,7 +257,8 @@ impl Form {
             data,
             threads,
             structures: self.structures,
-            spawn_at_center: self.creation.spawn_at_center,
+            spawn: self.creation.setup.spawn(self.creation.spawn_at_center),
+            options: self.creation.setup.options()?,
         };
         request.validate().map_err(|error| error.to_string())?;
         Ok(Request::Create(request))

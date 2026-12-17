@@ -146,3 +146,42 @@ The two Windows x86-64 OpenJDK 25.0.1 runs printed UUID digests beginning
 The callback replay checks control flow and placement arithmetic.
 Live terrain decisions and serialized inhabitants require separate
 comparisons.
+
+## Border and difficulty during initial population
+
+Skip this pass when `minecraft:spawn_mobs` is false. The stock
+`NaturalSpawner` checks the rule before reading the environment or
+rolling a group. The rule does not switch off structure residents.
+
+For enabled spawning on lit terrain, call
+`Rules::plan_with_border(terrain, chunk, light, &contains)`. The
+callback receives the original integer X/Z before width clamping.
+The border includes its lower edges and excludes its upper edges.
+The default `Rules::plan` uses the stock range of −29,999,984 through
+29,999,983 on both axes. An invalid on-ground position consumes a walk
+before retry. Fox and panda placement is unrestricted and skips this
+border check. Filtering the finished list by entity position would
+change the random sequence and lose valid residents.
+
+For the boundary comparison, repeat the classpath setup above and run
+the optional probe mode.
+
+```powershell
+Push-Location $run.FullName
+try {
+    & "$env:JAVA_HOME/bin/javac" -J-XX:ActiveProcessorCount=2 -d . -cp $cp $probe
+    & "$env:JAVA_HOME/bin/java" -Xmx1g -XX:ActiveProcessorCount=2 -cp ".;$cp" PopulationVectors borders.txt borders
+} finally {
+    Pop-Location
+}
+$env:CRABGEN_POPULATION_BORDERS = Join-Path $run.FullName borders.txt
+cargo test --locked --release -p crabgen-java-26-4 --lib population_rules::tests::borders -- --ignored
+```
+
+The 384 cases cover plains, taiga and bamboo jungle on grass. Each
+chunk sees four borders, including fractional edges and an entirely
+excluded chunk. All four difficulty levels gave identical attempts,
+accepted positions and subsequent random draws on these cases. The
+Rust comparison matched 2,935 attempts and 841 accepted inhabitants,
+including 41 foxes and 56 pandas outside the border. The stock transcript
+SHA-256 is `ea92151dd4f14b2500e858097b0e14164ce50bd0977563c518eca5de8126af6d`.
