@@ -7,6 +7,7 @@
 
 mod blocks;
 mod bubbles;
+mod mushrooms;
 pub use bubbles::{Change, Transition};
 #[cfg(test)]
 mod tests;
@@ -110,6 +111,8 @@ pub enum Error {
 pub struct Rules {
     states: Vec<Cell>,
     dragging: StateId,
+    air: StateId,
+    supports: Vec<mushrooms::Support>,
 }
 
 // A trace sink used by the independent stock replay. Production uses ().
@@ -124,6 +127,14 @@ trait Trace {
 
 impl Trace for () {}
 
+#[derive(Default)]
+struct Overlay<'a> {
+    written: BTreeSet<Pos>,
+    removed: BTreeSet<Pos>,
+    changes: Vec<Change>,
+    raw_light: Option<&'a mut dyn FnMut(Pos) -> Option<u8>>,
+}
+
 struct Pass<'a, R, P, T> {
     rules: &'a Rules,
     read: R,
@@ -131,7 +142,7 @@ struct Pass<'a, R, P, T> {
     trace: &'a mut T,
     seen: BTreeSet<(Kind, Pos)>,
     plan: Plan,
-    bubbles: Option<bubbles::Columns>,
+    overlay: Option<Overlay<'a>>,
 }
 
 impl Rules {
@@ -156,14 +167,14 @@ impl Rules {
             .map(|transition| transition.queues)
     }
 
-    fn evaluate(
-        &self,
+    fn evaluate<'a>(
+        &'a self,
         chunk: [i32; 2],
         marks: &[Vec<u16>; 24],
         read: impl FnMut(Pos) -> Option<StateId>,
         pending: impl FnMut(Kind, Pos) -> bool,
-        trace: &mut impl Trace,
-        bubbles: Option<bubbles::Columns>,
+        trace: &'a mut impl Trace,
+        overlay: Option<Overlay<'a>>,
     ) -> Result<Transition, Error> {
         if !chunk.iter().all(|c| (-1_875_000..1_875_000).contains(c)) {
             return Err(Error::Chunk(chunk));
@@ -175,7 +186,7 @@ impl Rules {
             trace,
             seen: BTreeSet::new(),
             plan: Plan::default(),
-            bubbles,
+            overlay,
         };
         let mut left = 24_usize * 4096;
         for (section, row) in (0..24).zip(marks) {
@@ -194,7 +205,7 @@ impl Rules {
         }
         Ok(Transition {
             queues: pass.plan,
-            changes: pass.bubbles.map_or_else(Vec::new, |b| b.changes),
+            changes: pass.overlay.map_or_else(Vec::new, |b| b.changes),
         })
     }
 }
@@ -206,12 +217,13 @@ where
     T: Trace,
 {
     fn lookup(&mut self, at: Pos) -> Result<(StateId, Cell), Error> {
-        if self
-            .bubbles
-            .as_ref()
-            .is_some_and(|b| b.written.contains(&at))
-        {
-            return Ok((self.rules.dragging, Cell::Dragging));
+        if let Some(overlay) = &self.overlay {
+            if overlay.written.contains(&at) {
+                return Ok((self.rules.dragging, Cell::Dragging));
+            }
+            if overlay.removed.contains(&at) {
+                return Ok((self.rules.air, Cell::Air));
+            }
         }
         let id = (self.read)(at).ok_or(Error::Missing(at))?;
         let state = self
@@ -258,6 +270,7 @@ where
         }
         match state {
             Cell::Source => self.bubble(pos, id),
+            Cell::Mushroom => self.mushroom(pos, id),
             Cell::Other => Err(Error::Deferred(pos)),
             _ => self.shapes(pos, state),
         }
@@ -277,7 +290,7 @@ where
         let above = add(pos, UP);
         match self.neighbor(above)? {
             Cell::Source => self.trace.write(above, water),
-            Cell::Other | Cell::Dragging => return Err(Error::Deferred(above)),
+            Cell::Other | Cell::Mushroom | Cell::Dragging => return Err(Error::Deferred(above)),
             _ => {}
         }
         Ok(())

@@ -139,3 +139,21 @@ four frozen squares. Each of the 29 differences in the first window
 was water awaiting a bubble update, apart from the single mushroom.
 The higher count of pending marks includes newly recorded magma events
 and whole deferred columns. A queue count alone cannot prove ordering.
+
+## Repeated visits and water supports
+
+[Rustolia bfe51b43](https://github.com/RustoliaMC/Rustolia/commit/bfe51b432ba3675dcef0a571268a222d0f65d29c)
+added the [sand and repeated bubble checks](activation-bubble-26.3.md#nine-comparisons-with-the-activated-pilot).
+The first window then matched all three ordered event lists. The second
+still carried 262 marks at (1027, 1022) and 60 at (1027, 1023). In
+[Rustolia 026c16f2](https://github.com/RustoliaMC/Rustolia/commit/026c16f227f103181edfe2495051293133b61649),
+the [two additional supports](activation-bubble-26.3.md#tuff-and-deepslate-iron-ore-controls)
+allowed all 322 visits without a new tick or a state change.
+
+| Center | Matching blocks | Matching quart biomes | Pending marks | Ordered block / fluid ticks |
+| --- | ---: | ---: | ---: | ---: |
+| 1024, 1024 | 884,735 / 884,736 | 13,824 / 13,824 | 0 | 46 / 107 |
+| 1026, 1023 | 884,735 / 884,736 | 13,824 / 13,824 | 0 | 5 / 39 |
+
+The only difference against all four squares was the same
+[brown mushroom](mushroom-26.3.md) in their overlap.
