@@ -1,8 +1,8 @@
 //! Providers used by the normal Overworld and Nether profiles.
 
 use super::Error;
+use crate::random::RandomSource;
 use crabgen_data::DataPack;
-use crabgen_worldgen::random::RandomSource;
 use serde_json::Value;
 
 #[derive(Debug)]

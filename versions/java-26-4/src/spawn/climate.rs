@@ -2,20 +2,20 @@
 //! Only climate sampling snaps down to the quart grid.
 
 use super::{Error, Origin};
-use crate::density::{Id, Router, Sampler};
+use crate::density::{Field, Router, Sampler};
 use crabgen_data::DataPack;
 use crabgen_worldgen::climate::quantize;
 use serde_json::Value;
 
-struct Target {
-    field: Id,
+struct Target<'a> {
+    field: Field<'a>,
     min: i64,
     max: i64,
 }
 
-impl Target {
-    fn parse(router: &Router, key: &str, bounds: &Value) -> Result<Self, Error> {
-        let field = router.resolve(key).ok_or(Error::Target)?;
+impl<'a> Target<'a> {
+    fn parse(sampler: &'a Sampler<'a>, key: &str, bounds: &Value) -> Result<Self, Error> {
+        let field = sampler.field(key).ok_or(Error::Target)?;
         let [low, high]: [f32; 2] =
             serde_json::from_value(bounds.clone()).map_err(|_| Error::Target)?;
         if !(-2.0..=2.0).contains(&low) || !(low..=2.0).contains(&high) {
@@ -28,8 +28,8 @@ impl Target {
         })
     }
 
-    fn penalty(&self, sampler: &Sampler<'_>, at: [i32; 3]) -> i64 {
-        let point = quantize(sampler.eval(self.field, at));
+    fn penalty(&self, at: [i32; 3]) -> i64 {
+        let point = quantize(self.field.sample(at));
         // Climate.Parameter.distance counts a point on the upper endpoint
         // as one unit outside the interval.
         let delta = 0.max(self.min - point).max(point - self.max + 1);
@@ -47,27 +47,23 @@ impl Origin {
     pub fn find(pack: &DataPack, router: &Router) -> Result<Self, Error> {
         let settings = pack.worldgen("noise_settings", router.preset().settings())?;
         let targets = settings["spawn_target"].as_array().ok_or(Error::Target)?;
+        let sampler = router.sampler();
         let mut groups = Vec::new();
         for group in targets {
             let mut axes = Vec::new();
             for (key, bounds) in group.as_object().ok_or(Error::Target)? {
-                axes.push(Target::parse(router, key, bounds)?);
+                axes.push(Target::parse(&sampler, key, bounds)?);
             }
             if axes.is_empty() {
                 return Err(Error::Target);
             }
             groups.push(axes);
         }
-        let sampler = router.sampler();
         let (first, rest) = groups.split_first().ok_or(Error::Target)?;
         Ok(search(|[x, z]| {
             let at = [x & !3, 0, z & !3];
-            let score = |group: &Vec<Target>| {
-                group
-                    .iter()
-                    .map(|axis| axis.penalty(&sampler, at))
-                    .sum::<i64>()
-            };
+            let score =
+                |group: &Vec<Target<'_>>| group.iter().map(|axis| axis.penalty(at)).sum::<i64>();
             let fit = rest.iter().map(score).fold(score(first), i64::min);
             fit * 2048_i64.pow(2) + i64::from(x).pow(2) + i64::from(z).pow(2)
         }))

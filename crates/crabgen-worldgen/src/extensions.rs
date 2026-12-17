@@ -1,4 +1,4 @@
-//! Column extensions used on either side of the normal 26.4 material pass.
+//! Column extensions used on either side of the normal material pass.
 //!
 //! Select the biome once at the original first unoccupied Y. In eroded
 //! badlands, extend the noise column before choosing materials. In frozen
@@ -13,15 +13,15 @@ use crate::{
     aquifer::Substance,
     density::{self, Router},
 };
+use crate::{
+    noise::NormalNoise,
+    random::{InvalidBound, PositionalRandom, RandomSource, Xoroshiro, XoroshiroFactory},
+};
 use crabgen_data::{
     DataPack,
     blocks::{BlockRegistry, StateId},
 };
-use crabgen_worldgen::{
-    noise::NormalNoise,
-    random::{InvalidBound, PositionalRandom, RandomSource, Xoroshiro, XoroshiroFactory},
-};
-pub(crate) use temperature::Simplex;
+pub use temperature::Simplex;
 pub use temperature::Temperature;
 
 const SEA_LEVEL: i32 = 63;

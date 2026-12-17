@@ -1,6 +1,6 @@
 # Java 26.4 Overworld carving masks
 
-[`Carvers`](../../versions/java-26-4/src/carvers.rs) computes the positions
+[`Carvers`](../../crates/crabgen-worldgen/src/carvers.rs) computes the positions
 marked by vanilla caves and canyons in a fresh normal Overworld chunk.
 Build one immutable instance per world with `Carvers::new(seed, &data)`.
 Call `mask([chunk_x, chunk_z])` independently on each worker. The mask's
@@ -22,15 +22,15 @@ Overworld preset have the same ordered carvers. The Java probe verifies
 this property. Rust reads the list once from the plains definition,
 avoiding 289 biome lookups per target.
 
-The [provider reader](../../versions/java-26-4/src/carvers/config.rs)
+The [provider reader](../../crates/crabgen-worldgen/src/carvers/config.rs)
 uses the local 26.4 definitions for cave, extra underground cave and
 canyon. Each start uses the legacy large-feature seed recipe, adding
 the carver index to the signed world seed with Java wrapping. A
 successful start continues the same stream for its initial parameters.
-[Individual tunnels, branches and canyons](../../versions/java-26-4/src/carvers/paths.rs)
+[Individual tunnels, branches and canyons](../../crates/crabgen-worldgen/src/carvers/paths.rs)
 advance their own legacy streams.
 
-[Geometry](../../versions/java-26-4/src/carvers/geometry.rs) uses
+[Geometry](../../crates/crabgen-worldgen/src/carvers/geometry.rs) uses
 single-precision headings and double-precision block positions. Java's
 sine table quantizes angles to 65,536 entries and corrects the four
 cardinal values. The table is computed once and shared across workers.
@@ -40,13 +40,13 @@ inclusive.
 
 ## Verification
 
-The [ordinary tests](../../versions/java-26-4/src/carvers/tests.rs) check
+The [ordinary tests](../../crates/crabgen-worldgen/src/carvers/tests.rs) check
 the complete sine table fingerprint, chunk and height clipping, the
 vertical half-block convention and synthetic forced starts for both
 carver types. Those cases run without Java or local game data.
 
 ```powershell
-cargo test --locked -p crabgen-java-26-4 --lib carvers::tests
+cargo test --locked -p crabgen-worldgen --lib carvers::tests
 ```
 
 The [optional Java probe](../../test/vanilla/CarverVectors.java) calls
@@ -83,5 +83,5 @@ try {
 }
 $env:CRABGEN_DATA = (Resolve-Path test/runs/data-dev/26.4).Path
 $env:CRABGEN_CARVERS = Join-Path $run.FullName masks.txt
-cargo test --locked -p crabgen-java-26-4 --release --lib carvers::tests -- --include-ignored
+cargo test --locked -p crabgen-worldgen --release --lib carvers::tests -- --include-ignored
 ```

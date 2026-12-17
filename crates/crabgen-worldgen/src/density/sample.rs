@@ -2,7 +2,7 @@
 
 use super::{AquiferField, Binary, Id, Node, Router, Unary};
 use crate::beardifier::Beardifier;
-use crabgen_worldgen::{spline, upscale::VerticalCell};
+use crate::{spline, upscale::VerticalCell};
 use std::cell::{Cell, OnceCell};
 
 type Position = [i32; 3];
@@ -25,7 +25,32 @@ pub struct Sampler<'a> {
     lines: Vec<Cell<Option<VerticalCell>>>,
 }
 
+/// A named density bound to one sampler. The graph's private node
+/// indices cannot be reused with another seed, profile or release.
+#[derive(Debug, Clone, Copy)]
+pub struct Field<'a> {
+    sampler: &'a Sampler<'a>,
+    id: Id,
+}
+
+impl Field<'_> {
+    /// Evaluate the bound density at absolute block coordinates.
+    #[must_use]
+    pub fn sample(self, at: Position) -> f32 {
+        self.sampler.eval(self.id, at)
+    }
+}
+
 impl<'a> Sampler<'a> {
+    /// Resolve a reachable field once for repeated sampling.
+    #[must_use]
+    pub fn field(&self, name: &str) -> Option<Field<'_>> {
+        Some(Field {
+            sampler: self,
+            id: self.graph.resolve(name)?,
+        })
+    }
+
     pub(super) fn new(graph: &'a Router, mode: Mode) -> Self {
         Self {
             graph,

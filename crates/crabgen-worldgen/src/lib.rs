@@ -6,3 +6,15 @@ pub mod noise;
 pub mod random;
 pub mod spline;
 pub mod upscale;
+
+pub mod aquifer;
+pub mod beardifier;
+pub mod biomes;
+pub mod carvers;
+pub mod density;
+pub mod extensions;
+pub mod heightmaps;
+pub mod material;
+pub mod surface;
+pub mod terrain;
+pub mod veins;

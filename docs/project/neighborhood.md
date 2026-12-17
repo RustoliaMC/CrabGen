@@ -35,7 +35,7 @@ cannot be marked complete or compared directly to a finished save.
 4. A replacement updates only the affected column. Each live height remains
    unchanged when the predicate is unaffected. A new top moves the height
    directly. Removing the top triggers a downward search. The
-   [edit tests](../../versions/java-26-4/src/heightmaps/tests.rs) compare
+   [edit tests](../../crates/crabgen-worldgen/src/heightmaps/tests.rs) compare
    each transition with priming the full volume again.
 5. The [pending lists](../../versions/java-26-4/src/neighborhood/pending.rs)
    start with terrain flags ordered by increasing X, increasing Z and

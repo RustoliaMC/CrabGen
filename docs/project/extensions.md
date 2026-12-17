@@ -1,6 +1,6 @@
 # Java 26.4 surface extensions
 
-The [extension module](../../versions/java-26-4/src/extensions.rs) operates
+The [extension module](../../crates/crabgen-worldgen/src/extensions.rs) operates
 on a single normal Overworld column. Construct one `Extensions` per world
 using the same seed, router, cache and registry as the surface material
 rules. All sampling uses absolute block X and Z. Column indices run from
@@ -22,7 +22,7 @@ rules. All sampling uses absolute block X and Z. Column indices run from
    replaces eligible air and water with packed ice or snow blocks. Position
    determines the random stream. A skipped block must consume no draw.
 
-The [temperature sampler](../../versions/java-26-4/src/extensions/temperature.rs)
+The [temperature sampler](../../crates/crabgen-worldgen/src/extensions/temperature.rs)
 uses fixed legacy simplex permutations for the biome's frozen modifier and
 altitude adjustment. Its inputs are the biome's configured temperature and
 modifier. At sea level a temperature above 0.1 reduces the iceberg relief by
@@ -33,7 +33,7 @@ two blocks. The deep variant always meets this condition. Above Y = 80,
 
 [ExtensionVectors.java](../../test/vanilla/ExtensionVectors.java) calls the
 stock 26.4 extension methods on deterministic synthetic columns, without
-launching a server. The [Rust tests](../../versions/java-26-4/src/extensions/tests.rs)
+launching a server. The [Rust tests](../../crates/crabgen-worldgen/src/extensions/tests.rs)
 reconstruct the same inputs and compare every output cell. The probe uses
 2,048 coordinates per seed for 0, 12345, −1 and both signed 64-bit extremes,
 including negative positions and coordinates near the world bounds.
@@ -80,8 +80,8 @@ try {
 } finally {
     Pop-Location
 }
-cargo test --locked -p crabgen-java-26-4 --lib extensions -- --include-ignored
-cargo test --locked --release -p crabgen-java-26-4 --lib extensions -- --include-ignored
+cargo test --locked -p crabgen-worldgen --lib extensions -- --include-ignored
+cargo test --locked --release -p crabgen-worldgen --lib extensions -- --include-ignored
 ```
 
 OpenJDK 25.0.1 produced 10,245 LF-terminated lines including five seed

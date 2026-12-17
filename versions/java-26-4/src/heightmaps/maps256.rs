@@ -34,7 +34,7 @@ impl Maps256 {
     }
 
     pub(crate) fn get(&self, source: HeightSource) -> &[u16; 256] {
-        &self.map(source).relative
+        self.map(source).relative()
     }
 
     pub(crate) fn replace(

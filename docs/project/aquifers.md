@@ -1,6 +1,6 @@
 # Normal Overworld aquifers in Java Edition 26.4
 
-The [Rust implementation](../../versions/java-26-4/src/aquifer.rs) turns
+The [Rust implementation](../../crates/crabgen-worldgen/src/aquifer.rs) turns
 final volume densities into prepared columns. A position is air, water,
 lava or a placeholder for solid material. A separate flag marks a fluid
 for postprocessing. This stage runs without server ticks. A solid result
@@ -18,7 +18,7 @@ coordinates and non-finite density. Reuse the same aquifer for the chunk.
 Each worker owns its caches. A chunk may sample preliminary surface heights
 outside its boundaries. Those reads depend only on the seed, position and
 density graph, so the worker does not wait for neighboring chunk writes.
-The [level logic](../../versions/java-26-4/src/aquifer/level.rs) uses the
+The [level logic](../../crates/crabgen-worldgen/src/aquifer/level.rs) uses the
 six fields in the `aquifers` section of the normal Overworld settings.
 
 | Input | Use |
@@ -87,7 +87,7 @@ try {
 }
 $env:CRABGEN_VOLUME = Join-Path $run.FullName boundary-out.txt
 cargo test --locked --release -p crabgen-java-26-4 --test volume -- --ignored --nocapture
-cargo test --locked --release -p crabgen-java-26-4 --lib aquifer -- --include-ignored
+cargo test --locked --release -p crabgen-worldgen --lib aquifer -- --include-ignored
 ```
 
 The [Rust comparison](../../versions/java-26-4/tests/volume.rs) matched

@@ -31,12 +31,16 @@ fn lookup(angle: f32, phase: f64) -> f32 {
     SINE[(index & 65535).cast_unsigned() as usize]
 }
 
-pub(crate) fn sin(angle: f32) -> f32 {
+/// Quantized sine of an angle in radians.
+#[must_use]
+pub fn sin(angle: f32) -> f32 {
     let value = lookup(angle, 0.0);
     if angle < 0.0 { -value } else { value }
 }
 
-pub(crate) fn cos(angle: f32) -> f32 {
+/// Quantized cosine of an angle in radians.
+#[must_use]
+pub fn cos(angle: f32) -> f32 {
     lookup(angle, 16384.0)
 }
 

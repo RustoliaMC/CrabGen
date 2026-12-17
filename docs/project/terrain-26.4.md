@@ -1,6 +1,6 @@
 # Fresh normal Overworld terrain in Java 26.4
 
-The [terrain provider](../../versions/java-26-4/src/terrain.rs) produces
+The [terrain provider](../../crates/crabgen-worldgen/src/terrain.rs) produces
 blocks, saved biome IDs and postprocessing flags in memory. Each array holds
 98,304 values with X fastest, then Z, then Y from −64 to 319. A section is
 a contiguous slice of 4,096 cells. IDs belong to the generating world's
@@ -35,7 +35,7 @@ chunk edges. The biome one block above that original top selects any
 
 Apply the eroded badlands extension before material selection. Walk down each
 column, tracking stone depth above, distance to the lower ceiling and the
-first fluid height. The [compiled rule tree](../../versions/java-26-4/src/material.rs)
+first fluid height. The [compiled rule tree](../../crates/crabgen-worldgen/src/material.rs)
 selects the first successful result in registry order. This covers the
 bedrock floor, [ore veins](veins.md), [surface layers](surface.md) and
 underground materials. For a carved solid, recheck the aquifer at density

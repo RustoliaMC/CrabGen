@@ -1,11 +1,11 @@
 //! Resolve JSON references and configure the seed-dependent samplers once.
 
 use super::{Binary, Error, Grid, Id, Node, Point, Router, Unary};
-use crabgen_data::DataPack;
-use crabgen_worldgen::{
+use crate::{
     noise::{BlendedNoise, BlendedParameters, NoiseParameters, NormalNoise},
     random::{PositionalRandom, RandomSource, Xoroshiro, XoroshiroFactory},
 };
+use crabgen_data::DataPack;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -193,6 +193,7 @@ impl Compiler<'_> {
             },
             "interval_select" => self.interval(v)?,
             "upscale" => Node::Upscale(grid(v)?, self.compile(&v["input"])?),
+            "interpolated" => Node::Upscale(interpolated(v)?, self.compile(&v["input"])?),
             "find_top_surface" => self.surface(v)?,
             _ => return Err(Error::Unsupported(ty.to_owned())),
         };
@@ -308,6 +309,12 @@ pub(super) fn normal(data: &DataPack, key: XoroshiroFactory, id: &str) -> Result
     Ok(NormalNoise::new(&mut key.by_name(id), params)?)
 }
 
+fn interpolated(v: &Value) -> Result<Grid> {
+    let xz = integer(v, "cell_size_xz")?;
+    let y = integer(v, "cell_size_y")?;
+    Grid::new([xz, y, xz]).map_err(|_| Error::Field("cell_size"))
+}
+
 fn grid(v: &Value) -> Result<Grid> {
     let size = |axis: &str| {
         if text(&v[axis], "mode")? != "interpolate_linear" {
@@ -358,6 +365,10 @@ mod tests {
         assert!(gradient(&input).is_err());
         assert!(scalar(&json!(1e200)).is_err());
         assert!(integer(&json!({"a": 2_147_483_648_i64}), "a").is_err());
+        let legacy = json!({"cell_size_xz": 4, "cell_size_y": 8});
+        assert_eq!(interpolated(&legacy).unwrap().sizes(), [4, 8, 4]);
+        assert!(interpolated(&json!({"cell_size_xz": 4, "cell_size_y":0})).is_err());
+        assert!(interpolated(&json!({"cell_size_xz": 16})).is_err());
         let linear = json!({"mode":"interpolate_linear", "cell_size":4});
         let mut axes = json!({"x":linear,"y":linear,"z":linear});
         assert_eq!(grid(&axes).unwrap().sizes(), [4, 4, 4]);

@@ -1,6 +1,6 @@
 # Overworld ore veins in Java 26.4
 
-[`OreVeins`](../../versions/java-26-4/src/veins.rs) evaluates the copper
+[`OreVeins`](../../crates/crabgen-worldgen/src/veins.rs) evaluates the copper
 and iron vein rules for the default Overworld. At a position selected
 for solid terrain, vanilla tries the bedrock floor first, then copper
 and iron, followed by surface and underground rules. A returned
@@ -41,7 +41,7 @@ until a candidate passes its first random check.
 
 ## Verification
 
-Run `cargo test --locked -p crabgen-java-26-4 --lib veins` without Java
+Run `cargo test --locked -p crabgen-worldgen --lib veins` without Java
 for boundary, laziness, positional independence and raw-block tests.
 
 The [optional probe](../../test/vanilla/VeinVectors.java) loads the two
@@ -79,5 +79,5 @@ try {
 }
 $env:CRABGEN_DATA = (Resolve-Path test/runs/data-dev/26.4).Path
 $env:CRABGEN_VEINS = Join-Path $run.FullName veins.txt
-cargo test --locked -p crabgen-java-26-4 --release --lib veins -- --include-ignored
+cargo test --locked -p crabgen-worldgen --release --lib veins -- --include-ignored
 ```

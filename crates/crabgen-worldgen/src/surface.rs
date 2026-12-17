@@ -1,16 +1,16 @@
-//! Java 26.4 Overworld surface depth, secondary noise and badlands bands.
+//! Java Edition Overworld surface depth, secondary noise and badlands bands.
 //!
 //! Construct once per world. All evaluations are independent of traversal
 //! order and access only the seed-dependent table and noise samplers.
 
 use crate::density::{self, Router};
+use crate::{
+    noise::NormalNoise,
+    random::{InvalidBound, PositionalRandom, RandomSource, Xoroshiro, XoroshiroFactory},
+};
 use crabgen_data::{
     DataPack,
     blocks::{BlockRegistry, StateId},
-};
-use crabgen_worldgen::{
-    noise::NormalNoise,
-    random::{InvalidBound, PositionalRandom, RandomSource, Xoroshiro, XoroshiroFactory},
 };
 
 #[cfg(test)]
@@ -34,7 +34,7 @@ pub enum Error {
 ///
 /// ```no_run
 /// use crabgen_data::{DataPack, blocks::BlockRegistry};
-/// use crabgen_java_26_4::{density::Router, surface::Surface};
+/// use crabgen_worldgen::{density::Router, surface::Surface};
 ///
 /// let seed = 12345;
 /// let data = DataPack::open("test/runs/data-dev/26.4")?;

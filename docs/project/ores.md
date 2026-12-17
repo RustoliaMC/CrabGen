@@ -51,7 +51,7 @@ drawing sphere radii.
 
 The endpoints use double sine and cosine of a single-precision angle.
 The radius curve uses the game's quantized sine shared with
-[carvers](../../versions/java-26-4/src/carvers/geometry.rs). After
+[carvers](../../crates/crabgen-worldgen/src/carvers/geometry.rs). After
 rejecting contained spheres, 26.4 accumulates one inclusive Y interval
 per X, Z column. It visits columns in ascending X, then Z, then ascending
 Y inside each column, clipped to −64 through 319.

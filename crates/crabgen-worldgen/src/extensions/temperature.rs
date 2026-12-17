@@ -1,7 +1,7 @@
-//! Seed-independent biome temperature for the normal 26.4 Overworld.
+//! Seed-independent biome temperature for the normal Overworld.
 
 use super::SEA_LEVEL;
-use crabgen_worldgen::random::{InvalidBound, LegacyRandom, RandomSource};
+use crate::random::{InvalidBound, LegacyRandom, RandomSource};
 
 /// Immutable biome temperature samplers. These use fixed legacy seeds,
 /// independent of both the world seed and the climate parameter router.
@@ -57,7 +57,8 @@ impl Temperature {
     }
 
     /// The fixed legacy-seed 2345 field shared with placement counts.
-    pub(crate) fn biome_info(&self, x: f64, z: f64) -> f32 {
+    #[must_use]
+    pub fn biome_info(&self, x: f64, z: f64) -> f32 {
         self.biome.sample(x, z)
     }
 
@@ -78,10 +79,14 @@ impl Temperature {
 
 /// Two-dimensional simplex lattice with the origin fixed at zero.
 #[derive(Debug)]
-pub(crate) struct Simplex([u8; 256]);
+pub struct Simplex([u8; 256]);
 
 impl Simplex {
-    pub(crate) fn new(random: &mut LegacyRandom) -> Result<Self, InvalidBound> {
+    /// Shuffle a permutation using the supplied legacy random stream.
+    ///
+    /// # Errors
+    /// Propagates a rejected random bound.
+    pub fn new(random: &mut LegacyRandom) -> Result<Self, InvalidBound> {
         // Three unused double offsets still advance the legacy stream.
         random.consume(6);
         let mut permutation = [0; 256];
@@ -96,11 +101,13 @@ impl Simplex {
         Ok(Self(permutation))
     }
 
+    /// Evaluate the noise at two continuous coordinates.
+    #[must_use]
     #[expect(
         clippy::cast_possible_truncation,
         reason = "Java floors skewed coordinates to ints and narrows the final sample to float"
     )]
-    pub(crate) fn sample(&self, x: f64, z: f64) -> f32 {
+    pub fn sample(&self, x: f64, z: f64) -> f32 {
         let root = 3.0_f64.sqrt();
         let skew = (x + z) * (0.5 * (root - 1.0));
         let cell_x = (x + skew).floor() as i32;

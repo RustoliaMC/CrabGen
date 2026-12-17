@@ -7,6 +7,9 @@ description = "Deterministic Java Edition world generation primitives for CrabGe
 publish = false
 
 [dependencies]
+crabgen-data = { path = "../crabgen-data" }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+thiserror = "2"
 md5 = { version = "0.8.1", default-features = false }
 sha2 = "0.11"
 

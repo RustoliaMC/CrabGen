@@ -1,9 +1,9 @@
-//! Java 26.4 Overworld ore-vein material overrides.
+//! Java Edition Overworld ore-vein material overrides.
 //!
 //! Apply these rules after bedrock and before surface or underground
 //! materials. They operate on solid terrain selected by the caller.
 
-use crabgen_worldgen::random::{PositionalRandom, RandomSource, Xoroshiro, XoroshiroFactory};
+use crate::random::{PositionalRandom, RandomSource, Xoroshiro, XoroshiroFactory};
 
 /// Material returned by the vanilla copper or iron vein rule.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -61,7 +61,7 @@ impl OreVeins {
     /// `richness` and `gap`. A `None` result continues to the next rule.
     ///
     /// ```
-    /// use crabgen_java_26_4::veins::{Material, OreVeins};
+    /// use crabgen_worldgen::veins::{Material, OreVeins};
     ///
     /// let veins = OreVeins::new(12345);
     /// assert_eq!(
