@@ -35,6 +35,7 @@ pub mod pieces;
 pub mod placement;
 pub mod poi;
 pub mod population;
+pub mod population_rules;
 pub mod portals;
 pub mod postprocess;
 pub mod rooms;

@@ -1,0 +1,124 @@
+# Live initial creature placement in Java Edition 26.4
+
+[Rules](../../versions/java-26-4/src/population_rules.rs) applies the
+[initial population loop](population.md) to one decorated, lit Overworld
+chunk. The caller supplies the same `Terrain` used to generate the chunk
+and its 26 packed light sections. Construct `Rules::load(&data, &terrain)`
+once and call `rules.plan(&terrain, &chunk, &light)` independently for each
+chunk. A successful plan contains insertion-ordered residents and the
+selection summary. An error leaves the caller's chunk unchanged.
+
+## How the checks use live data
+
+The population phase starts a new `WorldGenRegion` in the stock
+`ChunkStatusTasks` path. Its `worldgen_region_random` source starts from
+the chunk's minimum block X and Z at Y = 0. Decoration draws do not carry
+over. The independent legacy stream selects and walks groups and supplies
+the final yaw.
+
+The initial on-ground check uses the original block after land pathfinding
+adjustment. It checks the default world border, support below the creature
+and empty spawn space at foot and head height. A failure starts a walk.
+Foxes and pandas bypass this gate. All species use the clamped collision
+box and a placement check at the floored clamped position. A failure
+there retries without a walk. The collision box remains in the center
+chunk because the generator clamps its center a full width from each
+horizontal boundary. Light propagation itself still needs neighbors.
+
+The placement rule uses raw brightness above eight, the species' support
+tag and the actual biome. Polar bears in frozen oceans switch to the
+alternate support tag. Turtles require sand below and Y below 67. The
+final obstruction check rejects liquid inside the bounds. Initial
+creatures can share a position with earlier members. Tests retain these
+duplicates and compare saved records as multisets.
+
+The empty-view block predicates are verified for all 37,840 states and
+19 initial species. The collision test resolves empty and full blocks
+and uses conservative block occupancy for many nonempty partial shapes.
+It does not reproduce arbitrary voxel intersections, neighboring shapes
+extending outside a block or moving collisions. The current coverage is
+the two frozen pilot volumes described below.
+
+## Species and independent randomness
+
+| Species | Finalization and persistence |
+| --- | --- |
+| Cow, chicken, pig | Biome-selected coat and region-selected sound. Pig steering starts idle. |
+| Wolf | First coat selected by biome, inherited by its pack. Each member draws a sound. Wild wolves start with eight health. |
+| Fox | First type inherited by the group. Later members can be juveniles. A region draw can equip a main-hand item. |
+| Rabbit | Each member draws a coat before applying the group coat. Subsequent members are juveniles. |
+| Polar bear | Subsequent members are juveniles. The age roll still consumes a float. |
+| Sheep | Weighted dye color table for the farm animal biome category, with an extra rare pink draw on the common branch. |
+| Armadillo | Initial idle pose and ordinary age selection. |
+
+The region stream reproduces age choices, appearance, sound, equipment,
+handedness and the follow range multiplier in the pilots. The remaining
+ten species return `Error::Unsupported` if they reach finalization. No
+plan silently drops them. This stage assumes default spawning rules and
+does not simulate behavior, ticks or natural spawning during play.
+
+[The entity adapter](../../src/save/creatures.rs) takes a seed and the
+complete ordered resident slice. Append its result to the chunk's
+structure entities before calling `save::entities::encode`. Entity UUIDs
+use `stable_uuid` with the floored position, type and zero-based occurrence
+at that position. Two initial timers use entity-local randomness in
+vanilla. Chicken `EggLayTime` and armadillo `scute_time` each use 6,000
+plus a bounded draw below 6,000. CrabGen instead takes the signed fourth
+UUID word modulo 6,000 with a nonnegative remainder and adds 6,000.
+Neither replacement consumes placement or region draws.
+
+## Reproduction
+
+Use a [local 26.4 cache with reports](version-data.md#prepare-a-cache),
+the frozen saves under `test/runs/pilot/02-frozen` and
+`test/runs/zero-origin/01-frozen`, and the Python environment used by
+the [vanilla controller](vanilla-26.4.md). Follow the
+[Java classpath setup](../../test/vanilla/DensityVectors.md#reproduce-the-probe)
+with JDK 25 and keep `$run` and `$cp`. From the repository root in
+PowerShell 7 run the following with fresh output filenames.
+
+```powershell
+$probe = (Resolve-Path test/vanilla/PopulationRuleVectors.java).Path
+$bootstrap = (Resolve-Path test/vanilla/BranchVectors.java).Path
+Push-Location $run.FullName
+try {
+    & "$env:JAVA_HOME/bin/javac" -J-Xmx2g -J-XX:ActiveProcessorCount=3 -cp $cp -d . $probe $bootstrap
+    if ($LASTEXITCODE -ne 0) { throw "Rule probe compilation failed" }
+    $classes = "." + [IO.Path]::PathSeparator + $cp
+    & "$env:JAVA_HOME/bin/java" -Xmx2g -XX:ActiveProcessorCount=3 -cp $classes PopulationRuleVectors rules.txt
+    if ($LASTEXITCODE -ne 0) { throw "Rule probe failed" }
+} finally {
+    Pop-Location
+}
+$env:CRABGEN_DATA = (Resolve-Path test/runs/data-dev/26.4).Path
+$env:CRABGEN_POPULATION_RULES = Join-Path $run.FullName rules.txt
+$env:CRABGEN_PILOTS = Join-Path $run.FullName pilot.bin
+python test/vanilla/population_inputs.py $env:CRABGEN_PILOTS
+if ($LASTEXITCODE -ne 0) { throw "Pilot extraction failed" }
+cargo test --locked --release -p crabgen-java-26-4 -p crabgen --lib -- --include-ignored population_rules:: save::creatures::
+```
+
+[PopulationRuleVectors.java](../../test/vanilla/PopulationRuleVectors.java)
+reads the sound registry order and asks the stock game for land
+pathfinding, collision shape emptiness and fullness, liquid status and
+per-type ground and empty-spawn masks. The measured SHA-256 of
+`rules.txt` was `eed8a156181548c4e1e319ec07935886df2405d933b798a77a00a2cb7d2c18df`.
+
+[The Python extractor](../../test/vanilla/population_inputs.py) reads the
+stopped worlds, including final block and biome state, sky and block
+lighting and separate saved creatures. The Rust tests recompute heightmaps
+and population from those inputs. No stock spawn decisions are supplied.
+Keep all generated fixtures private under the ignored run directory.
+
+| Seed | Center in blocks | Chunks | Initial creatures |
+| --- | --- | ---: | ---: |
+| 12345 | (16384, 16384) | 1,024 | 92 |
+| 0 | (0, 0) | 1,024 | 195 |
+
+All 287 placements matched type, position, yaw, age, handedness,
+binary64 bonus, variant, sound, dye or rabbit color and held item.
+The save test also encoded and decoded the resulting NBT. All 287
+creature compounds matched the stopped saves after excluding UUIDs
+and normalizing the two constructor timers. The test separately checks
+stable per-record UUIDs, uniqueness and the legal timer ranges. These
+comparisons isolate population from earlier terrain generation.
