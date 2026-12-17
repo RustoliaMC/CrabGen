@@ -527,6 +527,7 @@ dependencies = [
  "crabgen-data",
  "crabgen-nbt",
  "crabgen-worldgen",
+ "serde_json",
  "thiserror 2.0.21",
 ]
 

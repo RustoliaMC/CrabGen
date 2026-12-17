@@ -155,3 +155,42 @@ the frozen game time. Visit indices are zero-based in flattened mark order.
 For unresolved cases the event arrays stop at the first actual write
 attempt. Both saved snapshots remain available for context. Never use the
 observed final queues to publish a partial replay.
+
+## In-memory Rust plan
+
+The Java 26.3 engine feature exposes
+[`activation_263::Rules`](../../versions/java-26-3/src/activation.rs).
+Load the rules once from `World::blocks()` to bind the exact state table.
+For a newly activated normal Overworld column supply the 24 original
+section lists and two read-only callbacks. The block lookup resolves
+absolute positions from a stable snapshot including the one-block
+border. The pending lookup checks the exact queue, type and position
+among existing requests. No clock, random stream or worker is started.
+
+A successful plan keeps the first scheduled tick at a given key, preserves
+the sub-tick order of accepted requests and counts rejected attempts.
+Append those ticks at normal priority after the original queue contents.
+Revalidate ownership and input revisions before applying the plan and
+clearing the original lists together. An error or stale snapshot leaves
+the lists and queues unchanged. Hosts must still arrange later simulation.
+
+The planner can resolve unchanged shapes and confined source water when
+all required conditions can be established. It defers unknown callbacks,
+unsupported attachments, possible flow and real bubble-column changes.
+A plan only describes these postprocessing events. It does not advance
+chunk status or run the scheduled ticks.
+
+```powershell
+$env:CRABGEN_DATA_263 = (Resolve-Path test/runs/data-dev/26.3).Path
+$env:CRABGEN_ACTIVATION_263 = (Resolve-Path test/runs/live263/activation).Path
+cargo test --locked --release -p crabgen-java-26-3 --lib activation:: -- --include-ignored
+```
+
+The [Rust replay](../../versions/java-26-3/src/activation/tests.rs)
+compared every recorded neighbor read, identical-state write, scheduling
+attempt, acceptance decision and final tick queue on the five completed
+cases. The pilot's 60 attempts produced nine additions at relative orders
+0, 12, 18, 24, 30, 36, 42, 48 and 54. The bubble-column case returned
+`Deferred` without a partial plan. Ordinary tests cover unsupported
+attachments, existing queue entries, invalid marks, missing neighbors,
+negative positions and duplicate requests.

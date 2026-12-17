@@ -27,6 +27,9 @@
 //! a request has no saved inputs. Neither method decorates, activates or
 //! persists its output. Check the holder and input revisions before installing.
 
+/// Java 26.3 postprocessing for fresh Overworld inputs, before host tick execution.
+#[cfg(feature = "java-26-3")]
+pub use crabgen_java_26_3::activation as activation_263;
 pub use crabgen_worldgen::stage::{Profile, Stage, Step};
 
 /// The available generation profiles. Support for inspection of a step
