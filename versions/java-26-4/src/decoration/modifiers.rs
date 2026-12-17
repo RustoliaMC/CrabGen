@@ -2,7 +2,7 @@
 
 mod predicates;
 mod providers;
-mod states;
+pub(crate) mod states;
 #[cfg(test)]
 mod tests;
 

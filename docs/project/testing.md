@@ -25,7 +25,10 @@ frozen pilot neighbors. Check [template geometry](templates.md) against the
 stock block state and structure transforms. [Decoration scheduling](decoration.md)
 verifies ordered seeds and [modifier traversal](decoration.md#modifier-replay)
 separately from block changes. Check [ore callbacks and ordered writes](ores.md)
-with controlled materials, then [overlapping real terrain](neighborhood.md). Compare [initial lighting](light.md) against
+with controlled materials, then [overlapping real terrain](neighborhood.md)
+including ordered marks and pending fluid ticks in the combined pass.
+Check the [disk and spring](deposits.md) effects independently of generic
+[postprocessing marks](postprocess.md). Compare [initial lighting](light.md) against
 a fresh stock relight of identical block states and retain the separate
 comparison with the stored light arrays.
 

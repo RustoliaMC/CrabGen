@@ -1,0 +1,128 @@
+//! Deferred updates. Generation records requests without advancing the clock.
+
+use super::{DecorationChunk, Window, cell};
+use crate::{
+    deposits::{DepositWorld, Error, Fluid},
+    terrain::Chunk,
+};
+
+/// One queued spring tick. The stock entries use normal priority.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FluidTick {
+    /// Absolute X, Y, Z in blocks.
+    pub at: [i32; 3],
+    /// Source fluid to update.
+    pub fluid: Fluid,
+    /// Delay in ticks from game time zero.
+    pub delay: u32,
+}
+
+#[derive(Debug, Default)]
+pub(super) struct Pending {
+    pub(super) marks: Vec<[i32; 3]>,
+    fluids: Vec<FluidTick>,
+}
+
+impl Pending {
+    pub(super) fn terrain(terrain: &Chunk) -> Self {
+        let [cx, cz] = terrain.position;
+        let mut output = Self::default();
+        // Reconstruct the original traversal of the terrain builder. Later
+        // feature writes append events and may repeat the same coordinate.
+        for (x, bx) in (0..16).zip(cx * 16..) {
+            for (z, bz) in (0..16).zip(cz * 16..) {
+                for (y, by) in (0..384).zip(-64..320).rev() {
+                    if terrain.updates[x + z * 16 + y * 256] {
+                        output.marks.push([bx, by, bz]);
+                    }
+                }
+            }
+        }
+        output
+    }
+    fn schedule(&mut self, tick: FluidTick) {
+        // ProtoChunkTicks retains the first request per type and position.
+        if !self
+            .fluids
+            .iter()
+            .any(|t| t.fluid == tick.fluid && t.at == tick.at)
+        {
+            self.fluids.push(tick);
+        }
+    }
+}
+
+impl DecorationChunk {
+    /// Absolute positions awaiting postprocessing, including terrain flags.
+    /// Preserve duplicates and order when grouping them into sections.
+    #[must_use]
+    pub fn postprocessing(&self) -> &[[i32; 3]] {
+        &self.pending.marks
+    }
+
+    /// Unique pending spring updates in submission order.
+    #[must_use]
+    pub fn fluid_ticks(&self) -> &[FluidTick] {
+        &self.pending.fluids
+    }
+}
+
+impl DepositWorld for Window<'_> {
+    fn mark_postprocessing(&mut self, at: [i32; 3]) -> Result<(), Error> {
+        if cell(at).is_none() {
+            return Ok(());
+        }
+        let index = self.index(at[0], at[2]).ok_or(Error::Postprocessing(at))?;
+        self.chunks[index].pending.marks.push(at);
+        Ok(())
+    }
+
+    fn schedule_fluid_tick(&mut self, at: [i32; 3], fluid: Fluid, delay: u32) -> Result<(), Error> {
+        let index = self
+            .index(at[0], at[2])
+            .filter(|_| cell(at).is_some())
+            .ok_or(Error::Tick(at))?;
+        self.chunks[index]
+            .pending
+            .schedule(FluidTick { at, fluid, delay });
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn terrain_marks_keep_column_order_and_descend() {
+        let mut terrain = Chunk {
+            position: [-1, 1],
+            blocks: vec![],
+            biomes: vec![],
+            updates: vec![false; crate::heightmaps::VOLUME],
+        };
+        let points = [[-16, 319, 16], [-16, -64, 16], [-16, 8, 31], [-15, 19, 16]];
+        for at in points {
+            terrain.updates[cell(at).unwrap()] = true;
+        }
+        assert_eq!(Pending::terrain(&terrain).marks, points);
+    }
+
+    #[test]
+    fn tick_deduplication_preserves_order_and_first_delay() {
+        let mut pending = Pending::default();
+        let first = FluidTick {
+            at: [-1, 0, -1],
+            fluid: Fluid::Water,
+            delay: 1,
+        };
+        let second = FluidTick {
+            fluid: Fluid::Lava,
+            ..first
+        };
+        pending.schedule(first);
+        pending.schedule(second);
+        pending.schedule(FluidTick { delay: 0, ..first });
+        assert_eq!(pending.fluids, [first, second]);
+    }
+}
