@@ -7,6 +7,8 @@ and their evidence.
 | Location | Contents | In Git |
 |---|---|---|
 | [live263_activation.py](vanilla/live263_activation.py) | [Compare ordered mark processing](../docs/project/activation-26.3.md) across full and activated 26.3 chunks | Yes |
+| [live263_bubble.py](vanilla/live263_bubble.py) and [live263_mushroom.py](vanilla/live263_mushroom.py) | Compare [bubble transitions](../docs/project/activation-bubble-26.3.md) and [mushroom survival](../docs/project/mushroom-26.3.md) in Java 26.3 | Yes |
+| [live263_window.py](vanilla/live263_window.py) and [live263_square.py](vanilla/live263_square.py) | Compare [nine live owner records](../docs/project/window-26.3.md) or a [forced square](../docs/project/square-26.3.md) with frozen trials | Yes |
 | [check_live263.py](vanilla/check_live263.py) | [Compare a Rustolia player capture](../docs/project/rustolia-26.3.md#compare-the-packet-and-owner-with-stock) with stopped 26.3 trials | Yes |
 | [live263.py](vanilla/live263.py) and [live263_structures.py](vanilla/live263_structures.py) | Java 26.3 [terrain and graph capture](../docs/project/reference-26.3.md), [structure controls](../docs/project/structures-26.3.md) and a [shared Rust reader](vanilla/live263_stock.rs) | Yes |
 | [vanilla/vanilla.py](vanilla/vanilla.py) | Python controller for the stock [26.3](../docs/project/live-save-26.3.md) and 26.4 servers | Yes |
