@@ -43,6 +43,61 @@ impl Branches {
         }
         Ok(compiler.graph)
     }
+
+    /// Include every named feature pool element in village and abandoned
+    /// camp pools, sharing any existing biome decoration nodes. Call this
+    /// before compiling terminal catalogs such as [`crate::trees::Trees`].
+    /// Use [`Self::visit_placed`] with the structure's existing random stream.
+    ///
+    /// # Errors
+    ///
+    /// Fails on incomplete or malformed 26.4 pools or unsupported placement
+    /// modifiers. The caller still supplies the terminal algorithms.
+    pub fn with_settlement_placements(
+        self,
+        data: &DataPack,
+        blocks: &BlockRegistry,
+    ) -> Result<Self, Error> {
+        let mut compiler = Compiler {
+            data,
+            blocks,
+            graph: self,
+            active: BTreeSet::new(),
+        };
+        let mut ids = BTreeSet::new();
+        for path in data.paths().filter(|path| {
+            path.strip_prefix("data/minecraft/worldgen/template_pool/")
+                .and_then(|key| key.strip_suffix(".json"))
+                .is_some_and(|key| {
+                    key.starts_with("village/") || key.starts_with("abandoned_camp/")
+                })
+        }) {
+            let pool = data.json(path)?;
+            let entries = pool["elements"]
+                .as_array()
+                .ok_or(Error::Field("pool elements"))?;
+            for entry in entries {
+                let element = &entry["element"];
+                match element["element_type"].as_str() {
+                    Some("minecraft:feature_pool_element") => {
+                        let raw = &element["feature"];
+                        if !raw.is_string() {
+                            return Err(Error::Field("named settlement feature"));
+                        }
+                        ids.insert(compiler.child(raw, path, "feature")?);
+                    }
+                    Some(
+                        "minecraft:legacy_single_pool_element" | "minecraft:empty_pool_element",
+                    ) => (),
+                    _ => return Err(Error::Field("settlement element")),
+                }
+            }
+        }
+        if ids.len() != 34 {
+            return Err(Error::Field("settlement feature coverage"));
+        }
+        Ok(compiler.graph)
+    }
 }
 
 fn items(raw: &Value) -> Result<&[Value], Error> {

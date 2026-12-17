@@ -169,6 +169,11 @@ fn replay(file: &str) -> ([usize; 7], usize) {
     let blocks = BlockRegistry::load(&data).unwrap();
     let modifiers = decoration::Modifiers::with_blocks(&data, &blocks).unwrap();
     let graph = Branches::load(&data, &blocks, &modifiers).unwrap();
+    let graph = if file == "birch.txt" {
+        graph.with_settlement_placements(&data, &blocks).unwrap()
+    } else {
+        graph
+    };
     let trees = Trees::load(&data, &blocks, &graph).unwrap();
     let path = std::path::PathBuf::from(std::env::var_os("CRABGEN_TREES").unwrap());
     let text = std::fs::read_to_string(path.join(file)).unwrap();
@@ -203,6 +208,12 @@ fn stock_azalea() {
         replay("azalea-trees.txt"),
         ([64, 42, 11_806, 8_793, 16, 0, 0], 1)
     );
+}
+
+#[test]
+#[ignore = "requires CRABGEN_DATA and CRABGEN_TREES from TreeVectors.java birch"]
+fn stock_settlement_birch() {
+    assert_eq!(replay("birch.txt"), ([36, 28, 3286, 3123, 17, 0, 0], 1));
 }
 
 #[test]

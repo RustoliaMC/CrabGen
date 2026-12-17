@@ -7,9 +7,10 @@ use super::{
 use crate::feature_values::{replace, state};
 use serde_json::Value;
 
-const SUPPORTED: [&str; 26] = [
+const SUPPORTED: [&str; 27] = [
     "acacia",
     "azalea_tree",
+    "birch",
     "birch_bees_0002",
     "birch_bees_0002_leaf_litter",
     "birch_bees_002",

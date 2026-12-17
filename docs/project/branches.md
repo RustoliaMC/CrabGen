@@ -66,6 +66,30 @@ weights, probabilities and nested modifier shapes. A callback or traversal
 error propagates immediately. Discard any pending mutations from an
 aborted generation attempt before retrying.
 
+## Settlement placements
+
+Call `branches.with_settlement_placements(&data, &blocks)` before building
+terminal catalogs for villages or abandoned camps. This consumes the
+original graph, reuses existing nodes and returns the extended graph.
+The normal biome-only constructor retains its original inventory.
+
+The 119 stock pools under `village/` and `abandoned_camp/` contain
+56 direct feature references with 34 distinct named placements. Fourteen
+are already reachable from biome decoration. The extended graph contains
+301 configured nodes and 184 nested placements. The added configured
+definitions are plain birch, plain cherry, three poplars and all five
+[village piles](piles.md).
+
+Pass the pool element's placed feature ID to `branches.visit_placed`,
+with its absolute origin and the current structure placement stream.
+For example, `minecraft:oak_checked` and `minecraft:oak` both test
+oak sapling survival and dispatch `minecraft:oak`. Snowy village
+`minecraft:spruce` also performs a sapling test. Visiting a pile
+forwards the same position, ID and stream to the terminal callback
+without any modifier draws. Each terminal algorithm still needs a
+matching implementation. The extension compiles traversal and filters,
+including for types whose terminal algorithms remain unsupported.
+
 ## Reproduce the comparison
 
 Use PowerShell 7 with JDK 25 and the [cache with reports](version-data.md#prepare-a-cache).
@@ -83,11 +107,14 @@ try {
     if ($hash -ne 'e5b613dcf4717ebacfdeb90a9ac29ea7ed5f1cce5eea9d6526ce72c9bec82fc9') {
         throw "Unexpected branch transcript $hash"
     }
+    & "$env:JAVA_HOME/bin/java" -Xmx2g -XX:ActiveProcessorCount=3 -cp $cp $probe settlement.txt settlements
+    if ($LASTEXITCODE -ne 0) { throw "Settlement placement probe failed" }
 } finally {
     Pop-Location
 }
 $env:CRABGEN_DATA = (Resolve-Path test/runs/data-dev/26.4).Path
 $env:CRABGEN_BRANCHES = Join-Path $run.FullName branches.txt
+$env:CRABGEN_SETTLEMENTS = Join-Path $run.FullName settlement.txt
 cargo test --locked --release -p crabgen-java-26-4 --lib branches:: -- --include-ignored
 ```
 
@@ -113,3 +140,12 @@ and subsequent signed longs matched, with 1,776 successful trials.
 The comparison covers the dispatcher and modifier behavior on these
 inputs. Individual terminal algorithms and final saves require their own
 comparisons.
+
+The optional `settlements` mode independently walks the runtime template
+pool registry. It runs each of the 34 placed features 40 times against
+ten surfaces, adding sand and a snow layer over grass. Each trial starts
+with zero through 22 preceding integer draws. The Rust replay matched
+all 1,360 calls, 2,161 ordered callbacks across 29 configured IDs and
+321 successful returns, including each trial's draw count and next long.
+The SHA-256 of `settlement.txt` was
+`206a25668d464a57378986625c8b652eebe021f9dd57e41820f57e91cd4d1201`.
