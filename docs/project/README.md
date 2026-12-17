@@ -63,7 +63,9 @@ remain deferred.
 | [CLI](../user-guide/commands.md) and [egui](../../src/bin/crabgen-gui/main.rs) | Plan nine shapes, create individual saves or [concurrent batches](scheduler.md#concurrent-world-creation), list versions, benchmark terrain, inspect metadata and verify records. |
 | [Fresh generation record spool](spool.md) | Stage and resume a deterministic record stream and verify the packed stores. |
 | [Bounded fresh generation](streaming.md) | Inspect placement order, working memory and when a chunk is ready to save. |
+| [Rustolia terrain adapter](rustolia-26.3.md) | Trace a baseline player request, compare the isolated 26.3 inputs and preserve duplicate postprocessing events. |
 | [26.3 terrain comparison](terrain-26.3.md) | Compare two 512-block squares and their [ordered updates](terrain-updates.md). |
+| [26.3 structure controls](structures-26.3.md) | Measure starts and references, then replay ordered terrain adjustments in Rust for two trial chamber chunks and two controls. |
 | [Stock 26.3 terrain](reference-26.3.md) | Reproduce carved Overworld chunks, ordered updates and both status graphs. |
 | [Chunk dependencies](chunk-dependencies.md) | Inspect stages and saved records for a direct full request and a forced ticket. |
 | [Inherited settings](inheritance.md) | Read and fingerprint saved options and the active dimension's clock-adjusted difficulty. |

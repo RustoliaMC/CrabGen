@@ -5,6 +5,8 @@
 
 #[path = "../../../test/vanilla/live263_stock.rs"]
 mod stock;
+#[path = "live_terrain/structures.rs"]
+mod structures;
 
 use crabgen_data::DataPack;
 use crabgen_worldgen::{

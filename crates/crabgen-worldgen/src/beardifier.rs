@@ -7,6 +7,9 @@
 
 use std::sync::LazyLock;
 
+mod inputs;
+pub use inputs::{Inputs, InvalidChunk, SelectedPiece};
+
 #[cfg(test)]
 mod tests;
 
@@ -42,6 +45,13 @@ struct Bounds {
 }
 
 impl Bounds {
+    fn new(min: [i32; 3], max: [i32; 3]) -> Result<Self, InvalidBox> {
+        if (0..3).any(|i| min[i] > max[i]) {
+            return Err(InvalidBox { min, max });
+        }
+        Ok(Self { min, max })
+    }
+
     fn union(self, other: Self) -> Self {
         Self {
             min: std::array::from_fn(|i| self.min[i].min(other.min[i])),
@@ -75,14 +85,19 @@ impl Rigid {
         adjustment: Adjustment,
         ground_delta: i32,
     ) -> Result<Self, InvalidBox> {
-        if (0..3).any(|i| min[i] > max[i]) {
-            return Err(InvalidBox { min, max });
-        }
-        Ok(Self {
-            bounds: Bounds { min, max },
+        Ok(Self::from_bounds(
+            Bounds::new(min, max)?,
             adjustment,
-            ground: min[1].wrapping_add(ground_delta),
-        })
+            ground_delta,
+        ))
+    }
+
+    fn from_bounds(bounds: Bounds, adjustment: Adjustment, ground_delta: i32) -> Self {
+        Self {
+            bounds,
+            adjustment,
+            ground: bounds.min[1].wrapping_add(ground_delta),
+        }
     }
 
     fn contribution(self, [x, y, z]: [i32; 3]) -> f32 {

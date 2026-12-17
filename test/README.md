@@ -6,6 +6,7 @@ and their evidence.
 
 | Location | Contents | In Git |
 |---|---|---|
+| [live263.py](vanilla/live263.py) and [live263_structures.py](vanilla/live263_structures.py) | Java 26.3 [terrain and graph capture](../docs/project/reference-26.3.md), [structure controls](../docs/project/structures-26.3.md) and a [shared Rust reader](vanilla/live263_stock.rs) | Yes |
 | [vanilla/vanilla.py](vanilla/vanilla.py) | Python controller for the stock 26.4 server | Yes |
 | [DensityVectors.java](vanilla/DensityVectors.md) and [AquiferVectors.java](vanilla/AquiferVectors.java) | Java reference probes for [density and biome checks](../docs/project/density-26.4.md) | Yes |
 | [VeinVectors.java](vanilla/VeinVectors.java) | Isolated copper and iron [material rule comparisons](../docs/project/veins.md) | Yes |

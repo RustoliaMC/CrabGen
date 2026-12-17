@@ -17,7 +17,9 @@ Run from the checkout root with an unused output directory.
 .venv/Scripts/python.exe test/vanilla/live263.py --out test/runs/live263/terrain --verify --data test/runs/data-dev/26.3
 ```
 
-Omit `--cases` for just the two single chunks. Allow about 1 GiB for the
+Omit `--cases` for just the two single chunks. Use `--cases trial` to
+capture the two [trial chamber controls](structures-26.3.md) with structures
+disabled. Use the separate structure probe for the enabled comparison. Allow about 1 GiB for the
 four outputs together. Generation refuses existing output directories and
 verifies the outer and inner JAR SHA-256 digests. Temporary compiled probes
 use only this bundle's server classes and libraries. The launcher sets

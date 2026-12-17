@@ -10,6 +10,14 @@ call. Piece selection and structure block placement are separate steps.
 
 ## Preparing a chunk
 
+For linked starts, the shared [`Inputs` collector](../../crates/crabgen-worldgen/src/beardifier/inputs.rs)
+selects pieces and junctions before building the sampler. Initialize it
+with `Inputs::new([chunk_x, chunk_z])`. Call `piece(min, max)` in child
+order and skip a child when it returns `None`. On a selected child, call
+`rigid(adjustment, delta)` for a rigid box and `junction(source)` for
+each connector. Then call `finish()` once for that target chunk. The same
+selection runs in the [26.3 captured-owner replay](structures-26.3.md).
+
 Create each `Rigid` with inclusive minimum and maximum block coordinates,
 the start's terrain adjustment and the piece's signed ground delta.
 Inverted boxes return `InvalidBox`. Pass the pieces and jigsaw source

@@ -9,11 +9,13 @@ import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.IdMapper;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -49,8 +51,8 @@ import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
 
 final class LiveTerrain {
-    private record Request(long seed, ChunkPos pos) {}
-    private record Sample(ProtoChunk chunk, BiomeManager lookup) {}
+    record Request(long seed, ChunkPos pos) {}
+    record Sample(ProtoChunk chunk, BiomeManager lookup) {}
 
     // No structure starts or references. Fail on accidental dependencies
     // through the inherited level and structure check, both deliberately absent.
@@ -66,24 +68,27 @@ final class LiveTerrain {
     }
 
     private final IdMapper<Holder<Biome>> ids = new IdMapper<>();
-    private final PalettedContainerFactory palettes;
-    private final NoiseBasedChunkGenerator generator;
-    private final LevelHeightAccessor height;
-    private final java.util.function.LongFunction<RandomState> states;
+    final PalettedContainerFactory palettes;
+    final NoiseBasedChunkGenerator generator;
+    final LevelHeightAccessor height;
+    final java.util.function.LongFunction<RandomState> states;
     private RandomState state;
     private EmptyStarts structures;
 
-    private LiveTerrain(Path directory) throws IOException {
+    private static HolderLookup.Provider defaults() throws IOException {
         var access = RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY);
         try (var packs = new MultiPackResourceManager(PackType.SERVER_DATA,
                 List.of(ServerPacksSource.createVanillaPackSource().fullResources()))) {
             TagLoader.loadTagsForExistingRegistries(packs, access).forEach(tags -> tags.apply());
         }
+        return VanillaRegistries.createWorldLookup();
+    }
+
+    LiveTerrain(Path directory, HolderLookup.Provider registry) throws IOException {
         if (!Blocks.BEDROCK.defaultBlockState().is(BlockTags.UNCARVABLE)
                 || !Blocks.DIRT.defaultBlockState().is(BlockTags.DIRT)) {
             throw new IllegalStateException("Missing block tags");
         }
-        var registry = VanillaRegistries.createWorldLookup();
         var noises = registry.lookupOrThrow(Registries.NOISE);
         var settings = registry.lookupOrThrow(Registries.NOISE_SETTINGS).getOrThrow(NoiseGeneratorSettings.OVERWORLD);
         states = seed -> RandomState.create(noises, seed, settings.value());
@@ -123,20 +128,30 @@ final class LiveTerrain {
     }
 
     private Sample build(Request request) {
-        var pos = request.pos();
         if (state == null || state.seed() != request.seed()) {
             state = states.apply(request.seed());
             structures = new EmptyStarts(request.seed());
         }
+        return build(request, state, structures, at -> {
+            var chunk = new ProtoChunk(at, UpgradeData.EMPTY, height, palettes, null);
+            chunk.setPersistedStatus(ChunkStatus.STRUCTURE_REFERENCES);
+            return chunk;
+        });
+    }
+
+    Sample build(Request request, RandomState state, StructureManager structures,
+                 Function<ChunkPos, ProtoChunk> source) {
+        var pos = request.pos();
         var chunks = new ProtoChunk[3][3];
         var possible = new ObjectOpenHashSet<Holder<Biome>>();
         for (int z = -1; z <= 1; ++z) {
             for (int x = -1; x <= 1; ++x) {
                 var at = new ChunkPos(pos.x() + x, pos.z() + z);
-                var chunk = new ProtoChunk(at, UpgradeData.EMPTY, height, palettes, null);
-                chunk.setPersistedStatus(ChunkStatus.STRUCTURE_REFERENCES);
-                generator.createBiomes(state, Blender.empty(), structures, chunk).join();
-                chunk.setPersistedStatus(ChunkStatus.BIOMES);
+                var chunk = source.apply(at);
+                if (!chunk.getPersistedStatus().isOrAfter(ChunkStatus.BIOMES)) {
+                    generator.createBiomes(state, Blender.empty(), structures, chunk).join();
+                    chunk.setPersistedStatus(ChunkStatus.BIOMES);
+                }
                 chunk.collectBiomesInPalette(possible);
                 chunks[z + 1][x + 1] = chunk;
             }
@@ -152,11 +167,11 @@ final class LiveTerrain {
         return new Sample(center, manager);
     }
 
-    private static void noUnexpectedWork(ProtoChunk chunk) {
+    private static void noUnexpectedWork(ProtoChunk chunk, boolean capturesStructures) {
         var ticks = chunk.getTicksForSerialization(0L);
         if (!ticks.blocks().isEmpty() || !ticks.fluids().isEmpty()
                 || !chunk.getEntities().isEmpty() || !chunk.getBlockEntitiesPos().isEmpty()
-                || !chunk.getAllStarts().isEmpty() || !chunk.getAllReferences().isEmpty()) {
+                || (!capturesStructures && (!chunk.getAllStarts().isEmpty() || !chunk.getAllReferences().isEmpty()))) {
             throw new IllegalStateException("Uncaptured effects at " + chunk.getPos());
         }
     }
@@ -179,11 +194,9 @@ final class LiveTerrain {
         out.writeShort(value);
     }
 
-    private void emit(Request request, DataOutputStream raw, DataOutputStream zoom,
+    private void emit(Request request, Sample sample, DataOutputStream raw, DataOutputStream zoom,
                       DataOutputStream live, BufferedWriter diagnostics) throws IOException {
-        var sample = build(request);
         var chunk = sample.chunk();
-        noUnexpectedWork(chunk);
         var pos = chunk.getPos();
         raw.writeLong(request.seed());
         raw.writeInt(pos.x());
@@ -233,7 +246,7 @@ final class LiveTerrain {
         return new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(file, StandardOpenOption.CREATE_NEW)));
     }
 
-    private static List<Request> requests(Path file) throws IOException {
+    static List<Request> requests(Path file) throws IOException {
         var result = new ArrayList<Request>();
         for (String row : Files.readAllLines(file)) {
             if (row.isBlank() || row.stripLeading().startsWith("#")) continue;
@@ -252,7 +265,12 @@ final class LiveTerrain {
         LiveStatus.bootstrap();
         var name = Path.of(args[1]).toAbsolutePath();
         var requests = requests(Path.of(args[0]));
-        var probe = new LiveTerrain(name.getParent());
+        var probe = new LiveTerrain(name.getParent(), defaults());
+        probe.write(name, requests, probe::build, false);
+    }
+
+    void write(Path name, List<Request> requests, Function<Request, Sample> build,
+               boolean capturesStructures) throws IOException {
         try (var raw = stream(Path.of(name + ".bin"));
              var zoom = stream(Path.of(name + ".zoom.bin"));
              var live = stream(Path.of(name + ".live.bin"));
@@ -263,7 +281,9 @@ final class LiveTerrain {
             diagnostics.write("seed\tx\tz\tmarks\tunique\n");
             for (int i = 0; i < requests.size(); ++i) {
                 var request = requests.get(i);
-                probe.emit(request, raw, zoom, live, diagnostics);
+                var sample = build.apply(request);
+                noUnexpectedWork(sample.chunk(), capturesStructures);
+                emit(request, sample, raw, zoom, live, diagnostics);
                 if ((i + 1) % 64 == 0 || i + 1 == requests.size()) {
                     System.out.println("Captured " + (i + 1) + "/" + requests.size() + " last=" + request);
                 }
