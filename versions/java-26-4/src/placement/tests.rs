@@ -8,12 +8,7 @@ use std::{
 };
 
 fn village_grid() -> Grid {
-    Grid {
-        spacing: 34,
-        separation: 8,
-        salt: 10_387_312,
-        spread: Spread::Linear,
-    }
+    Grid::new(34, 8, 10_387_312, Spread::Linear).unwrap()
 }
 
 #[test]
@@ -32,12 +27,7 @@ fn linear_cells_floor_negative_coordinates() {
 
 #[test]
 fn triangular_draws_both_offsets_for_x_before_z() {
-    let grid = Grid {
-        spacing: 80,
-        separation: 20,
-        salt: 10_387_319,
-        spread: Spread::Triangular,
-    };
+    let grid = Grid::new(80, 20, 10_387_319, Spread::Triangular).unwrap();
     assert_eq!(grid.position(i64::MIN, [-1, -1]).unwrap(), [-70, -52]);
     assert_eq!(grid.position(i64::MIN, [1, -1]).unwrap(), [117, -62]);
 }

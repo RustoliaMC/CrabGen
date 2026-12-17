@@ -5,6 +5,14 @@ chunks a structure set can nominate. A candidate must still pass local
 biome, height and generation checks. Structure selection, start creation,
 piece layout, terrain influence and references belong to later stages.
 
+The [shared grid](../../crates/crabgen-worldgen/src/placement.rs) validates
+spacing, separation and salt at construction. It performs floor division
+at negative coordinates and consumes X draws before Z. The 26.4 provider
+loads the settings and applies its frequency and exclusion rules. The
+[26.3 trial chamber control](structures-26.3.md) separately checks that
+seed 12345 selects (1022, 1029) in the cell containing (1024, 1024).
+A grid match alone cannot establish that the start generates.
+
 ## Querying placement
 
 Build `Placements::overworld(&data)` once from a verified

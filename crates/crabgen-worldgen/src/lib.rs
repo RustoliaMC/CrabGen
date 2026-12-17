@@ -16,6 +16,7 @@ pub mod density;
 pub mod extensions;
 pub mod heightmaps;
 pub mod material;
+pub mod placement;
 pub mod surface;
 pub mod terrain;
 pub mod veins;
