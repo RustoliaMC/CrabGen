@@ -69,7 +69,7 @@ impl Catalog {
                     );
                 }
                 "chest" | "trapped_chest" | "barrel" | "dispenser" | "dropper" | "hopper"
-                | "crafter" => {
+                | "crafter" | "decorated_pot" => {
                     loot.insert(id);
                 }
                 "sulfur_spike" => {

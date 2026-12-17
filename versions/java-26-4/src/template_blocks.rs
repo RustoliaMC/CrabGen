@@ -1,9 +1,9 @@
 //! Ordered Java Edition 26.4 template processing and live placement.
 //!
-//! The first callers are igloos and sulfur spring features. See [`Settings`]
-//! for their distinct palette streams, clipping and liquid rules.
+//! See [`Settings`] for palette streams, clipping, shape and liquid rules.
 
 mod catalog;
+mod jigsaw;
 mod marine;
 mod placement;
 mod shapes;
@@ -24,6 +24,7 @@ use crabgen_nbt::{Compound, Tag, TagType};
 use crabgen_worldgen::random::{
     InvalidBound, LegacyRandom, RandomSource, WorldgenRandom, Xoroshiro, coordinate_seed,
 };
+pub use jigsaw::JigsawReplacement;
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
