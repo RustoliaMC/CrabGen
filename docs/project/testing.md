@@ -8,7 +8,9 @@ biomes](density-26.4.md), [terrain with carving](terrain-26.4.md),
 [block states](../../crates/crabgen-data/BLOCKS.md)
 and [metadata startup and reload](fresh-save.md). None of these checks
 establishes full save parity. For worker-count checks, see the
-[terrain benchmark and opt-in tests](scheduler.md#terrain-benchmark).
+[terrain benchmark and opt-in tests](scheduler.md#terrain-benchmark). Use the
+[isolated terrain checkpoint](proto.md) to test stock continuation and
+restart at the boundary before decoration.
 
 For structure diagnostics, compare [random spread placement](placement.md),
 [stronghold positions](rings.md) and [density adjustments](beardifier.md)

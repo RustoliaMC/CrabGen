@@ -14,7 +14,7 @@ Rust-generated worlds or measured end-to-end generation rates yet.
 
 | ID | Capability | Status | Milestones | Evidence needed to close |
 |---|---|---|---|---|
-| W1 | Create a complete vanilla save | Partial | P04, P11 | [Fresh metadata](fresh-save.md) survived stock save and restart for two seeds. Verify finished chunks, neighboring generation and destination safety. |
+| W1 | Create a complete vanilla save | Partial | P04, P11 | [Fresh metadata](fresh-save.md) survived stock restart for two seeds. Vanilla retained and finished [nine Rust terrain checkpoints](proto.md) with structures disabled. Verify independently finished chunks, neighboring generation and destination safety. |
 | W2 | Numeric, text and random seeds | Partial | P01, P08 | [Seed tests](../../src/seed.rs) and [CLI replay](../../tests/planning.rs) cover numeric limits, zero, Unicode and random selection. Persist resolved seeds with jobs and verify restart. |
 | W3 | Three dimensions and four Overworld presets | Partial | P01, P08–P11 | [Plan settings](../../src/profile.rs) recognize these inputs. Verify generation, independent dimension sizes, spawn and portals across vanilla reloads. |
 | W4 | Standard world creation settings | Partial | P04, P11 | [Fresh metadata](fresh-save.md) preserves explicit spawn, name and structures. Change each setting, check observable effects and reject conflicting combinations. |

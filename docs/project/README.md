@@ -31,7 +31,7 @@ offline on **Windows and Linux x86-64**. Server-specific exports are
 | Comparing local fluid pockets and solid material rules | [Aquifers](aquifers.md) and [ore veins](veins.md) |
 | Generating in-memory terrain and computing heights | [Terrain pass](terrain-26.4.md) and [heightmaps](heightmaps.md) |
 | Choosing structure candidates and applying selected terrain adjustments | [Structure sets](placement.md), [start eligibility](starts.md), [stronghold rings](rings.md) and [density adjustments](beardifier.md) |
-| Encoding partial section fields and postprocessing requests | [Terrain records](terrain-records.md) |
+| Encoding partial section fields and postprocessing requests | [Terrain records](terrain-records.md) and [stock checkpoint continuation](proto.md) |
 | Diagnosing pieces and planning decoration steps | [Structure inputs](structure-inputs.md) and [decoration order](decoration.md) |
 | Creating a new world's settings | [Fresh metadata](fresh-save.md) |
 | Multiple worlds, command workflows, recovery and local IPC | [Job management](job-management.md) |

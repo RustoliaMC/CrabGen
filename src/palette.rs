@@ -330,7 +330,7 @@ fn unpack(words: &[i64], bits: u32) -> Result<Vec<u16>, Error> {
     Ok(indices)
 }
 
-fn pack(indices: &[u16], bits: u32) -> Vec<i64> {
+pub(crate) fn pack(indices: &[u16], bits: u32) -> Vec<i64> {
     let per_word = 64 / bits as usize;
     indices
         .chunks(per_word)
