@@ -92,8 +92,8 @@ cargo test --locked --release -p crabgen-java-26-4 --lib aquifer -- --include-ig
 
 The [Rust comparison](../../versions/java-26-4/tests/volume.rs) matched
 every density bit pattern, substance and flag in both sets on Windows
-x86-64 in release mode. Two chunks occur in both sets, giving 54 distinct
-seed and chunk combinations and 5,308,416 distinct block positions.
+x86-64 in release mode. Three chunks occur in both sets, giving 53 distinct
+seed and chunk combinations and 5,210,112 distinct block positions.
 
 | Set | Blocks | Air | Solid | Water | Lava | Updates | Solids at nonpositive density |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |

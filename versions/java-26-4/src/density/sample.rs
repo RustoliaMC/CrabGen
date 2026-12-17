@@ -63,7 +63,7 @@ impl<'a> Sampler<'a> {
         self.graph.names.get(name).map(|&id| self.eval(id, at))
     }
 
-    fn eval(&self, id: Id, at: Position) -> f32 {
+    pub(crate) fn eval(&self, id: Id, at: Position) -> f32 {
         let slot = &self.memo[id.0];
         if let Some((point, value)) = slot.get()
             && point == at

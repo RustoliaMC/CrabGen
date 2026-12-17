@@ -28,6 +28,7 @@ offline on **Windows and Linux x86-64**. Server-specific exports are
 | Preparing a local registry and climate cache | [Version data](version-data.md) |
 | Checking density values and saved biome IDs | [26.4 terrain tests](density-26.4.md) |
 | Comparing local fluid pockets and solid material rules | [Aquifers](aquifers.md) and [ore veins](veins.md) |
+| Generating in-memory terrain and computing heights | [Terrain pass](terrain-26.4.md) and [heightmaps](heightmaps.md) |
 | Creating a new world's settings | [Fresh metadata](fresh-save.md) |
 | Multiple worlds, command workflows, recovery and local IPC | [Job management](job-management.md) |
 | Parallel generation inside one world and dimension | [Single-world scheduling](generation-pipeline.md#parallel-generation-within-one-world) |
@@ -48,7 +49,7 @@ offline on **Windows and Linux x86-64**. Server-specific exports are
 | [Anvil](../../crates/crabgen-anvil/README.md) | Validate region files, read chunk payloads and create fresh regions. |
 | [World generation primitives](../../crates/crabgen-worldgen/README.md) | Reproduce Java random streams, positional seed derivation and [noise samplers](../../crates/crabgen-worldgen/NOISE.md) with numeric reference tests. |
 | [Version data](../../crates/crabgen-data/README.md) | Verify and load the pinned offline inputs and resolve [block states](../../crates/crabgen-data/BLOCKS.md). |
-| [26.4 provider](../../versions/java-26-4/src/lib.rs) | Evaluate a seeded density graph and compute per-block biomes for fresh normal Overworld sections. |
+| [26.4 provider](../../versions/java-26-4/src/lib.rs) | Generate normal Overworld biome volumes and pre-decoration terrain with cave and canyon carving in an empty structure context. |
 | [Climate lookup](../../crates/crabgen-worldgen/CLIMATE.md) | Select a parameter row from six sampled climate values, including order-sensitive ties. |
 | [Vanilla controller](../../test/vanilla/vanilla.py) | Drive fresh stock servers from the console in normal or frozen mode. |
 | [Save comparator](../../test/vanilla/compare.py) | Decode and compare the saved data for the requested coordinates across vanilla trials. |

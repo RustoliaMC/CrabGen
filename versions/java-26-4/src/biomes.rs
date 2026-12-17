@@ -92,6 +92,13 @@ impl Biomes {
         self.names.get(usize::from(id.0)).map(String::as_str)
     }
 
+    /// Resolve a namespaced biome key when preparing this provider's rules.
+    #[must_use]
+    pub fn id(&self, name: &str) -> Option<BiomeId> {
+        let index = self.names.iter().position(|n| n == name)?;
+        Some(BiomeId(u16::try_from(index).ok()?))
+    }
+
     /// Create a separate bounded cache for each worker.
     #[must_use]
     pub fn sampler(&self) -> BiomeSampler<'_> {

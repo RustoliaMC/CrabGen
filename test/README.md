@@ -9,6 +9,9 @@ and their evidence.
 | [vanilla/vanilla.py](vanilla/vanilla.py) | Python controller for the stock 26.4 server | Yes |
 | [DensityVectors.java](vanilla/DensityVectors.md) and [AquiferVectors.java](vanilla/AquiferVectors.java) | Java reference probes for [density and biome checks](../docs/project/density-26.4.md) | Yes |
 | [VeinVectors.java](vanilla/VeinVectors.java) | Isolated copper and iron [material rule comparisons](../docs/project/veins.md) | Yes |
+| [TerrainVectors.java](vanilla/TerrainVectors.java), [CarverVectors.java](vanilla/CarverVectors.java) | [Pre-decoration block IDs and update flags](../docs/project/terrain-26.4.md), [carving masks](../docs/project/carvers.md) | Yes |
+| [SurfaceVectors.java](vanilla/SurfaceVectors.java), [ExtensionVectors.java](vanilla/ExtensionVectors.java) | [Surface sampling](../docs/project/surface.md) and [badlands and frozen oceans](../docs/project/extensions.md) | Yes |
+| [HeightmapVectors.java](vanilla/HeightmapVectors.java) | [Heightmap and fluid predicates](../docs/project/heightmaps.md) | Yes |
 | [vanilla/compare.py](vanilla/compare.py) | Anvil save comparator | Yes |
 | [vanilla/check_roundtrip.py](vanilla/check_roundtrip.py) and [tests](vanilla/test_roundtrip.py) | Check a selected Rust copy against the original records | Yes |
 | [vanilla/prepare_data.py](vanilla/prepare_data.py) and [tests](vanilla/test_prepare_data.py) | Build and verify the [private vanilla data cache](../docs/project/version-data.md) | Yes |
