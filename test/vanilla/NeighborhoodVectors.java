@@ -1,5 +1,5 @@
 // Java 26.4 integration probe. See docs/project/neighborhood.md.
-// Generate overlapping ore, disk and spring slots in carved terrain with structures off.
+// Generate overlapping selected feature slots in carved terrain with structures off.
 import java.io.BufferedOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
@@ -21,6 +21,7 @@ import net.minecraft.server.Bootstrap;
 import net.minecraft.util.context.ContextMap;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.LevelHeightAccessor;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.FeatureSorter;
@@ -40,6 +41,7 @@ import net.minecraft.world.level.levelgen.XoroshiroRandomSource;
 import net.minecraft.world.level.levelgen.densityfunction.DensityVolume;
 import net.minecraft.world.level.levelgen.feature.DiskFeature;
 import net.minecraft.world.level.levelgen.feature.SpringFeature;
+import net.minecraft.world.level.levelgen.feature.SnowAndFreezeFeature;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.ticks.ScheduledTick;
@@ -52,12 +54,13 @@ class NeighborhoodVectors {
     private final NoiseBasedChunkGenerator generator;
     private final long seed;
     private final WorldGenLevel level;
-    private final boolean deposits;
+    private enum Pass { ORES, DEPOSITS, FREEZE }
+    private final Pass pass;
     private long order;
 
-    NeighborhoodVectors(RegistryAccess.Frozen registry, long seed, int cx, int cz, boolean deposits) throws Exception {
+    NeighborhoodVectors(RegistryAccess.Frozen registry, long seed, int cx, int cz, Pass pass) throws Exception {
         this.seed = seed;
-        this.deposits = deposits;
+        this.pass = pass;
         var preset = registry.lookupOrThrow(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST)
                 .getOrThrow(MultiNoiseBiomeSourceParameterLists.OVERWORLD);
         var profile = registry.lookupOrThrow(Registries.NOISE_SETTINGS).getOrThrow(NoiseGeneratorSettings.OVERWORLD);
@@ -83,6 +86,12 @@ class NeighborhoodVectors {
         level = (WorldGenLevel) Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class<?>[]{WorldGenLevel.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "getMinY" -> -64;
+                    case "getSeaLevel" -> 63;
+                    case "getBrightness" -> {
+                        if (args[0] != LightLayer.BLOCK) throw new AssertionError(args[0]);
+                        yield 0;
+                    }
+                    case "getBlockEntity" -> null;
                     case "getHeight" -> args == null ? 384 : getHeight((Heightmap.Types)args[0],
                             (int)args[1], (int)args[2]);
                     case "getChunk" -> args[0] instanceof BlockPos pos ? at(pos) : chunk((int)args[0], (int)args[1]);
@@ -146,7 +155,8 @@ class NeighborhoodVectors {
                 var feature = slot.feature().value();
                 boolean ore = feature instanceof OreFeature || feature instanceof ScatteredOreFeature;
                 boolean extra = feature instanceof DiskFeature || feature instanceof SpringFeature;
-                if (!ore && !(deposits && extra)) continue;
+                boolean frost = feature instanceof SnowAndFreezeFeature;
+                if (!ore && !(pass != Pass.ORES && extra) && !(pass == Pass.FREEZE && frost)) continue;
                 if (biomes.stream().noneMatch(b -> b.value().getGenerationSettings().hasFeature(slot))) continue;
                 int index = group.indexMapping().applyAsInt(slot);
                 random.setFeatureSeed(decoration, index, step);
@@ -181,7 +191,7 @@ class NeighborhoodVectors {
                         for (int dx = 0; dx < 16; ++dx) out.writeShort(chunk.getHeight(kind, dx, dz) + 1);
                     }
                 }
-                if (deposits) dumpPending(out, chunk);
+                if (pass != Pass.ORES) dumpPending(out, chunk);
             }
         }
     }
@@ -206,22 +216,32 @@ class NeighborhoodVectors {
     }
 
     public static void main(String[] args) throws Exception {
-        boolean deposits = args.length == 2 && "--deposits".equals(args[1]);
-        if (!deposits && args.length != 1) throw new IllegalArgumentException("Expected new file [--deposits]");
+        if (args.length < 1 || args.length > 2) {
+            throw new IllegalArgumentException("Expected new file [--deposits|--freeze]");
+        }
+        var pass = args.length == 1 ? Pass.ORES : switch (args[1]) {
+            case "--deposits" -> Pass.DEPOSITS;
+            case "--freeze" -> Pass.FREEZE;
+            default -> throw new IllegalArgumentException(args[1]);
+        };
         SharedConstants.tryDetectVersion();
         if (!"26.4".equals(SharedConstants.getCurrentVersion().id())) throw new AssertionError("Wrong version");
         Bootstrap.bootStrap();
         var registry = DecorationVectors.loadRegistries();
         try (var out = new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(
                 Path.of(args[0]), StandardOpenOption.CREATE_NEW)))) {
-            for (long[] point : new long[][] {
+            var points = new java.util.ArrayList<>(List.of(new long[][] {
                     {12345L, 1023, 1023}, {0L, -1, -1}, {12345L, 4449, 7185}, {-1L, 0, -1}
-            }) {
+            }));
+            if (pass == Pass.FREEZE) points.addAll(List.of(new long[][] {
+                    {172L, 7, -8}, {12345L, 534, 1638}, {12345L, 1693, 3635}, {12345L, -8972, 1849}
+            }));
+            for (long[] point : points) {
                 int cx = (int)point[1], cz = (int)point[2];
                 out.writeLong(point[0]);
                 out.writeInt(cx);
                 out.writeInt(cz);
-                var region = new NeighborhoodVectors(registry, point[0], cx, cz, deposits);
+                var region = new NeighborhoodVectors(registry, point[0], cx, cz, pass);
                 for (int z = cz; z <= cz + 1; ++z) {
                     for (int x = cx; x <= cx + 1; ++x) region.decorate(out, x, z);
                 }

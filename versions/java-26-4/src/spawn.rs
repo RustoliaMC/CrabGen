@@ -15,6 +15,7 @@ use crabgen_data::{
     blocks::{BlockRegistry, StateId},
 };
 use support::Floor;
+pub(crate) use support::full_top;
 
 /// Failure to resolve climate inputs, block predicates or a live volume.
 #[derive(Debug, thiserror::Error)]

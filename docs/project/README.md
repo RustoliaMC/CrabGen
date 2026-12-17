@@ -34,7 +34,7 @@ offline on **Windows and Linux x86-64**. Server-specific exports are
 | Encoding partial section fields and postprocessing requests | [Terrain records](terrain-records.md) and [stock checkpoint continuation](proto.md) |
 | Diagnosing pieces and planning decoration steps | [Structure inputs](structure-inputs.md), [template transforms](templates.md), [pieces and references](pieces.md), [mineshaft networks](mineshafts.md) and [decoration order and filters](decoration.md) |
 | Computing initial sky and block light | [Overworld lighting](light.md) |
-| Applying configured underground features | [Ore placement](ores.md), [disks and springs](deposits.md), [live neighborhoods](neighborhood.md) and [postprocessing](postprocess.md) |
+| Applying configured features | [Ore placement](ores.md), [disks and springs](deposits.md), [ice and snow](freeze.md), [live neighborhoods](neighborhood.md) and [postprocessing](postprocess.md) |
 | Creating a new world's settings | [Fresh metadata](fresh-save.md) and [initial spawn](spawn.md) |
 | Multiple worlds, command workflows, recovery and local IPC | [Job management](job-management.md) |
 | Parallel generation inside one world and dimension | [Shared CPU pool](scheduler.md), [traversal](traversal.md) and [single-world scheduling](generation-pipeline.md#parallel-generation-within-one-world) |
