@@ -9,6 +9,11 @@ fn no_implicit_seed_or_partial_coordinate_pair() {
         &["--random-seed", "--seed", "1"],
         &["--seed", "2", "--seed", "3"],
         &["--seed", "2", "--threads", "0"],
+        &["--seed", "2", "--nether", "128", "0"],
+        &["--seed", "2", "--end", "128"],
+        &[
+            "--seed", "2", "--nether", "32", "-16", "16", "--nether", "64", "0", "0",
+        ],
     ] {
         let output = Command::new(env!("CARGO_BIN_EXE_crabgen"))
             .args(["create", "unused", "32", "--data", "missing"])
@@ -37,6 +42,14 @@ fn refuses_existing_destination_and_reports_resolved_seed() {
             "-9223372036854775808",
             "--data",
             "missing",
+            "--nether",
+            "32",
+            "-12",
+            "12",
+            "--end",
+            "64",
+            "0",
+            "-2048",
             "--no-structures",
             "--spawn-at-center",
         ])

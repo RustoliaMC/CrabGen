@@ -1,4 +1,4 @@
-//! Experimental fresh-save creation for bounded Overworld squares.
+//! Experimental fresh-save creation for bounded dimension squares.
 //!
 //! Generate and verify in a private staging directory. Reserve only new
 //! destinations, then expose the primary level metadata last. Never attempt
@@ -9,10 +9,11 @@ mod storage;
 mod tests;
 
 use crate::{
+    ChunkPlan,
     action::Square,
     benchmark,
     decorated::{self, Phase, SpawnSearch, Trial},
-    profile::{Preset, WorldSettings},
+    profile::{Dimension, Preset, WorldSettings},
     save::{self, Coverage, fresh},
 };
 use crabgen_data::DataPack;
@@ -41,8 +42,12 @@ pub struct Request {
     pub structures: bool,
     /// True to start spawn search in the center chunk instead of using climate.
     pub spawn_at_center: bool,
-    /// Square intersecting at most 32 chunks per axis.
+    /// Overworld square, intersecting at most 32 chunks per axis.
     pub area: Square,
+    /// Optional independent square in Nether block coordinates.
+    pub nether: Option<Square>,
+    /// Optional independent square in End block coordinates.
+    pub end: Option<Square>,
     /// Maximum worker count for parallel phases.
     pub threads: NonZeroUsize,
 }
@@ -53,7 +58,7 @@ pub enum Progress {
     /// Reserve the destination, record the seed and verify offline inputs.
     Setup,
     /// Compute the world in memory.
-    Generating(Phase),
+    Generating(Dimension, Phase),
     /// Write fresh region files and metadata.
     Writing,
     /// Read staged files back and verify coverage.
@@ -64,21 +69,47 @@ pub enum Progress {
 
 impl fmt::Display for Progress {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Self::Generating(dimension, _) = self {
+            write!(f, "{} · ", dimension.label())?;
+        }
         let text = match self {
             Self::Setup => "Checking destination and inputs",
-            Self::Generating(Phase::Prepare) => "Preparing world data and structures",
-            Self::Generating(Phase::Terrain) => "Generating terrain",
-            Self::Generating(Phase::Decoration { done, total }) => {
+            Self::Generating(_, Phase::Prepare) => "Preparing world data and structures",
+            Self::Generating(_, Phase::Terrain) => "Generating terrain",
+            Self::Generating(_, Phase::Decoration { done, total }) => {
                 return write!(f, "Decorating row {} of {total}", done + 1);
             }
-            Self::Generating(Phase::Lighting) => "Selecting spawn, lighting and populating",
-            Self::Generating(Phase::Neighbors) => "Encoding neighboring chunks",
+            Self::Generating(Dimension::Overworld, Phase::Lighting) => {
+                "Selecting spawn, lighting and populating"
+            }
+            Self::Generating(_, Phase::Lighting) => "Lighting and encoding",
+            Self::Generating(_, Phase::Neighbors) => "Encoding neighboring chunks",
             Self::Writing => "Writing staged files",
             Self::Verifying => "Verifying saved records",
             Self::Publishing => "Publishing world",
         };
         f.write_str(text)
     }
+}
+
+/// Readback of an additional requested dimension.
+#[derive(Debug, Clone)]
+pub struct DimensionReport {
+    /// Store that was verified.
+    pub dimension: Dimension,
+    /// Actual dimension-local selection.
+    pub area: Square,
+    /// Verified full target records.
+    pub coverage: Coverage,
+    /// Generated partial records outside the target.
+    pub neighbors: usize,
+}
+
+struct Generated {
+    dimension: Dimension,
+    area: Square,
+    plan: ChunkPlan,
+    report: decorated::Report,
 }
 
 /// A verified, published fresh save.
@@ -94,6 +125,8 @@ pub struct Report {
     pub coverage: Coverage,
     /// Additional partial terrain records.
     pub neighbors: usize,
+    /// Additional selections in Nether, End order.
+    pub additional: Vec<DimensionReport>,
     /// Actual CPU limit.
     pub threads: usize,
     /// Time including preparation and readback.
@@ -174,6 +207,9 @@ impl Request {
             structures: self.structures,
         };
         trial.validate_bounds()?;
+        for (_, square) in self.additional() {
+            decorated::validate_grid(&square.plan()?)?;
+        }
         let settings = WorldSettings {
             preset: self.preset,
             structures: self.structures,
@@ -183,6 +219,12 @@ impl Request {
             return Err(fresh::Error::InvalidName.into());
         }
         Ok((trial, settings))
+    }
+
+    fn additional(&self) -> impl Iterator<Item = (Dimension, Square)> {
+        [(Dimension::Nether, self.nether), (Dimension::End, self.end)]
+            .into_iter()
+            .filter_map(|(dim, area)| area.map(|a| (dim, a)))
     }
 
     /// Create a new world, verifying all records before publishing `level.dat`.
@@ -218,20 +260,53 @@ impl Request {
                 SpawnSearch::Climate
             };
             let result = trial.with_spawn(&data, &mut pool, stop, search, |p| {
-                notify(Progress::Generating(p));
+                notify(Progress::Generating(Dimension::Overworld, p));
             });
             let (generated, spawn) = match result {
                 Err(decorated::Error::Cancelled) => return Err(Error::Cancelled),
                 result => result?,
             };
             let metadata = fresh::metadata(settings, &self.name, spawn.block)?;
-            let coverage = self.save(stage, &trial, &generated, &metadata, stop, &mut notify)?;
+            let mut output = vec![Generated {
+                dimension: Dimension::Overworld,
+                area: self.area,
+                plan: trial.plan.clone(),
+                report: generated,
+            }];
+            for (dimension, area) in self.additional() {
+                let plan = area.plan()?;
+                let report = match decorated::generate_dimension(
+                    &data,
+                    settings,
+                    dimension,
+                    &plan,
+                    &mut pool,
+                    stop,
+                    |phase| notify(Progress::Generating(dimension, phase)),
+                ) {
+                    Err(decorated::Error::Cancelled) => return Err(Error::Cancelled),
+                    other => other?,
+                };
+                output.push(Generated {
+                    dimension,
+                    area,
+                    plan,
+                    report,
+                });
+            }
+            let mut reports = self
+                .save(stage, &output, &metadata, stop, &mut notify)?
+                .into_iter();
+            let overworld = reports
+                .next()
+                .ok_or(decorated::Error::Incomplete("Overworld readback"))?;
             Ok(Report {
                 world: self.world.clone(),
                 settings,
                 spawn: spawn.block,
-                coverage,
-                neighbors: generated.support.len(),
+                coverage: overworld.coverage,
+                neighbors: overworld.neighbors,
+                additional: reports.collect(),
                 threads,
                 elapsed: start.elapsed(),
             })
@@ -241,22 +316,41 @@ impl Request {
     fn save(
         &self,
         stage: &Path,
-        trial: &Trial,
-        generated: &decorated::Report,
+        generated: &[Generated],
         metadata: &save::Metadata,
         stop: &Cancellation,
         notify: &mut impl FnMut(Progress),
-    ) -> Result<Coverage, Error> {
+    ) -> Result<Vec<DimensionReport>, Error> {
         notify(Progress::Writing);
         check(stop)?;
-        let mut files = storage::write(stage, generated, metadata, stop)?;
+        let mut files = storage::write(
+            stage,
+            generated.iter().map(|item| (item.dimension, &item.report)),
+            metadata,
+            stop,
+        )?;
         notify(Progress::Verifying);
         files.compare(stage, stop)?;
-        let coverage = save::visit_records(stage, metadata.settings, &trial.plan, |_| check(stop))?;
+        let mut reports = Vec::new();
+        for item in generated {
+            let coverage = save::visit_dimension(
+                stage,
+                metadata.settings,
+                item.dimension,
+                &item.plan,
+                |_| check(stop),
+            )?;
+            reports.push(DimensionReport {
+                dimension: item.dimension,
+                area: item.area,
+                coverage,
+                neighbors: item.report.support.len(),
+            });
+        }
         notify(Progress::Publishing);
         check(stop)?;
         files.publish(stage, &self.world)?;
-        Ok(coverage)
+        Ok(reports)
     }
 }
 
@@ -277,10 +371,20 @@ impl fmt::Display for Report {
             "{} full chunks verified    {} supporting chunks",
             self.coverage.terrain, self.neighbors
         )?;
+        for report in &self.additional {
+            writeln!(
+                f,
+                "{}    {} full chunks verified    {} supporting chunks",
+                report.dimension.label(),
+                report.coverage.terrain,
+                report.neighbors
+            )?;
+        }
         write!(
             f,
-            "{} workers    {:.3} s",
+            "{} worker{}    {:.3} s",
             self.threads,
+            if self.threads == 1 { "" } else { "s" },
             self.elapsed.as_secs_f64()
         )?;
         Ok(())

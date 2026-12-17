@@ -95,6 +95,33 @@ def compare_entities(totals, a, b):
             totals["unequal"] += 1
 
 
+def compare_residents(totals, a, b):
+    """Diagnose unambiguous matches without weakening the full list comparison."""
+    def grouped(entries, side):
+        result = {}
+        for entry in entries:
+            fields = dict(entry)
+            kind = str(fields["id"][1])
+            result.setdefault((kind, fields["Pos"]), []).append(fields)
+            totals[f"{kind} {side}"] += 1
+        return result
+
+    left, right = grouped(a, "generated"), grouped(b, "reference")
+    for at in left.keys() | right.keys():
+        kind, _ = at
+        before, after = left.get(at, []), right.get(at, [])
+        if not before or not after:
+            totals[f"{kind} generated only"] += len(before)
+            totals[f"{kind} reference only"] += len(after)
+        elif len(before) != 1 or len(after) != 1:
+            totals[f"{kind} ambiguous positions"] += 1
+        else:
+            totals[f"{kind} pairs"] += 1
+            for name in before[0].keys() | after[0].keys():
+                if before[0].get(name) != after[0].get(name):
+                    totals[f"{kind} differing {name}"] += 1
+
+
 def planned_area(plan, seed, preset="normal"):
     require(plan.get("preset", "normal") == preset, "Wrong vanilla preset")
     require(plan["version"] == "26.4" and plan["sha256"] == SHA256
@@ -115,7 +142,7 @@ def difference(world, reference, first, report, area=None, dimension="overworld"
     require(profile(world) == profile(reference), "Generation settings differ")
     fields, transitions, coordinates = Counter(), Counter(), {}
     totals = Counter()
-    entities = Counter()
+    entities, residents = Counter(), Counter()
     examples = []
     for z in range(north, south + 1):
         for x in range(west, east + 1):
@@ -123,6 +150,7 @@ def difference(world, reference, first, report, area=None, dimension="overworld"
             left, a = compare.chunk(world, (x, z), 5136, ids, dimension)
             right, b = compare.chunk(reference, (x, z), 5136, ids, dimension)
             compare_entities(entities, a["block_entities"], b["block_entities"])
+            compare_residents(residents, a["entities_raw"], b["entities_raw"])
             changed = [k for k in a.keys() | b.keys() if a.get(k) != b.get(k)]
             for name, values, target in zip(("blocks", "biomes"), left, right, strict=True):
                 diff = np.flatnonzero(values != target)
@@ -142,7 +170,7 @@ def difference(world, reference, first, report, area=None, dimension="overworld"
     result = dict(first=first, area=area, dimension=dimension, chunks=count,
                   cells=count * layout.volume, blocks=totals["blocks"],
                   biomes=totals["biomes"], different_chunks=fields, transitions=transitions,
-                  examples=examples, coordinates=coordinates, block_entities=entities)
+                  examples=examples, coordinates=coordinates, block_entities=entities, residents=residents)
     with report.open("x", encoding="utf8") as out:
         json.dump(result, out, indent=2, sort_keys=True)
     print("Comparison", report, totals, fields, "block entities", entities, flush=True)
@@ -154,14 +182,14 @@ def counter(x, z, area):
     return 987654321 + (x - west) + (z - north) * (east - west + 1)
 
 
-def witness(world, file, area):
+def witness(file, area):
     """Tag each terrain record in the copy to detect silent regeneration."""
     (west, east), (north, south) = area
     rx, rz = map(int, file.stem.split(".")[1:])
     raw = bytearray(8192)
     for z in range(rz * 32, (rz+1) * 32):
         for x in range(rx * 32, (rx+1) * 32):
-            chunk = compare.read(world / DIM / "region", x, z)
+            chunk = compare.read(file.parent, x, z)
             if chunk is None:
                 continue
             if west <= x <= east and north <= z <= south:
@@ -190,7 +218,7 @@ def check_log(log):
                               line, re.I), f"Inspect stock log {log}: {line}")
 
 
-def launch(folder, command, seed, area, iteration):
+def launch(folder, command, seed, area, iteration, dimension):
     (_, east), (north, _) = area
     server = Console(folder, command)
     try:
@@ -201,10 +229,10 @@ def launch(folder, command, seed, area, iteration):
         require(int(server.wait(r"Seed: \[?(-?\d+)", 20)[1]) == seed, "Seed fallback")
         before = server.clock()
         for i, batch in enumerate(batches(area)):
-            server.load(i, *batch)
+            server.load(i, *batch, dimension=dimension)
         # Explicitly request a neighbor as well. The first load can already
         # have generated it while satisfying the border dependencies.
-        server.load(4, east + 1, north, east + 1, north)
+        server.load(4, east + 1, north, east + 1, north, dimension=dimension)
         server.send("save-all flush")
         server.wait("Saved the game", 120)
         require(before == server.clock(), "Unexpected gameplay ticks")
@@ -215,20 +243,22 @@ def launch(folder, command, seed, area, iteration):
     check_log(log)
 
 
-def trial(source, folder, area, args):
+def trial(source, folder, area, args, dimension):
+    selected = DIMENSIONS[dimension].directory / "region"
     (west, east), (north, south) = area
     spawn = compare.canonical(nbtlib.load(source / "level.dat")["Data"]["spawn"])
     require(hashlib.sha256(args.jar.read_bytes()).hexdigest() == SHA256, "Wrong 26.4 JAR")
     world = folder / "world"
     command = [args.java, "-XX:ActiveProcessorCount=3", "-Xmx3G", "-jar", args.jar.resolve(), "nogui"]
     files = [source/"level.dat", source/GENERATION]
-    for store in ("region", "poi", "entities"):
-        files.extend((source/DIM/store).glob("r.*.mca"))
+    for layout in DIMENSIONS.values():
+        for store in ("region", "poi", "entities"):
+            files.extend((source / layout.directory / store).glob("r.*.mca"))
     for file in files:
         require(file.resolve() == file and file.is_file(), f"Expected ordinary file {file}")
         target = world / file.relative_to(source)
         target.parent.mkdir(parents=True, exist_ok=True)
-        body = (witness(source, file, area) if args.witness and file.parent.name == "region"
+        body = (witness(file, area) if args.witness and file.parent == source / selected
                 else file.read_bytes())
         with target.open("xb") as out:
             out.write(body)
@@ -238,20 +268,20 @@ def trial(source, folder, area, args):
         "level-type=minecraft:normal\nlevel-seed=-9999\n")
     for iteration in (1, 2):
         print("Stock trial", folder, iteration, flush=True)
-        launch(folder, command, profile(source)[0], area, iteration)
+        launch(folder, command, profile(source)[0], area, iteration, dimension)
         compare.region.cache_clear()
         require(compare.canonical(nbtlib.load(world / GENERATION)) ==
                 compare.canonical(nbtlib.load(source / GENERATION)), "Generation settings changed")
         require(compare.canonical(nbtlib.load(world / "level.dat")["Data"]["spawn"]) == spawn,
                 "Global spawn changed")
-        compare.chunk(world, (east + 1, north), 5136, {})
+        compare.chunk(world, (east + 1, north), 5136, {}, dimension)
         for z in range(north, south + 1):
             for x in range(west, east + 1):
-                terrain = compare.read(world / DIM / "region", x, z)
+                terrain = compare.read(world / selected, x, z)
                 require(terrain.get("isLightOn") == 1, f"Unlit {x},{z}")
                 if args.witness:
                     require(terrain["InhabitedTime"] == counter(x, z, area), f"Discarded {x},{z}")
-        difference(source, world, None, folder / f"after-{iteration}.json", area)
+        difference(source, world, None, folder / f"after-{iteration}.json", area, dimension)
 
 
 def main():
@@ -292,8 +322,6 @@ def main():
         plan = json.loads((args.offline_plan or args.reload_plan).read_text(encoding="utf8"))
         dimension = plan.get("dimension", "overworld")
         require(dimension in DIMENSIONS, "Unknown dimension")
-        if args.reload_plan and dimension != "overworld":
-            parser.error("Reload requires an Overworld plan")
         seed, _, preset = profile(world)
         area = planned_area(plan, seed, preset)
         first = None
@@ -305,7 +333,7 @@ def main():
     if args.exact:
         require(not result["different_chunks"], "Unexpected repeatability differences")
     if args.accept_eula:
-        trial(world, folder, area or [[first, first + 31]] * 2, args)
+        trial(world, folder, area or [[first, first + 31]] * 2, args, dimension)
 
 
 if __name__ == "__main__":

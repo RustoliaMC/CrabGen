@@ -12,6 +12,8 @@ fn request(root: &Path) -> Request {
         },
         seed: 0,
         preset: Preset::Normal,
+        nether: None,
+        end: None,
         structures: true,
         spawn_at_center: false,
         threads: NonZeroUsize::MIN,
@@ -132,7 +134,7 @@ fn publication_never_replaces_an_existing_level_file() {
         support: vec![],
     };
     let failed = storage::reserve(&world, &trial(), |stage| {
-        let mut files = storage::write(stage, &report, &metadata, &stop)?;
+        let mut files = storage::write(stage, [(Dimension::Overworld, &report)], &metadata, &stop)?;
         files.compare(stage, &stop)?;
         fs::write(world.join(save::LEVEL), b"created after reservation").unwrap();
         files.publish(stage, &world)
@@ -165,7 +167,13 @@ fn supporting_record_is_checked_before_publication() {
             residents: 0,
         }],
     };
-    let mut files = storage::write(root.path(), &report, &metadata, &stop).unwrap();
+    let mut files = storage::write(
+        root.path(),
+        [(Dimension::Overworld, &report)],
+        &metadata,
+        &stop,
+    )
+    .unwrap();
     let path = root.path().join(save::OVERWORLD).join("region/r.-1.0.mca");
     fs::write(path, b"truncated").unwrap();
     assert!(matches!(
@@ -214,4 +222,71 @@ fn superflat_save_uses_plains_in_every_outer_noise_palette() {
         }
     }
     assert_eq!(outer, 36);
+}
+
+#[test]
+fn validate_every_dimension_before_reserving_a_world() {
+    let root = tempfile::tempdir().unwrap();
+    let mut req = request(root.path());
+    // One block off the chunk boundary makes a nominal 512 span 33 chunks.
+    req.nether = Some(Square {
+        side: 512,
+        center: [-1, 0],
+    });
+    req.end = Some(Square {
+        side: 128,
+        center: [0, -1280],
+    });
+    for _ in 0..2 {
+        assert!(matches!(
+            req.run(&Cancellation::default(), |_| panic!()),
+            Err(Error::Generation(decorated::Error::Bounds))
+        ));
+        assert!(!req.world.exists());
+        std::mem::swap(&mut req.nether, &mut req.end);
+    }
+}
+
+#[test]
+#[ignore = "requires the verified 26.4 cache with reports"]
+fn every_store_must_be_ready_before_publishing_a_three_dimension_world() {
+    let root = tempfile::tempdir().unwrap();
+    let mut req = request(root.path());
+    req.data = std::env::var_os("CRABGEN_DATA").unwrap().into();
+    req.nether = Some(Square {
+        side: 32,
+        center: [-64, 16],
+    });
+    req.end = Some(Square {
+        side: 48,
+        center: [0, 0],
+    });
+    req.threads = NonZeroUsize::new(2).unwrap();
+    let cancel = Cancellation::default();
+    let result = req.run(&cancel, |phase| {
+        assert!(!req.world.join(save::LEVEL).exists());
+        if phase == Progress::Generating(Dimension::End, Phase::Terrain) {
+            cancel.cancel();
+        }
+    });
+    assert!(matches!(result, Err(Error::Cancelled)), "{result:?}");
+    assert!(!req.world.exists());
+    let report = req.run(&Cancellation::default(), |_| ()).unwrap();
+    assert_eq!(report.coverage.terrain, 16);
+    assert_eq!(report.additional.len(), 2);
+    for ((dim, area), item) in req.additional().zip(report.additional) {
+        assert_eq!(item.dimension, dim);
+        assert_eq!(item.area, area);
+        let plan = area.plan().unwrap();
+        assert_eq!(item.coverage.terrain, plan.chunk_count());
+        assert_eq!(
+            item.neighbors,
+            if dim == Dimension::Nether { 60 } else { 84 }
+        );
+        let read = save::visit_dimension(&req.world, report.settings, dim, &plan, |_| {
+            Ok::<_, save::SaveError>(())
+        })
+        .unwrap();
+        assert_eq!(read, item.coverage);
+    }
 }

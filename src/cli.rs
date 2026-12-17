@@ -26,7 +26,7 @@ enum Command {
     /// Count chunks intersecting a square. No files are written.
     #[command(after_help = "Example: crabgen plan 512 16384 16384 --seed 12345")]
     Plan(PlanArgs),
-    /// Create an experimental 26.4 Overworld. New directory only.
+    /// Create an experimental Java 26.4 save. New directory only.
     #[command(
         after_help = "Partial vanilla parity. Maximum 32 chunks per axis including intersecting edges.\nThe parent must exist on a local filesystem with hard links. Unsupported placements abort.\nExample: crabgen create my-world 512 --data test/runs/data-dev/26.4 --seed 0 --threads 4"
     )]
@@ -36,7 +36,7 @@ enum Command {
         after_help = "Excludes structures, decoration, lighting, entities and saving.\nExample: crabgen benchmark 512 16384 16384 --seed 12345 --data test/runs/data-dev/26.4 --threads 4"
     )]
     Benchmark(BenchmarkArgs),
-    /// Read the metadata of a stopped vanilla 26.4 Overworld.
+    /// Read the metadata of a stopped vanilla 26.4 save.
     Inspect {
         /// Directory containing level.dat.
         world: PathBuf,
@@ -115,6 +115,24 @@ struct CreateArgs {
     /// Disable structure generation.
     #[arg(long)]
     no_structures: bool,
+    /// Also generate a Nether square using Nether block coordinates.
+    #[arg(
+        long,
+        value_names = ["SIDE", "X", "Z"],
+        num_args = 3,
+        allow_negative_numbers = true,
+        action = clap::ArgAction::Set
+    )]
+    nether: Option<Vec<i32>>,
+    /// Also generate an End square using End block coordinates.
+    #[arg(
+        long,
+        value_names = ["SIDE", "X", "Z"],
+        num_args = 3,
+        allow_negative_numbers = true,
+        action = clap::ArgAction::Set
+    )]
+    end: Option<Vec<i32>>,
     /// Start spawn search in the center chunk instead of at the vanilla climate origin.
     #[arg(long)]
     spawn_at_center: bool,
@@ -203,6 +221,17 @@ impl PlanArgs {
     }
 }
 
+fn additional(values: Option<&[i32]>) -> Result<Option<action::Square>, &'static str> {
+    match values {
+        None => Ok(None),
+        Some(&[side, x, z]) if side > 0 => Ok(Some(action::Square {
+            side: side.cast_unsigned(),
+            center: [x, z],
+        })),
+        _ => Err("Use a positive side and center X and Z for each additional dimension"),
+    }
+}
+
 impl Cli {
     pub(crate) fn request(self) -> Result<Option<Request>, Box<dyn Error>> {
         let Some(command) = self.command else {
@@ -220,6 +249,8 @@ impl Cli {
                     .map_or(SeedInput::Random, SeedInput::parse)
                     .resolve()?,
                 preset: args.preset,
+                nether: additional(args.nether.as_deref())?,
+                end: additional(args.end.as_deref())?,
                 spawn_at_center: args.spawn_at_center,
                 structures: !args.no_structures,
                 data: args.data,

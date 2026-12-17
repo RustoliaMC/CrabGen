@@ -1,6 +1,6 @@
 //! Exclusive reservation, bounded region assembly and publication of fresh files.
 
-use super::{Cancellation, Error, Path, PathBuf, Trial, check, decorated, io, save};
+use super::{Cancellation, Dimension, Error, Path, PathBuf, Trial, check, decorated, io, save};
 use crabgen_anvil::{ChunkPos, Compression, Region, RegionWriter};
 use crabgen_nbt::{Limits, encode_gzip};
 use save::Store;
@@ -63,8 +63,9 @@ fn prepare<T>(
     let stage = temp.path();
     let manifest = stage.join("request.txt");
     let request = format!(
-        "26.4\nseed={}\nstructures={}\nx={:?}\nz={:?}\n",
+        "26.4\nseed={}\npreset={}\nstructures={}\nx={:?}\nz={:?}\n",
         trial.seed,
+        trial.preset,
         trial.structures,
         trial.plan.x(),
         trial.plan.z()
@@ -77,6 +78,7 @@ fn prepare<T>(
 
 #[derive(Debug)]
 struct Group<'a> {
+    dimension: Dimension,
     store: Store,
     payloads: Vec<(ChunkPos, &'a [u8])>,
 }
@@ -89,36 +91,41 @@ pub(super) struct Files<'a> {
 
 pub(super) fn write<'a>(
     stage: &Path,
-    report: &'a decorated::Report,
+    reports: impl IntoIterator<Item = (Dimension, &'a decorated::Report)>,
     metadata: &save::Metadata,
     stop: &Cancellation,
 ) -> Result<Files<'a>, Error> {
     let mut groups = BTreeMap::new();
-    let root = Path::new(save::OVERWORLD);
-    for record in report.records.iter().chain(&report.support) {
-        let [x, z] = record.position;
-        let pos = ChunkPos::new(x, z);
-        for (store, data) in [
-            (Store::Terrain, Some(record.terrain.as_slice())),
-            (Store::Entities, record.entities.as_deref()),
-            (Store::Poi, record.points.as_deref()),
-        ] {
-            if let Some(bytes) = data {
-                let path = root.join(store.directory()).join(pos.region().file_name());
-                groups
-                    .entry(path)
-                    .or_insert_with(|| Group {
-                        store,
-                        payloads: Vec::new(),
-                    })
-                    .payloads
-                    .push((pos, bytes));
+    for (dimension, report) in reports {
+        let root = Path::new(dimension.directory());
+        for record in report.records.iter().chain(&report.support) {
+            let [x, z] = record.position;
+            let pos = ChunkPos::new(x, z);
+            for (store, data) in [
+                (Store::Terrain, Some(record.terrain.as_slice())),
+                (Store::Entities, record.entities.as_deref()),
+                (Store::Poi, record.points.as_deref()),
+            ] {
+                if let Some(bytes) = data {
+                    let path = root.join(store.directory()).join(pos.region().file_name());
+                    groups
+                        .entry(path)
+                        .or_insert_with(|| Group {
+                            dimension,
+                            store,
+                            payloads: Vec::new(),
+                        })
+                        .payloads
+                        .push((pos, bytes));
+                }
             }
         }
     }
     for (relative, group) in &groups {
         let path = stage.join(relative);
-        let parent = stage.join(root).join(group.store.directory());
+        let parent = stage
+            .join(group.dimension.directory())
+            .join(group.store.directory());
         fs::create_dir_all(&parent).map_err(at(&parent))?;
         let mut writer = RegionWriter::create(path)?;
         for &(pos, bytes) in &group.payloads {
@@ -171,15 +178,29 @@ impl Files<'_> {
             "data/minecraft",
             "dimensions",
             "dimensions/minecraft",
-            save::OVERWORLD,
         ] {
             let path = world.join(dir);
             fs::create_dir(&path).map_err(at(&path))?;
         }
-        for store in [Store::Terrain, Store::Entities, Store::Poi] {
-            if self.groups.values().any(|group| group.store == store) {
-                let path = world.join(save::OVERWORLD).join(store.directory());
-                fs::create_dir(&path).map_err(at(&path))?;
+        for dimension in [Dimension::Overworld, Dimension::Nether, Dimension::End] {
+            let root = world.join(dimension.directory());
+            if !self
+                .groups
+                .values()
+                .any(|group| group.dimension == dimension)
+            {
+                continue;
+            }
+            fs::create_dir(&root).map_err(at(&root))?;
+            for store in [Store::Terrain, Store::Entities, Store::Poi] {
+                if self
+                    .groups
+                    .values()
+                    .any(|group| group.dimension == dimension && group.store == store)
+                {
+                    let path = root.join(store.directory());
+                    fs::create_dir(&path).map_err(at(&path))?;
+                }
             }
         }
         for path in self.sidecars.iter().chain(self.groups.keys()) {

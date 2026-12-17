@@ -38,6 +38,9 @@ pub enum Error {
     /// A complete block volume is required.
     #[error("expected {VOLUME} final block states, received {0}")]
     Volume(usize),
+    /// A full sixteen-section Nether or End volume is required.
+    #[error("expected 65536 final block states, received {0}")]
+    Volume256(usize),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -183,19 +186,40 @@ impl Rules {
     /// # Errors
     ///
     /// Rejects invalid chunk coordinates, volume sizes and unknown states.
-    pub fn record(
+    pub fn record(&self, chunk: [i32; 2], states: &[StateId]) -> Result<Option<Document>, Error> {
+        if states.len() != VOLUME {
+            return Err(Error::Volume(states.len()));
+        }
+        self.scan(chunk, states, -4)
+    }
+
+    /// Encode fresh Nether or End points, with 16 sections starting at Y 0.
+    ///
+    /// # Errors
+    ///
+    /// Rejects invalid coordinates, incomplete volumes and unknown states.
+    pub fn record_256(
+        &self,
+        chunk: [i32; 2],
+        states: &[StateId],
+    ) -> Result<Option<Document>, Error> {
+        if states.len() != 65_536 {
+            return Err(Error::Volume256(states.len()));
+        }
+        self.scan(chunk, states, 0)
+    }
+
+    fn scan(
         &self,
         chunk @ [cx, cz]: [i32; 2],
         states: &[StateId],
+        first: i32,
     ) -> Result<Option<Document>, Error> {
         if chunk.iter().any(|v| !(-1_875_000..1_875_000).contains(v)) {
             return Err(Error::Chunk(chunk));
         }
-        if states.len() != VOLUME {
-            return Err(Error::Volume(states.len()));
-        }
         let mut sections = Compound::new();
-        for (sy, blocks) in (-4..20).zip(states.as_chunks::<4096>().0) {
+        for (sy, blocks) in (first..).zip(states.as_chunks::<4096>().0) {
             let mut section = Section::default();
             // SectionPos.blocksInside() advances X, then Y, then Z. Hash
             // collisions make this order observable in the final list.

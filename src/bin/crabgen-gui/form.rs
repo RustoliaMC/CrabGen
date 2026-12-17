@@ -92,8 +92,56 @@ impl Seed {
     }
 }
 
+fn parse_square(side: &str, x: &str, z: &str) -> Result<Square, String> {
+    let square = Square {
+        side: side
+            .trim()
+            .parse()
+            .map_err(|_| "Enter a positive whole side length in blocks.")?,
+        center: [
+            x.trim()
+                .parse()
+                .map_err(|_| "Center X must be a whole number.")?,
+            z.trim()
+                .parse()
+                .map_err(|_| "Center Z must be a whole number.")?,
+        ],
+    };
+    square.plan().map_err(|e| e.to_string())?;
+    Ok(square)
+}
+
+#[derive(Debug)]
+pub(super) struct ExtraSquare {
+    pub enabled: bool,
+    pub side: String,
+    pub x: String,
+    pub z: String,
+}
+
+impl Default for ExtraSquare {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            side: "128".into(),
+            x: "0".into(),
+            z: "0".into(),
+        }
+    }
+}
+
+impl ExtraSquare {
+    pub(super) fn selected(&self) -> Result<Option<Square>, String> {
+        self.enabled
+            .then(|| parse_square(&self.side, &self.x, &self.z))
+            .transpose()
+    }
+}
+
 #[derive(Debug)]
 pub(super) struct Creation {
+    pub nether: ExtraSquare,
+    pub end: ExtraSquare,
     pub seed: Seed,
     pub parent: String,
     pub name: String,
@@ -139,6 +187,8 @@ impl Default for Form {
             cache: String::new(),
             world: String::new(),
             creation: Creation {
+                nether: ExtraSquare::default(),
+                end: ExtraSquare::default(),
                 seed: Seed::new("0"),
                 parent: String::new(),
                 name: "CrabGen world".into(),
@@ -154,25 +204,7 @@ impl Default for Form {
 
 impl Form {
     pub(super) fn area(&self) -> Result<Square, String> {
-        let square = Square {
-            side: self
-                .side
-                .trim()
-                .parse()
-                .map_err(|_| "Enter a positive whole side length in blocks.")?,
-            center: [
-                self.x
-                    .trim()
-                    .parse()
-                    .map_err(|_| "Center X must be a whole number.")?,
-                self.z
-                    .trim()
-                    .parse()
-                    .map_err(|_| "Center Z must be a whole number.")?,
-            ],
-        };
-        square.plan().map_err(|e| e.to_string())?;
-        Ok(square)
+        parse_square(&self.side, &self.x, &self.z)
     }
 
     fn world_path(&self) -> Result<PathBuf, String> {
@@ -205,6 +237,16 @@ impl Form {
         }
         let (data, threads) = self.resources()?;
         let request = create::Request {
+            nether: self
+                .creation
+                .nether
+                .selected()
+                .map_err(|e| format!("Nether · {e}"))?,
+            end: self
+                .creation
+                .end
+                .selected()
+                .map_err(|e| format!("End · {e}"))?,
             area,
             seed: self.creation.seed.resolve()?,
             preset: self.preset,

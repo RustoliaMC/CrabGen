@@ -1,9 +1,10 @@
-# Experimental fresh Overworld creation
+# Experimental fresh world creation
 
 The [user workflow](../user-guide/README.md#create-a-test-world) and
 [`create` command](../user-guide/commands.md#create) use the same
 [typed action](../../src/action.rs). [Creation](../../src/create.rs)
-accepts one new Overworld on Java 26.4. It cannot edit, adopt
+accepts one new Java 26.4 world with a required Overworld square and
+optional Nether and End squares. It cannot edit, adopt
 or resume an existing destination.
 
 All four stock Overworld presets use the same typed request. Carry the
@@ -18,7 +19,7 @@ decoration. Its default spawn search begins in chunk (0, 0).
 
 The CLI and egui resolve the seed before submission. The desktop
 remembers a random choice so that rerendering or copying the command
-does not draw a second seed. Validate the square, display name and
+does not draw a second seed. Validate all squares, display name and
 dependency bounds before filesystem work. A 512-block square can touch
 33 chunks on a misaligned axis. Reject anything over 32 per axis until
 a tiled implementation preserves neighbor semantics.
@@ -29,6 +30,19 @@ refuses missing linked structure placements and reports preparation,
 terrain, ordered decoration rows, lighting and neighbor encoding.
 The cache must include reports. World generation requires no server
 or Java process. Preparing the cache currently requires separate tooling.
+
+[Secondary dimension generation](../../src/decorated/secondary.rs) reuses
+the worker pool, handling one dimension at a time in Overworld, Nether,
+End order. All dimensions share the seed and structures switch. The
+Overworld supplies global spawn. Each additional square uses its own
+block coordinates, terrain sampler, biomes, structure slots, feature
+order, lighting rules and height range. The Nether includes fortress
+placement flags, [bastions](bastion.md) with residents and
+[fossils and portals](nether-ruins.md). The [End](end-features.md)
+includes islands, cities, spikes, crystals and initial gateway blocks.
+UUIDs are derived deterministically. Existing regional entity lists are
+never imported. An enabled square gets three partial neighbor rings just
+like the Overworld. Encoded records remain in memory until readback.
 
 ## Storage and cancellation
 
@@ -163,3 +177,56 @@ generation settings and global spawn. Comparing the second launch
 against the original Rust save gave 0, 286, 246 and 1,329 changed
 blocks respectively. Unchanged counters establish retention, without
 proving every block, entity or scheduled update matches fresh vanilla.
+
+## Multi-dimension trials
+
+These Windows x86-64 trials used normal Overworld terrain, two CPU workers,
+structures and climate spawn. The reference requested the extra dimension
+directly with two active processors. Frozen gameplay time did not advance
+during loading. Counts compare the new Rust save before launch to the
+independent stock world. All biome cells matched.
+
+| Dimension | Seed | Overworld side | Side and center in this dimension | Full chunks | Different blocks | Block entities matched by position and payload |
+|---|---:|---:|---|---:|---:|---:|
+| Nether | 12345 | 256 | 128 at (0, 0) | 64 | 580 | 1 of 1 |
+| End | 12345 | 256 | 128 at (0, 0) | 64 | 0 | 0 of 0 |
+| Nether bastion | 12345 | 256 | 128 at (−1536, 96) | 64 | 47 | 9 of 9 |
+| End city | 0 | 64 | 192 at (432, −1968) | 144 | 0 | 28 of 28 |
+
+The first two rows used the same save. It contained 384 full targets and
+492 partial neighbors. A single worker and two workers produced identical
+SHA-256 digests for all 22 files. The two runs took 34.00 and 19.57 seconds
+under other development load. These measurements are useful for checking
+the path through the application, without qualifying performance.
+
+The Nether origin includes differences in crimson vegetation and scheduled
+work. Of 47 changed blocks near the bastion, 44 swapped blackstone and magma
+blocks. All 22 piglins and 14 brutes matched by type, position and fields
+apart from UUID. At the End city, the item frame and 18 shulkers matched
+apart from UUID and shulker yaw. Seven chunks had different block entity
+list order. Eight city chunks and one End origin chunk differed in sky
+light. See [light history](light.md) for a stock reproduction of the spike
+case. These differences remain in the reports.
+
+To reproduce the first row, use the [controller prerequisites](testing.md#run-fresh-trials),
+an existing `test/runs/decorated-dev` parent and unused destinations.
+Use `--accept-eula` only after accepting the Minecraft EULA.
+
+```sh
+python test/vanilla/vanilla.py --out test/runs/nether-origin --dimension nether --seed 12345 --side 128 --center 0 0 --processors 2 --modes frozen --accept-eula
+crabgen create test/runs/decorated-dev/cli-09-origin 256 --seed 12345 --nether 128 0 0 --end 128 0 0 --data test/runs/data-dev/26.4 --threads 2
+python test/vanilla/check_decorated.py test/runs/decorated-dev/cli-09-origin test/runs/nether-origin/01-frozen/world --reload-plan test/runs/nether-origin/plan.json --witness --accept-eula
+```
+
+Use the plan for the dimension being checked. The checker copies all
+generated dimension stores, marks the selected full records only and
+requests a neighbor in the same dimension. The `residents` diagnostic
+compares unique type and position pairs and counts ambiguous keys.
+It retains UUID, raw list and per-field differences. For an offline
+comparison use `--offline-plan` and omit `--witness --accept-eula`.
+
+All 336 marked secondary targets survived two launches and retained
+their block and biome cells. Every launch checked the global spawn and
+generation settings. Vanilla changed other data, including scheduled
+updates at the Nether origin and some structure and entity fields in
+the bastion trial. Travel between dimensions was not exercised.

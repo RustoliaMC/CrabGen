@@ -1,12 +1,14 @@
-//! Bounded seed-to-record trials for the Java 26.4 Overworld.
+//! Bounded seed-to-record trials for all three Java 26.4 dimensions.
 //!
 //! A single worker budget covers terrain, lighting and encoding. The mutable
 //! placement sweep runs in a fixed order between those parallel phases.
-//! Records use the full chunk wire format to probe stock loading. Missing
-//! structure families and creature species preclude production saves.
+//! Records use the full chunk wire format to probe stock loading. Order-sensitive
+//! decoration and incomplete population parity still require comparison.
 
 mod record;
+mod secondary;
 pub use record::Record;
+pub(crate) use secondary::generate as generate_dimension;
 
 use crate::{ChunkPlan, profile::Preset, save::complete};
 use crabgen_data::DataPack;
@@ -100,6 +102,30 @@ pub enum Error {
     /// Input too large or too close to the edge for all dependencies.
     #[error("trial needs at most 32 chunks per axis and room for all dependencies")]
     Bounds,
+    /// End generation failed.
+    #[error(transparent)]
+    End(#[from] crabgen_java_26_4::end::Error),
+    /// End features generation failed.
+    #[error(transparent)]
+    EndFeatures(#[from] crabgen_java_26_4::end_features::Error),
+    /// End city generation failed.
+    #[error(transparent)]
+    EndCity(#[from] crabgen_java_26_4::end_city::Error),
+    /// Nether generation failed.
+    #[error(transparent)]
+    Nether(#[from] crabgen_java_26_4::nether::Error),
+    /// Nether features generation failed.
+    #[error(transparent)]
+    NetherFeatures(#[from] crabgen_java_26_4::nether_features::Error),
+    /// Bastion generation failed.
+    #[error(transparent)]
+    Bastion(#[from] crabgen_java_26_4::bastion::Error),
+    /// Nether fossil or ruined portal generation failed.
+    #[error(transparent)]
+    NetherRuins(#[from] crabgen_java_26_4::nether_ruins::Error),
+    /// Fortress generation failed.
+    #[error(transparent)]
+    Fortress(#[from] crabgen_java_26_4::fortress::Error),
     /// A required input or output was absent.
     #[error("incomplete decorated area: {0}")]
     Incomplete(&'static str),
@@ -254,11 +280,7 @@ impl Grid {
             .flat_map(|z| (self.first[0]..=self.last[0]).map(move |x| [x, z]))
     }
 
-    fn neighbors<'a>(
-        &self,
-        chunks: &'a [DecorationChunk],
-        at: [i32; 2],
-    ) -> Result<[&'a DecorationChunk; 9], Error> {
+    fn neighbors<'a, T>(&self, chunks: &'a [T], at: [i32; 2]) -> Result<[&'a T; 9], Error> {
         let [x, z] = [0, 1].map(|k| at[k] - self.first[k]);
         if !(1..self.last[0] - self.first[0]).contains(&x)
             || !(1..self.last[1] - self.first[1]).contains(&z)
@@ -331,6 +353,10 @@ where
         .collect()
 }
 
+pub(crate) fn validate_grid(plan: &ChunkPlan) -> Result<(), Error> {
+    Grid::new(plan).map(|_| ())
+}
+
 impl Trial {
     /// Check the bounded grid before allocating any terrain.
     ///
@@ -338,7 +364,7 @@ impl Trial {
     ///
     /// Rejects more than 32 chunks per axis or insufficient border space.
     pub fn validate_bounds(&self) -> Result<(), Error> {
-        Grid::new(&self.plan).map(|_| ())
+        validate_grid(&self.plan)
     }
 
     /// Generate the trial in memory without reading or writing a save.

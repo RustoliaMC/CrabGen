@@ -1,11 +1,20 @@
 //! Convert one final neighborhood into independently decodable records.
 
 use super::{DecorationChunk, Error, Terrain, complete, flat, light, poi};
-use crate::save::{creatures, proto};
 use crate::{palette::State, save::terrain};
+use crate::{
+    profile::Dimension,
+    save::{creatures, proto},
+};
+use crabgen_data::blocks::{BlockRegistry, StateId};
 use crabgen_java_26_4::{decoration::HeightSource, deposits::Fluid};
+use crabgen_java_26_4::{
+    heightmaps,
+    neighborhood::{BlockTick, FluidTick},
+};
 use crabgen_java_26_4::{neighborhood::TemplateMob, population_rules::Resident};
 use crabgen_nbt::{Compound, Document, Limits, Tag};
+use std::collections::BTreeMap;
 
 /// Uncompressed named NBT in each of the three Anvil stores.
 #[derive(Debug, PartialEq, Eq)]
@@ -28,7 +37,7 @@ pub struct Record {
     pub creatures: usize,
 }
 
-fn bytes(doc: &Document) -> Result<Vec<u8>, Error> {
+pub(super) fn bytes(doc: &Document) -> Result<Vec<u8>, Error> {
     Ok(crabgen_nbt::encode(doc, Limits::default())?)
 }
 
@@ -109,12 +118,11 @@ pub(super) enum Stage<'a> {
     Terrain(Option<flat::Flat>),
 }
 
-fn partial(
+pub(super) fn partial(
     doc: &mut Document,
-    source: &Terrain,
-    chunk: &DecorationChunk,
     entities: Option<Document>,
-    stage: Stage<'_>,
+    height: impl Fn(HeightSource) -> [i64; 37],
+    mut noise: Option<impl FnMut(i8) -> Result<Tag, Error>>,
 ) -> Result<(), Error> {
     use crabgen_nbt::TagType;
     let root = &mut doc.root;
@@ -144,17 +152,12 @@ fn partial(
         ("WORLD_SURFACE_WG", HeightSource::WorldSurfaceWg),
         ("OCEAN_FLOOR_WG", HeightSource::OceanFloorWg),
     ] {
-        maps.insert(
-            key.into(),
-            Tag::LongArray(chunk.heightmap(kind).packed().to_vec()),
-        );
+        maps.insert(key.into(), Tag::LongArray(height(kind).to_vec()));
     }
-    let status = if let Stage::Terrain(flat) = stage {
+    let status = if let Some(noise) = &mut noise {
         let Some(Tag::List(_, sections)) = root.get_mut("sections") else {
             return Err(Error::Incomplete("sections"));
         };
-        let [x, z] = chunk.terrain().position;
-        let mut biomes = source.biomes().sampler();
         for section in sections {
             let Tag::Compound(fields) = section else {
                 return Err(Error::Incomplete("section"));
@@ -162,13 +165,7 @@ fn partial(
             let Some(&Tag::Byte(y)) = fields.get("Y") else {
                 return Err(Error::Incomplete("section Y"));
             };
-            let quarts = if let Some(flat) = flat {
-                [flat.biome(); 64]
-            } else {
-                biomes.noise_section([x, i32::from(y), z])?
-            };
-            let palette = proto::noise_palette(y, &quarts, &mut |id| source.biomes().name(id))?;
-            fields.insert("noise_biomes".into(), palette);
+            fields.insert("noise_biomes".into(), noise(y)?);
         }
         "minecraft:terrain"
     } else {
@@ -192,7 +189,22 @@ pub(super) fn encode(
         .as_ref()
         .map(bytes)
         .transpose()?;
-    let mut doc = fields(source, chunk, structures)?;
+    let mut doc = fields(
+        Dimension::Overworld,
+        source.blocks(),
+        |id| source.biomes().name(id),
+        Fields {
+            position,
+            blocks: &terrain.blocks,
+            biomes: &terrain.biomes,
+            block_ticks: chunk.block_ticks(),
+            fluid_ticks: chunk.fluid_ticks(),
+            block_entities: chunk.block_entities(),
+            marks: chunk.postprocessing(),
+            maps: chunk.live(),
+            structures,
+        },
+    )?;
     let population = match stage {
         Stage::Full(_, population) => population,
         _ => &[],
@@ -204,7 +216,28 @@ pub(super) fn encode(
             residents.as_ref().map(bytes).transpose()?
         }
         Stage::InitializeLight | Stage::Terrain(_) => {
-            partial(&mut doc, source, chunk, residents, stage)?;
+            let [x, z] = position;
+            let noise = if let Stage::Terrain(flat) = stage {
+                let mut biomes = source.biomes().sampler();
+                Some(move |y: i8| {
+                    let quarts = if let Some(flat) = flat {
+                        [flat.biome(); 64]
+                    } else {
+                        biomes.noise_section([x, i32::from(y), z])?
+                    };
+                    Ok(proto::noise_palette(y, &quarts, &mut |id| {
+                        source.biomes().name(id)
+                    })?)
+                })
+            } else {
+                None
+            };
+            partial(
+                &mut doc,
+                residents,
+                |kind| chunk.heightmap(kind).packed(),
+                noise,
+            )?;
             None
         }
     };
@@ -220,26 +253,37 @@ pub(super) fn encode(
     })
 }
 
-fn fields(
-    source: &Terrain,
-    chunk: &DecorationChunk,
-    structures: Compound,
+pub(super) struct Fields<'a, M> {
+    pub position: [i32; 2],
+    pub blocks: &'a [StateId],
+    pub biomes: &'a [M],
+    pub block_ticks: &'a [BlockTick],
+    pub fluid_ticks: &'a [FluidTick],
+    pub block_entities: &'a BTreeMap<[i32; 3], Compound>,
+    pub marks: &'a [[i32; 3]],
+    pub maps: &'a heightmaps::Heightmaps,
+    pub structures: Compound,
+}
+
+pub(super) fn fields<'a, M: Copy + Ord>(
+    dimension: Dimension,
+    registry: &BlockRegistry,
+    biome_name: impl Fn(M) -> Option<&'a str>,
+    chunk: Fields<'_, M>,
 ) -> Result<Document, Error> {
-    let terrain = chunk.terrain();
-    let position = terrain.position;
+    let position = chunk.position;
     let block_ticks = chunk
-        .block_ticks()
+        .block_ticks
         .iter()
         .map(|t| {
-            let state = source
-                .blocks()
+            let state = registry
                 .state(t.block)
                 .ok_or(Error::Incomplete("block tick"))?;
             tick(state.name(), t.at, t.delay)
         })
         .collect::<Result<Vec<_>, _>>()?;
     let fluid_ticks = chunk
-        .fluid_ticks()
+        .fluid_ticks
         .iter()
         .map(|t| {
             let id = match t.fluid {
@@ -250,7 +294,7 @@ fn fields(
         })
         .collect::<Result<Vec<_>, _>>()?;
     let block_entities = chunk
-        .block_entities()
+        .block_entities
         .values()
         .cloned()
         .map(|fields| complete::BlockEntity {
@@ -260,18 +304,18 @@ fn fields(
         .collect();
     // Stock executes these marks on admission to its ticking area. Preserve
     // the ordered pending lists on this never-activated chunk.
-    let updates = complete::updates(position, chunk.postprocessing())?;
-    let maps = complete::packed_heightmaps(chunk.live());
+    let updates = complete::updates_for(dimension, position, chunk.marks)?;
+    let maps = complete::packed_heightmaps(chunk.maps);
     let input = complete::Input {
         terrain: terrain::Input {
             position,
-            blocks: &terrain.blocks,
-            biomes: &terrain.biomes,
+            blocks: chunk.blocks,
+            biomes: chunk.biomes,
             updates: &updates,
             heightmaps: &maps,
         },
         light: (),
-        structures,
+        structures: chunk.structures,
         block_ticks: &block_ticks,
         fluid_ticks: &fluid_ticks,
         block_entities,
@@ -279,10 +323,10 @@ fn fields(
         inhabited_time: 0,
     };
     let doc = complete::body(
-        crate::profile::Dimension::Overworld,
+        dimension,
         input,
         |id| {
-            let state = source.blocks().state(id)?;
+            let state = registry.state(id)?;
             Some(State {
                 id: state.name().to_owned(),
                 properties: state
@@ -291,7 +335,7 @@ fn fields(
                     .collect(),
             })
         },
-        |id| source.biomes().name(id),
+        biome_name,
     )?;
     Ok(doc)
 }
