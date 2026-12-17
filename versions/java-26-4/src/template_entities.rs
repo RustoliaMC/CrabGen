@@ -1,5 +1,6 @@
-//! Stock 26.4 igloo, marine and trial chamber payloads at placement time.
+//! Stock 26.4 settlement, igloo, marine and trial chamber payloads at placement time.
 
+mod settlement;
 #[cfg(test)]
 mod tests;
 mod trial;
@@ -32,11 +33,11 @@ pub enum Error {
 
 /// Materialize a block entity from the oriented state and local NBT of
 /// [`crate::template_blocks::Effect::BlockEntity`]. Use `None` to check
-/// for the implicit chest produced by an ocean ruin marker. The 26.4 red
+/// for an implicit ocean ruin chest or fresh settlement defaults. The red
 /// bed has no block entity. Apply [`loot`] for subsequent chest markers.
 ///
 /// The result contains full metadata except the full-chunk packing flag.
-/// Handles stock igloo, shipwreck, cold ruin and trial chamber payloads.
+/// Handles stock igloo, shipwreck, cold ruin, trial chamber, village and camp payloads.
 /// Keep the result through property changes and discard it on replacement.
 ///
 /// # Errors
@@ -50,21 +51,16 @@ pub fn block(
 ) -> Result<Option<Compound>, Error> {
     let name = blocks.state(state).ok_or(Error::State(state))?.name();
     let Some(mut input) = nbt else {
-        return Ok((name == "minecraft:chest").then(|| empty_chest(at)));
+        return Ok(settlement::fresh(at, name));
     };
     let id = match name {
-        "minecraft:chest"
-        | "minecraft:furnace"
-        | "minecraft:brewing_stand"
-        | "minecraft:dispenser"
-        | "minecraft:barrel"
+        "minecraft:dispenser"
         | "minecraft:hopper"
         | "minecraft:decorated_pot"
         | "minecraft:trial_spawner"
         | "minecraft:vault" => name,
         "minecraft:suspicious_gravel" => "minecraft:brushable_block",
-        "minecraft:oak_wall_sign" => "minecraft:sign",
-        _ => return Err(Error::State(state)),
+        _ => settlement::id(name).ok_or(Error::State(state))?,
     };
     if let Some(value) = input.remove("id")
         && value.as_str() != Some(id)
@@ -83,33 +79,7 @@ pub fn block(
         }
         "minecraft:vault" => trial::vault(&mut input, &mut out)?,
         "minecraft:trial_spawner" => trial::spawner(&mut input, &mut out)?,
-        "minecraft:furnace" => {
-            for key in [
-                "lit_time_remaining",
-                "lit_total_time",
-                "cooking_time_spent",
-                "cooking_total_time",
-            ] {
-                out.insert(key.into(), counter(&mut input, key)?);
-            }
-            let Some(recipes @ Tag::Compound(_)) = input.remove("RecipesUsed") else {
-                return Err(Error::Field("RecipesUsed"));
-            };
-            out.insert("RecipesUsed".into(), recipes);
-            out.insert("Items".into(), items(&mut input)?);
-            out.insert("speed_multiplier".into(), Tag::Float(1.0));
-        }
-        "minecraft:brewing_stand" => {
-            for key in ["BrewTime", "Fuel"] {
-                out.insert(key.into(), counter(&mut input, key)?);
-            }
-            out.insert("Items".into(), items(&mut input)?);
-            out.insert("total_brew_time".into(), Tag::Int(400));
-            out.insert("total_fuel".into(), Tag::Int(20));
-            out.insert("speed_multiplier".into(), Tag::Float(1.0));
-        }
-        "minecraft:sign" => sign(&mut input, &mut out)?,
-        _ => return Err(Error::State(state)),
+        _ => settlement::assign(id, &mut input, &mut out)?,
     }
     Ok(Some(out))
 }

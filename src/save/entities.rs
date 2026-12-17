@@ -24,10 +24,12 @@ use crabgen_nbt::{Compound, Document, Limits, Tag, TagType};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 
+mod settlement;
 mod templates;
 #[cfg(test)]
 mod tests;
 
+pub use settlement::CUSHION;
 pub use templates::{DROWNED, DrownedAttributes};
 
 /// Registry key of a chest minecart.
