@@ -1,8 +1,10 @@
-//! Read and create Minecraft Anvil region files without interpreting their NBT payloads.
+//! Read, create and edit Minecraft Anvil regions without interpreting their NBT payloads.
 //!
 //! Paths must use the canonical `r.<x>.<z>.mca` name. Coordinates are absolute chunk
 //! coordinates. Keep files and their directories unchanged during reads and use a private
-//! staging directory during creation. The caller coordinates locking and publication.
+//! staging directory during creation. [`RegionEdit`] coordinates one region and its
+//! external payloads. Stop the world before editing. The caller coordinates other
+//! stores, nonparticipating readers and the overall world transaction.
 //!
 //! ```
 //! use crabgen_anvil::{ChunkPos, Compression, Limits, Region, RegionWriter};
@@ -21,7 +23,9 @@
 //! ```
 
 mod codec;
+mod edit;
 mod error;
+mod fsops;
 mod reader;
 #[cfg(test)]
 mod tests;
@@ -30,6 +34,7 @@ mod writer;
 use std::path::{Path, PathBuf};
 
 pub use codec::Compression;
+pub use edit::{EditReport, PreparedEdit, Recovery, RegionEdit};
 pub use error::{Error, ErrorKind};
 pub use reader::{Entry, Region};
 pub use writer::RegionWriter;

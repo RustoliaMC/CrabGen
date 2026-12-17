@@ -3,7 +3,7 @@
 **Goal for 1.0.0.** An independent Rust consumer can read, write, inspect and
 compact Anvil region files without a generation engine, CLI, GUI, Minecraft
 installation or server. The [current crate](../../crates/crabgen-anvil/README.md)
-supports reading and fresh writes. Editing and recovery are planned.
+supports reading, fresh writes and recoverable single-region edits.
 See the [architecture](architecture.md) for its place in CrabGen.
 
 ## Package boundary
@@ -22,7 +22,7 @@ Keep a typed NBT convenience layer optional. The game codec belongs in
 [version support](version-support.md). Anvil knows nothing about 26.4 terrain,
 Y ranges, registry IDs or whether a file contains terrain, entities or POIs.
 
-## Proposed public operations
+## Public operations
 
 | API capability | Contract |
 |---|---|
@@ -85,6 +85,65 @@ Compaction needs temporary free space. Report peak staging space separately
 from expected bytes reclaimed. Use fault injection at every write, flush,
 rename, sync and cleanup boundary.
 
+### Single-region editing in the current crate
+
+[RegionEdit](../../crates/crabgen-anvil/src/edit.rs) edits one existing
+MCA and its owned MCC files. Use the directory exclusively while the
+world is stopped. A fresh region uses `RegionWriter`. Both the reader
+and fresh writer ignore editor locks.
+
+1. Call `RegionEdit::open(path, limits)`. It holds the operating system
+   lock on a permanent sibling file `.r.x.z.mca.crabgen/lock`. Leave this
+   file in place across releases of the lock. The rest of the directory
+   is reserved for the editor. Opening validates allocations, streams and
+   sidecars, including records about to be removed. Input fingerprints
+   cover the complete MCA, even its padding and free space.
+2. Submit one change per position. `write` compresses the decoded payload.
+   `write_raw` stages encoded bytes, validated when the result is reopened.
+   `delete` reports whether the position was occupied. A failed operation
+   poisons the batch. Use `abort` to discard unpublished work. Dropping a
+   handle leaves the workspace for explicit recovery.
+3. `prepare()` packs replacements in submission order then untouched
+   records in slot order. It retains exact encoded payloads, codecs,
+   external status and timestamps for unchanged records. Vacant
+   timestamps survive, except for a newly cleared entry which resets to
+   zero. Inspect `staged_path()` read-only or use `report()` for logical
+   byte counts. The additional staging requirement includes the new file
+   set and journal. `reclaimed_bytes()` excludes growth. Filesystem
+   metadata, the persistent lock, block rounding and allocations pinned
+   by external hard links are outside these estimates.
+4. `commit()` checks both file sets again. An empty batch is a compaction.
+   The [journal](../../crates/crabgen-anvil/src/edit/journal.rs) contains
+   the format revision, region coordinates and both sets' sorted slot
+   identifiers, byte lengths and SHA-256 hashes. A trailing SHA-256
+   covers the envelope. It never supplies arbitrary paths. At most 86,152
+   bytes are read for a 1,024-sidecar input and output.
+5. The [session](../../crates/crabgen-anvil/src/edit/session.rs) syncs the
+   staged files and journal before registering `undo`. It links changed
+   originals into a private backup directory. New sidecars precede the
+   region switch. Superseded sidecars are removed last. It verifies the
+   result and renames `undo` to `done` before releasing backups. A failure
+   during the last cleanup returns `ErrorKind::Committed`.
+6. On interruption, call `RegionEdit::recover(path)` before retrying.
+   With only scratch work, recovery discards the private stage. With
+   `undo`, it verifies every live file against the two known versions
+   and validates all needed backups before restoring the prior set. With
+   `done`, it verifies the new set and finishes cleanup. Repeated recovery
+   reaches `Recovery::Clean`. Unknown contents, missing required backups,
+   ambiguous decisions and invalid checksums stop recovery. Preserve the
+   files for inspection. The checksum detects damage and cannot authenticate
+   a hostile writer.
+
+Use a local filesystem with hard links and atomic replacement renames.
+Staged files inherit local filesystem attributes. Unix builds sync the
+affected directories as well as individual files. Windows lacks an
+equivalent portable directory flush in safe standard Rust. Tests cover
+process interruption at I/O boundaries. Sudden power loss, remote
+filesystems, hostile directory races and Linux execution remain separate
+validation work. Readers can observe intermediate combinations during a
+multi-file commit. A world session must exclude them and coordinate the
+separate stores.
+
 ## Independent distribution
 
 Plan for independent publication on crates.io under the same
@@ -98,6 +157,48 @@ Include a README, runnable examples, API docs, changelog and compatibility
 policy. Build an external example consumer from the packaged crate without
 workspace-only paths or application dependencies. Confirm the package name
 is available before publishing. Publication itself is a separate action.
+
+### Reproduction and evidence
+
+From the checkout root run the following with the pinned Rust toolchain.
+The exhaustive release test injects interruptions at every instrumented
+filesystem mutation, including edits with sidecars, and again during
+rollback. It uses temporary synthetic fixtures. Routine tests include
+representative interruptions, corrupt journals and conflicting changes.
+
+```sh
+cargo test --release --locked -p crabgen-anvil -j 2 -- --include-ignored --nocapture
+cargo clippy --locked -p crabgen-anvil --all-targets -j 2 -- -D warnings -F unsafe-code
+```
+
+On Windows x86-64 the 28 tests and three doctests passed. The release
+matrix injected failures at 54 forward boundaries. Six left no pending
+work, 28 discarded an unpublished stage, 11 restored the original set
+and nine kept the committed set. Recovery itself was interrupted at 12
+boundaries, each followed by successful recovery. Every recovered set
+matched a complete pre-edit or post-edit file set.
+
+[Package verification](../../crates/crabgen-anvil/verify/package.py)
+uses Cargo's offline cache and a new output directory. It builds the
+actual local package archive, checks the resolved license and tests
+a [standalone consumer](../../crates/crabgen-anvil/verify/consumer.rs)
+against the unpacked package. The optional Java check uses only the
+lz4-java library and the JDK. Run this command in PowerShell with
+the local pilot available.
+
+```powershell
+$lz = (Get-ChildItem test/runs/pilot/01-normal/libraries -Recurse -Filter "lz4-java-1.12.1-mojang.jar" | Select-Object -First 1).FullName
+python crates/crabgen-anvil/verify/package.py --out "test/runs/anvil-dev/$(New-Guid)" --lz4-java $lz
+```
+
+The [copy example](../../crates/crabgen-anvil/examples/edit_copy.rs)
+removed one record from the copy and reclaimed 4,096 bytes. Hashes of
+all five source files remained unchanged. The independent
+[Java reader](../../crates/crabgen-anvil/verify/CodecCheck.java)
+matched 16 streams across both fixtures. Each file exercised gzip,
+zlib, uncompressed and lz4-java data both inline and externally.
+This verifies container and payload compatibility on synthetic data.
+It does not qualify an NBT schema, edits of a live save or publication.
 
 ## Acceptance fixtures
 

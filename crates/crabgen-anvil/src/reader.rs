@@ -36,6 +36,8 @@ pub struct Region {
     pos: RegionPos,
     slots: Vec<Option<Entry>>,
     free_sectors: u64,
+    // Empty locations can retain nonzero timestamps after a stock clear.
+    vacant: Vec<(usize, u32)>,
 }
 
 impl Region {
@@ -76,12 +78,23 @@ impl Region {
             free_sectors -= u64::from(location.sectors);
             slots[chunk.slot()] = Some(entry(path, &mut file, location)?);
         }
+        let vacant = header[HEADER / 2..]
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .enumerate()
+            .filter_map(|(index, &raw)| {
+                let stamp = u32::from_be_bytes(raw);
+                (slots[index].is_none() && stamp != 0).then_some((index, stamp))
+            })
+            .collect();
         Ok(Self {
             path: path.to_owned(),
             file,
             pos,
             slots,
             free_sectors,
+            vacant,
         })
     }
 
@@ -112,6 +125,21 @@ impl Region {
             return Err(Error::new(&self.path, Some(pos), ErrorKind::WrongRegion));
         }
         Ok(self.slots[pos.slot()])
+    }
+
+    /// Return the original timestamp, including a retained value in an empty slot.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorKind::WrongRegion`] for a chunk outside this region.
+    pub fn timestamp(&self, pos: ChunkPos) -> Result<u32, Error> {
+        if let Some(entry) = self.entry(pos)? {
+            return Ok(entry.timestamp);
+        }
+        Ok(self
+            .vacant
+            .binary_search_by_key(&pos.slot(), |&(slot, _)| slot)
+            .map_or(0, |index| self.vacant[index].1))
     }
 
     /// Read stored bytes without decompression or stream validation.

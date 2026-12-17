@@ -58,7 +58,7 @@ offline on **Windows and Linux x86-64**. Server-specific exports are
 | [CLI](../user-guide/commands.md) and [egui](../../src/bin/crabgen-gui/main.rs) | Plan squares, create experimental saves, list game versions, benchmark terrain, inspect metadata and verify records. |
 | [Save reader](../../src/save.rs) | Read stock save metadata, check sections and [decode palettes](../../src/palette.rs). |
 | [NBT](../../crates/crabgen-nbt/README.md) | Read and write bounded binary data and compressed world metadata. |
-| [Anvil](../../crates/crabgen-anvil/README.md) | Validate region files, read chunk payloads and create fresh regions. |
+| [Anvil](../../crates/crabgen-anvil/README.md) | Validate and create regions, read payloads, edit or compact individual regions and recover interrupted edits. |
 | [World generation primitives](../../crates/crabgen-worldgen/README.md) | Reproduce Java random streams, positional seed derivation and [noise samplers](../../crates/crabgen-worldgen/NOISE.md) with numeric reference tests. |
 | [Version data](../../crates/crabgen-data/README.md) | Verify and load the pinned offline inputs and resolve [block states](../../crates/crabgen-data/BLOCKS.md). |
 | [26.4 provider](../../versions/java-26-4/src/lib.rs) | Generate terrain and biomes for all three dimensions, with four Overworld presets. See individual probes for later stages. |

@@ -83,6 +83,18 @@ pub enum ErrorKind {
     StaleSidecar,
     /// A prior write failed. This writer cannot be finished.
     FailedWrite,
+    /// An editor or recovery operation holds the same region lock.
+    Busy,
+    /// A previous edit left staged files or a transaction journal.
+    RecoveryRequired,
+    /// The private workspace or journal is invalid or ambiguous.
+    InvalidJournal,
+    /// A file no longer matches the expected identity or contents.
+    Changed,
+    /// A staged record failed its verification check.
+    Verification,
+    /// Publication is confirmed. Only transaction cleanup failed.
+    Committed(Box<ErrorKind>),
 }
 
 impl fmt::Display for ErrorKind {
@@ -106,16 +118,24 @@ impl fmt::Display for ErrorKind {
             Self::Duplicate => "duplicate chunk in output",
             Self::StaleSidecar => "unreferenced external chunk file",
             Self::FailedWrite => "writer has already failed",
+            Self::Busy => "another editor holds the region lock",
+            Self::RecoveryRequired => "unfinished edit, recover the region first",
+            Self::InvalidJournal => "invalid or ambiguous transaction workspace",
+            Self::Changed => "region or sidecar changed unexpectedly",
+            Self::Verification => "staged record verification failed",
+            Self::Committed(error) => {
+                return write!(f, "publication committed, cleanup failed: {error}");
+            }
         })
     }
 }
 
 impl std::error::Error for ErrorKind {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        if let Self::Io(cause) = self {
-            Some(cause)
-        } else {
-            None
+        match self {
+            Self::Io(cause) => Some(cause),
+            Self::Committed(error) => Some(error.as_ref()),
+            _ => None,
         }
     }
 }
