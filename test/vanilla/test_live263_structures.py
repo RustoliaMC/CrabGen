@@ -27,6 +27,16 @@ class LiveStructureTest(unittest.TestCase):
         self.assertEqual(requests("warm"), [(0, -797358, 645129)])
         self.assertEqual(requests("cluster"), [(0, -142893, -646675)])
 
+    def test_candidate_queries_use_native_seeds_and_chunk_coordinates(self):
+        self.assertEqual(requests("mixed"), [(12345, 1004, 1041)])
+        self.assertEqual(requests("mixed_pieces"), [(12345, -158061, -136669)])
+        self.assertEqual(requests("city"), [(12345, 382850, -457023)])
+        self.assertEqual(requests("forest_camp"), [(0, 11, -11)])
+        self.assertEqual(requests("stronghold"), [(12345, -105, 124)])
+        self.assertEqual(requests("stronghold_zero"), [(0, -13, -106)])
+        self.assertEqual(requests("monument"), [(12345, 1037, 1014)])
+        self.assertEqual(requests("swamp_portal"), [(12345, -1619698, -288098)])
+
     def test_signed_packing_and_rehash(self):
         self.assertEqual(packed((-1, -1)), -1)
         self.assertEqual(packed((0, -1)), -(1 << 32))

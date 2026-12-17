@@ -105,6 +105,55 @@ impl Grid {
     }
 }
 
+impl Grid {
+    /// Test that an inclusive square contains no candidate from this grid.
+    /// Eligibility and final structure starts do not affect this exclusion.
+    ///
+    /// # Errors
+    /// Rejects radii beyond 0 through 16 chunks or unrepresentable coordinates.
+    pub fn clear_of_candidates(
+        self,
+        seed: i64,
+        center: [i32; 2],
+        radius: i32,
+    ) -> Result<bool, Error> {
+        if !(0..=16).contains(&radius) {
+            return Err(Error::Field("chunk_count"));
+        }
+        let shift = |axis: i32, delta| axis.checked_add(delta).ok_or(Error::Coordinate(center));
+        let [x, z] = center;
+        let lo = [shift(x, -radius)?, shift(z, -radius)?];
+        let hi = [shift(x, radius)?, shift(z, radius)?];
+        let [min_x, min_z] = self.cell(lo);
+        let [max_x, max_z] = self.cell(hi);
+        // Only one position per village cell can be relevant. Check the
+        // inclusive square against those cells instead of all 441 chunks.
+        for gx in min_x..=max_x {
+            for gz in min_z..=max_z {
+                let [vx, vz] = self.position(seed, [gx, gz])?;
+                if (lo[0]..=hi[0]).contains(&vx) && (lo[1]..=hi[1]).contains(&vz) {
+                    return Ok(false);
+                }
+            }
+        }
+        Ok(true)
+    }
+}
+
+/// Java's `legacy_type_1` frequency test on a candidate chunk. The bound
+/// is the reciprocal of the configured float frequency truncated to an integer.
+///
+/// # Errors
+/// Fails for nonpositive bounds.
+pub fn legacy_outpost(seed: i64, [x, z]: [i32; 2], bound: i32) -> Result<bool, InvalidBound> {
+    let mut random = WorldgenRandom::new(LegacyRandom::new(0));
+    let group = (x >> 4) ^ ((z >> 4) << 4);
+    random.set_seed(seed ^ i64::from(group));
+    // The historical reducer consumes one full int before the bounded draw.
+    let _ = random.next_int();
+    Ok(random.next_int_bound(bound)? == 0)
+}
+
 /// Does an inclusive, already adjusted start box overlap the target's
 /// horizontal footprint? Y is irrelevant to reference creation.
 #[must_use]
@@ -220,6 +269,17 @@ mod tests {
         let exact = Grid::new(1, 0, 0, Spread::Linear).unwrap();
         let edge = [i32::MIN, i32::MAX];
         assert_eq!(exact.candidate(i64::MIN, edge).unwrap(), edge);
+    }
+
+    #[test]
+    fn outpost_gate_and_candidate_box_include_the_last_chunk() {
+        let grid = Grid::new(64, 63, 0, Spread::Linear).unwrap();
+        assert!(!grid.clear_of_candidates(0, [-10, 10], 10).unwrap());
+        assert!(grid.clear_of_candidates(0, [-11, 10], 10).unwrap());
+        assert!(grid.clear_of_candidates(0, [i32::MAX, 0], 10).is_err());
+        assert!(grid.clear_of_candidates(0, [0, 0], 17).is_err());
+        assert!(legacy_outpost(12345, [-1_554_704, 809_517], 5).unwrap());
+        assert!(legacy_outpost(0, [0, 0], 0).is_err());
     }
 
     #[test]

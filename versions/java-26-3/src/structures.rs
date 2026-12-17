@@ -4,25 +4,39 @@
 //! also generate the other applicable families before marking a chunk as
 //! having completed the structure stages. This module places no blocks.
 
+mod jigsaws;
+mod links;
 mod mineshaft;
 mod ruins;
 use ruins::OceanRuins;
 pub use ruins::RuinError;
 
-use crate::{PROFILE, trial};
+use crate::PROFILE;
 use crabgen_data::DataPack;
 use crabgen_nbt::{Compound, Tag, TagType};
 use crabgen_worldgen::{
     beardifier::{Inputs, InvalidBox},
-    mineshaft as mine, ocean_ruin, placement,
+    jigsaw, mineshaft as mine, ocean_ruin,
+    placement::{self, Grid, Spread},
+    random::InvalidBound,
+    starts,
     templates::Bounds,
     terrain::Terrain,
 };
+pub use links::Linked;
 use mineshaft::Mineshafts;
-use std::collections::{BTreeMap, BTreeSet};
 
 /// Implemented structure sets in query order.
-pub const SUPPORTED_SETS: [&str; 3] = [mine::SET, ocean_ruin::SET, trial::ID];
+pub const SUPPORTED_SETS: [&str; 8] = [
+    mine::SET,
+    ocean_ruin::SET,
+    jigsaws::SETS[0],
+    jigsaws::SETS[1],
+    jigsaws::SETS[2],
+    jigsaws::SETS[3],
+    jigsaws::SETS[4],
+    jigsaws::SETS[5],
+];
 
 /// Failed to resolve or link the selected 26.3 structure families.
 #[derive(Debug, thiserror::Error)]
@@ -36,9 +50,24 @@ pub enum Error {
     /// A required stock setting is missing or unsupported.
     #[error("invalid 26.3 structure field {0}")]
     Field(&'static str),
-    /// The trial chamber candidate could not be generated.
+    /// The jigsaw layout failed.
     #[error(transparent)]
-    Trial(#[from] trial::Error),
+    Jigsaw(#[from] jigsaw::Error),
+    /// A placement grid or exclusion could not be evaluated.
+    #[error(transparent)]
+    Placement(#[from] placement::Error),
+    /// A biome selector or set was malformed.
+    #[error(transparent)]
+    Definition(#[from] starts::Error),
+    /// A random draw was invalid.
+    #[error(transparent)]
+    Draw(#[from] InvalidBound),
+    /// Multiple influencing IDs require an observed manager order.
+    #[error("ambiguous terrain structure order at {0:?}")]
+    AmbiguousOrder([i32; 2]),
+    /// Observed order omits, repeats or invents a terrain structure ID.
+    #[error("invalid terrain structure order at {0:?}")]
+    InvalidOrder([i32; 2]),
     /// The mineshaft candidate could not be generated.
     #[error(transparent)]
     Mine(#[from] mine::Error),
@@ -50,7 +79,7 @@ pub enum Error {
     Chunk([i32; 2]),
     /// An owner was supplied twice or belongs to another seed.
     #[error("inconsistent owner {0} at {1:?}")]
-    Owner(&'static str, [i32; 2]),
+    Owner(String, [i32; 2]),
     /// A density input had invalid bounds.
     #[error(transparent)]
     Bounds(#[from] InvalidBox),
@@ -62,7 +91,7 @@ pub struct Structures<'a> {
     seed: i64,
     mines: Mineshafts<'a>,
     ruins: OceanRuins<'a>,
-    trials: trial::TrialChambers<'a>,
+    jigsaws: jigsaws::Jigsaws<'a>,
 }
 
 impl<'a> Structures<'a> {
@@ -81,7 +110,7 @@ impl<'a> Structures<'a> {
             seed: terrain.seed(),
             mines: Mineshafts::new(data, terrain)?,
             ruins: OceanRuins::new(data, terrain)?,
-            trials: trial::TrialChambers::new(data, terrain)?,
+            jigsaws: jigsaws::Jigsaws::new(data, terrain)?,
         })
     }
 
@@ -106,50 +135,10 @@ impl<'a> Structures<'a> {
         if let Some(start) = self.ruins.in_chunk(chunk)? {
             found.push(owner(Family::Ruin(start)));
         }
-        if let Some(start) = self.trials.in_chunk(chunk)? {
-            found.push(owner(Family::Trial(start)));
+        for start in self.jigsaws.in_chunk(chunk)? {
+            found.push(owner(Family::Jigsaw(start)));
         }
         Ok(found)
-    }
-
-    /// Link a target from all accepted owners in its radius-eight neighborhood.
-    /// The input may contain more distant starts. References are ordered within
-    /// each structure type. Only trial chambers affect terrain in this subset.
-    ///
-    /// # Errors
-    /// Rejects out-of-world targets, duplicate owners, mixed seeds and
-    /// invalid child bounds.
-    pub fn linked(&self, target: [i32; 2], owners: &[Start]) -> Result<Linked, Error> {
-        let mut inputs = Inputs::new(target).map_err(|_| Error::Chunk(target))?;
-        let mut grouped = BTreeMap::<_, Vec<_>>::new();
-        let mut seen = BTreeSet::new();
-        for start in owners {
-            if start.seed != self.seed || !seen.insert((start.id(), start.chunk)) {
-                return Err(Error::Owner(start.id(), start.chunk));
-            }
-            let bounds = start.bounds();
-            if placement::intersects(target, bounds.min, bounds.max) {
-                grouped.entry(start.id()).or_default().push(start.chunk);
-            }
-        }
-        let mut references = BTreeMap::new();
-        for (id, positions) in grouped {
-            let links = placement::references(target, positions);
-            if links.is_empty() {
-                continue;
-            }
-            if id == trial::ID {
-                for &link in &links {
-                    let start = owners
-                        .iter()
-                        .find(|s| s.id() == id && placement::pack(s.chunk) == link)
-                        .ok_or(Error::Owner(id, target))?;
-                    start.contribute(&mut inputs)?;
-                }
-            }
-            references.insert(id, links);
-        }
-        Ok(Linked { references, inputs })
     }
 }
 
@@ -157,7 +146,7 @@ impl<'a> Structures<'a> {
 enum Family {
     Mine(mine::Start),
     Ruin(ocean_ruin::Start),
-    Trial(trial::Start),
+    Jigsaw(jigsaws::Start),
 }
 
 /// Unplaced accepted structure, retaining typed layout in memory.
@@ -171,11 +160,11 @@ pub struct Start {
 impl Start {
     /// Namespaced structure ID used as the saved map key.
     #[must_use]
-    pub fn id(&self) -> &'static str {
+    pub fn id(&self) -> &str {
         match &self.family {
             Family::Mine(start) => start.id(),
             Family::Ruin(start) => start.id(),
-            Family::Trial(_) => trial::ID,
+            Family::Jigsaw(start) => &start.id,
         }
     }
 
@@ -191,8 +180,12 @@ impl Start {
         match &self.family {
             Family::Mine(start) => start.bounds(),
             Family::Ruin(start) => start.bounds(),
-            Family::Trial(start) => start.bounds(),
+            Family::Jigsaw(start) => start.layout.bounds(),
         }
+    }
+
+    fn adjusts_terrain(&self) -> bool {
+        matches!(&self.family,Family::Jigsaw(start) if start.adjustment!=crabgen_worldgen::beardifier::Adjustment::None)
     }
 
     /// Append one linked start's density inputs in child order.
@@ -203,7 +196,7 @@ impl Start {
     pub fn contribute(&self, inputs: &mut Inputs) -> Result<(), InvalidBox> {
         match &self.family {
             Family::Mine(_) | Family::Ruin(_) => Ok(()),
-            Family::Trial(start) => start.contribute(inputs),
+            Family::Jigsaw(start) => start.layout.contribute(inputs, start.adjustment),
         }
     }
 
@@ -211,7 +204,7 @@ impl Start {
     #[must_use]
     pub fn tag(&self) -> Compound {
         let children = match &self.family {
-            Family::Trial(start) => return start.tag(),
+            Family::Jigsaw(start) => start.layout.children(),
             Family::Mine(start) => start.children(),
             Family::Ruin(start) => start.children(),
         };
@@ -226,11 +219,27 @@ impl Start {
     }
 }
 
-/// Family-specific reference arrays and selected density contributions.
-#[derive(Debug)]
-pub struct Linked {
-    /// Nonempty serialized reference arrays by namespaced structure ID.
-    pub references: BTreeMap<&'static str, Vec<i64>>,
-    /// Typed inputs for the families in [`SUPPORTED_SETS`].
-    pub inputs: Inputs,
+fn grid(data: &DataPack, id: &str) -> Result<Grid, Error> {
+    let descriptor = data.worldgen("structure_set", id)?;
+    let placement = &descriptor["placement"];
+    if placement["type"] != "minecraft:random_spread" {
+        return Err(Error::Field("placement"));
+    }
+    let number = |key: &'static str| {
+        placement[key]
+            .as_i64()
+            .and_then(|v| i32::try_from(v).ok())
+            .ok_or(Error::Field(key))
+    };
+    let spread = match placement.get("spread_type").and_then(|v| v.as_str()) {
+        None | Some("linear") => Spread::Linear,
+        Some("triangular") => Spread::Triangular,
+        _ => return Err(Error::Field("spread_type")),
+    };
+    Ok(Grid::new(
+        number("spacing")?,
+        number("separation")?,
+        number("salt")?,
+        spread,
+    )?)
 }

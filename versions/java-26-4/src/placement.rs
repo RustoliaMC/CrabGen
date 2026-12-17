@@ -176,13 +176,7 @@ impl Reducer {
         let mut random = WorldgenRandom::new(LegacyRandom::new(0));
         match self {
             Self::Always => Ok(true),
-            Self::Outposts(bound) => {
-                let group = (x >> 4) ^ ((z >> 4) << 4);
-                random.set_seed(seed ^ i64::from(group));
-                // The historical reducer consumes one full int before the bounded draw.
-                let _ = random.next_int();
-                Ok(random.next_int_bound(bound)? == 0)
-            }
+            Self::Outposts(bound) => placement::legacy_outpost(seed, [x, z], bound),
             Self::Treasure(frequency) => {
                 random.set_large_feature_with_salt(seed, x, z, 10_387_320);
                 Ok(random.next_float() < frequency)
@@ -203,22 +197,6 @@ struct Exclusion {
 
 impl Exclusion {
     fn clear(self, seed: i64, center: [i32; 2]) -> Result<bool, Error> {
-        let shift = |axis: i32, delta| axis.checked_add(delta).ok_or(Error::Coordinate(center));
-        let [x, z] = center;
-        let lo = [shift(x, -self.radius)?, shift(z, -self.radius)?];
-        let hi = [shift(x, self.radius)?, shift(z, self.radius)?];
-        let [min_x, min_z] = self.grid.cell(lo);
-        let [max_x, max_z] = self.grid.cell(hi);
-        // Only one position per village cell can be relevant. Check the
-        // inclusive square against those cells instead of all 441 chunks.
-        for gx in min_x..=max_x {
-            for gz in min_z..=max_z {
-                let [vx, vz] = self.grid.position(seed, [gx, gz])?;
-                if (lo[0]..=hi[0]).contains(&vx) && (lo[1]..=hi[1]).contains(&vz) {
-                    return Ok(false);
-                }
-            }
-        }
-        Ok(true)
+        Ok(self.grid.clear_of_candidates(seed, center, self.radius)?)
     }
 }

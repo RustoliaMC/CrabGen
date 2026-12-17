@@ -11,21 +11,33 @@ use checks::{Owners, input, position, rows};
 use crabgen_data::DataPack;
 use crabgen_java_26_3::{
     overworld,
-    structures::{Error, Start, Structures},
+    structures::{Error, Linked, Start, Structures},
 };
 use crabgen_nbt::{Compound, Tag};
 use crabgen_worldgen::{placement::pack, templates::Bounds};
 use std::collections::BTreeSet;
 
+fn affecting(id: &str) -> bool {
+    id.starts_with("minecraft:village_")
+        || id.starts_with("minecraft:abandoned_camp_")
+        || matches!(
+            id,
+            "minecraft:ancient_city"
+                | "minecraft:trial_chambers"
+                | "minecraft:trail_ruins"
+                | "minecraft:pillager_outpost"
+        )
+}
+
 fn supported(id: &str) -> bool {
-    matches!(
-        id,
-        "minecraft:mineshaft"
-            | "minecraft:mineshaft_mesa"
-            | "minecraft:trial_chambers"
-            | "minecraft:ocean_ruin_warm"
-            | "minecraft:ocean_ruin_cold"
-    )
+    affecting(id)
+        || matches!(
+            id,
+            "minecraft:mineshaft"
+                | "minecraft:mineshaft_mesa"
+                | "minecraft:ocean_ruin_warm"
+                | "minecraft:ocean_ruin_cold"
+        )
 }
 
 fn area(targets: &[[i32; 2]], radius: i32) -> BTreeSet<[i32; 2]> {
@@ -90,19 +102,41 @@ fn compare_owner(pos: [i32; 2], expected: &Compound, starts: &[Start]) {
     }
 }
 
+fn links(
+    provider: &Structures<'_>,
+    pos: [i32; 2],
+    expected: &Compound,
+    starts: &[Start],
+) -> Linked {
+    let mut order = Vec::new();
+    for row in rows(expected, "traversal") {
+        let id = row["id"].as_str().unwrap();
+        if affecting(id) && !order.contains(&id) {
+            order.push(id);
+        }
+    }
+    let auto = provider.linked(pos, starts);
+    if order.len() > 1 {
+        assert!(matches!(auto, Err(Error::AmbiguousOrder(_))));
+        provider.linked_in_order(pos, starts, &order).unwrap()
+    } else {
+        auto.unwrap()
+    }
+}
+
 fn compare_links(provider: &Structures<'_>, pos: [i32; 2], expected: &Compound, starts: &[Start]) {
     let saved = expected["structures"].as_compound().unwrap();
-    let actual = provider.linked(pos, starts).unwrap().references;
+    let actual = links(provider, pos, expected, starts).references;
     let references = actual
         .iter()
-        .map(|(&id, v)| (id.into(), Tag::LongArray(v.clone())))
+        .map(|(id, v)| (id.clone(), Tag::LongArray(v.clone())))
         .collect::<Compound>();
     assert_eq!(
         references,
         filter(saved["References"].as_compound().unwrap()),
         "references {pos:?}"
     );
-    for (&id, values) in &actual {
+    for (id, values) in &actual {
         let wanted = rows(expected, "traversal")
             .filter(|r| r["id"].as_str() == Some(id))
             .map(|r| pack(position(r)))
@@ -164,7 +198,7 @@ fn fresh_structure_halos_and_terrain() {
                 }
                 halo(&provider, targets, &starts, owners);
             }
-            provider.linked(pos, &starts).unwrap().inputs
+            links(&provider, pos, owners[&pos], &starts).inputs
         });
     }
 }
@@ -200,8 +234,81 @@ fn extended_halos() {
             let starts = generate(&provider, &[target]);
             checks::structures_at(&dir, &pack, &terrain, case, &[target], |owners, pos| {
                 halo(&provider, &[target], &starts, owners);
-                provider.linked(pos, &starts).unwrap().inputs
+                links(&provider, pos, owners[&pos], &starts).inputs
             });
         }
+    }
+}
+
+fn family_cases(pack: &DataPack, seed: i64, cases: &[(&str, [i32; 2])]) {
+    let dir = input("CRABGEN_FAMILIES_263");
+    let terrain = overworld(pack, seed).unwrap();
+    let provider = Structures::new(pack, &terrain).unwrap();
+    for &(case, target) in cases {
+        let starts = generate(&provider, &[target]);
+        checks::structures_at(&dir, pack, &terrain, case, &[target], |owners, pos| {
+            halo(&provider, &[target], &starts, owners);
+            links(&provider, pos, owners[&pos], &starts).inputs
+        });
+    }
+}
+
+#[test]
+#[ignore = "requires CRABGEN_DATA_263 and CRABGEN_FAMILIES_263 with the jigsaw cases"]
+fn jigsaw_halos() {
+    let pack = DataPack::open_for(input("CRABGEN_DATA_263"), "26.3").unwrap();
+    family_cases(
+        &pack,
+        12345,
+        &[
+            ("snowy", [1007, 1045]),
+            ("plains", [229_725, -1_279_267]),
+            ("taiga", [-863_687, 677_179]),
+            ("savanna", [-252_359, -398_706]),
+            ("desert", [-937_017, -360_172]),
+            ("city", [382_850, -457_023]),
+            ("trail", [-158_061, -136_666]),
+            ("outpost", [-1_554_704, 809_517]),
+        ],
+    );
+    family_cases(
+        &pack,
+        0,
+        &[("forest_camp", [11, -11]), ("savanna_camp", [19, 11])],
+    );
+}
+
+#[test]
+#[ignore = "requires CRABGEN_DATA_263 and CRABGEN_MIXED_263 with mixed"]
+fn mixed_adjustments_require_observed_order() {
+    let dir = input("CRABGEN_MIXED_263");
+    let pack = DataPack::open_for(input("CRABGEN_DATA_263"), "26.3").unwrap();
+    let terrain = overworld(&pack, 12345).unwrap();
+    let provider = Structures::new(&pack, &terrain).unwrap();
+    for (case, target) in [
+        ("mixed", [1004, 1041]),
+        ("mixed_pieces", [-158_061, -136_669]),
+    ] {
+        let starts = generate(&provider, &[target]);
+        assert!(matches!(
+            provider.linked(target, &starts),
+            Err(Error::AmbiguousOrder(at)) if at == target
+        ));
+        assert!(matches!(
+            provider.linked_in_order(target, &starts, &["minecraft:trial_chambers"]),
+            Err(Error::InvalidOrder(at)) if at == target
+        ));
+        if case == "mixed_pieces" {
+            let mut ids = ["minecraft:trial_chambers", "minecraft:trail_ruins"];
+            let first = provider.linked_in_order(target, &starts, &ids).unwrap();
+            ids.reverse();
+            let reversed = provider.linked_in_order(target, &starts, &ids).unwrap();
+            assert_ne!(first.inputs.pieces(), reversed.inputs.pieces());
+            assert_eq!(first.references, reversed.references);
+        }
+        checks::structures_at(&dir, &pack, &terrain, case, &[target], |owners, pos| {
+            halo(&provider, &[target], &starts, owners);
+            links(&provider, pos, owners[&pos], &starts).inputs
+        });
     }
 }
