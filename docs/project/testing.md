@@ -14,6 +14,9 @@ For structure diagnostics, compare [random spread placement](placement.md),
 separately. For the in-memory encoder, compare [terrain record fields](terrain-records.md)
 and ordered postprocessing lists. A candidate position does not guarantee a
 structure will start there.
+Check the [saved structure input replay](structure-inputs.md) for the
+frozen pilot neighbors. [Decoration scheduling](decoration.md) verifies
+the ordered seeds separately from block changes.
 
 Use the [shared scheduler comparison](scheduler.md#evidence) to check
 one region and concurrent worlds against a serial in-memory reference.

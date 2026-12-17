@@ -14,6 +14,7 @@ and their evidence.
 | [HeightmapVectors.java](vanilla/HeightmapVectors.java) | [Heightmap and fluid predicates](../docs/project/heightmaps.md) | Yes |
 | [PlacementVectors.java](vanilla/PlacementVectors.java) and [RingVectors.java](vanilla/RingVectors.java) | [Spread candidates](../docs/project/placement.md) and [stronghold locations](../docs/project/rings.md) | Yes |
 | [BeardVectors.java](vanilla/BeardVectors.java) | [Density adjustments](../docs/project/beardifier.md) for synthetic boxes and junctions | Yes |
+| [StructureInputs.java](vanilla/StructureInputs.java) and [DecorationVectors.java](vanilla/DecorationVectors.java) | [Saved structure influences](../docs/project/structure-inputs.md) and [feature order](../docs/project/decoration.md) | Yes |
 | [vanilla/compare.py](vanilla/compare.py) | Anvil save comparator | Yes |
 | [vanilla/check_roundtrip.py](vanilla/check_roundtrip.py) and [tests](vanilla/test_roundtrip.py) | Check a selected Rust copy against the original records | Yes |
 | [vanilla/prepare_data.py](vanilla/prepare_data.py) and [tests](vanilla/test_prepare_data.py) | Build and verify the [private vanilla data cache](../docs/project/version-data.md) | Yes |

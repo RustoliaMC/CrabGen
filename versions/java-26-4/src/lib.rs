@@ -4,6 +4,7 @@ pub mod aquifer;
 pub mod beardifier;
 pub mod biomes;
 pub mod carvers;
+pub mod decoration;
 pub mod density;
 pub mod extensions;
 pub mod heightmaps;
